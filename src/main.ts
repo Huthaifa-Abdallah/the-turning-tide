@@ -1,6 +1,7 @@
 import confetti from 'canvas-confetti'
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
+import './menu.css'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
 import {USE,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
@@ -10,6 +11,10 @@ import {loadArt,stage,showcase,type Stage} from './comic.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
 const icons:Record<string,string>={
+ compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
+ flag:'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0',
+ swords:'M3 3l5 1 12 15-1 1L4 8ZM21 3l-5 1-3 4m-5 5-5 6 2 2 6-6m5-4 4-4ZM3 15l6 6m6 0 6-6',
+ person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2Z',
  settings:'M3 6h4m5 0h9M3 12h11m5 0h2M3 18h5m5 0h8M12 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M19 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M13 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  book:'M3 5Q7 3 12 6Q17 3 21 5V20Q17 18 12 20Q7 18 3 20ZM12 6V20',
  plus:'M12 4v16M4 12h16',
@@ -120,6 +125,8 @@ document.addEventListener('pointerdown',music)
 document.addEventListener('keydown',music,{once:true})
 function mode(value:Mode){
  modeName=value
+ document.body.dataset.mode=value
+ $('modeInfo').textContent={coop:'Solve puzzles together or play both heroes solo.',race:'Dodge traps and beat a friend to the finish.',arena:'Duel, capture the crown or collect shards.'}[value]
  $('solo').hidden=value!=='coop'
  for(const id of ['coop','race','arena'])$(id).setAttribute('aria-pressed',String(id===value))
  document.body.classList.toggle('versus',value==='arena')
