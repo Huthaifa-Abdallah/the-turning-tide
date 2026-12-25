@@ -1,40 +1,17 @@
+import {device} from './rendering/devices.ts'
+import {courier} from './rendering/courier.ts'
+import {c,setContext,gold,dark,teal,pi,box,line,ring,shine,gem,text,badge} from './rendering/primitives.ts'
 import {scene,puzzleTitle,pigments,pigmentInk,isMix,pickups,W,H,type Obj,type Profile} from './maps.ts'
 import {bladeAt,colors,door,device as focused,enemy,active,type State,type Player} from './sim.ts'
 const canvas=document.querySelector('canvas')!
 const screen=canvas.getContext('2d',{alpha:false})!
 const cache=document.createElement('canvas')
 cache.width=W;cache.height=H
-let c=screen,cached=''
+let cached=''
+setContext(screen)
 const eclipse=new Image();eclipse.src='/eclipse.png'
 const bg=new Image();bg.src='/temple.png'
 const atlas=new Image();atlas.src='/realms.png'
-const gold='#ffe298',dark='#071226',teal='#8cffe3'
-const pi=Math.PI
-function box(x:number,y:number,w:number,h:number,color:string){
- c.fillStyle=color;c.fillRect(Math.round(x),Math.round(y),w,h)
-}
-function line(x:number,y:number,u:number,v:number,col:string,width=2){
- c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.strokeStyle=col;c.lineWidth=width;c.stroke()
-}
-function ring(x:number,y:number,r:number,col:string,w=2,amount=1){
- c.beginPath();c.arc(x,y,r,-pi/2,2*pi*amount-pi/2);c.strokeStyle=col;c.lineWidth=w;c.stroke()
-}
-function shine(x:number,y:number,r:number,col:string){
- const g=c.createRadialGradient(x,y,0,x,y,r)
- g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
-}
-function gem(x:number,y:number,r:number,col:string){
- c.save();c.translate(x,y);c.rotate(pi/4);box(-r,-r,r*2,r*2,col);c.restore()
-}
-function text(x:number,y:number,value:string,col=gold,size=16){
- c.font='800 '+size+'px "Outfit Variable",sans-serif';c.textAlign='center';c.textBaseline='middle'
- c.fillStyle=col;c.fillText(value,x,y)
-}
-function badge(x:number,y:number,label:string,color=gold){
- c.font='800 15px "Outfit Variable",sans-serif'
- const w=Math.max(28,Math.ceil(c.measureText(label).width)+16)
- box(x-w/2-1,y-13,w+2,26,color);box(x-w/2,y-12,w,24,dark);text(x,y+1,label,color,15)
-}
 function masonry(x:number,y:number,w:number,h:number){
  if(w<=0)return
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip()
@@ -89,151 +66,6 @@ function liquid(o:Obj,y:number,t:number){
  }
  text(x+w/2,y+18,a?'△':'◌','#ffffff',20)
 }
-function device(o:Obj,i:number,s:State,t:number){
- const x=o.k==='cart'?s.rails[i]:o.x,y=o.y,k=o.k
- const on=active(s,o.id),color=on?teal:gold
- 
- if(k==='cover'){
-  const top=y-o.h
-  shine(x,y-o.h/2,76,'#c681ff6f')
-  box(x-12,top,24,o.h,'#2e1252')
-  for(let j=0;j<o.h-12;j+=15)gem(x,top+j+8,5,'#d799ff')
-  for(const n of [-12,10])box(x+n,top,3,o.h,'#efbaff')
-  for(const z of [top,y-6])box(x-15,z,30,6,'#bf74ff')
- }
- if(k==='dial'){
-  const p=scene(s).puzzle!,v=s.flags[o.id],loaded=s.flags.paired,ink=loaded?teal:isMix(p)?pigmentInk[v]:gold
-  shine(x,y-24,64,ink+'69');box(x-36,y-5,72,8,ink)
-  ring(x,y-30,26,ink,3);gem(x,y-30,13,ink);gem(x,y-30,9,dark)
-  text(x,y-31,o.id,ink,16)
-  if(!loaded&&p!=='sync')badge(x,y-114,o.id+'  '+(isMix(p)?pigments[v]:String(v)),ink)
- }
- if(k==='blade'){
-  const {hot,warning,phase}=bladeAt(s,o),w=o.w
-  box(x,y-3,w,9,dark)
-  for(let j=0;j<w-9;j+=12){
-   box(x+j,y-2,9,3,warning||hot?'#ff637b':'#b992af')
-   if(hot)for(let k=0;k<5;k++)box(x+j+k,y-8*(k+1),11-2*k,8,k>2?'#fff1f3':'#ff4366')
-  }
-  if(hot||warning)shine(x+w/2,y-12,62,'#ff265880')
-  if(warning){box(x,y-8,w*phase/48,5,'#ffce65');badge(x+w/2,y-30,'!','#ffad97')}
- }
- if(k==='thorn'){
-  shine(x+o.w/2,y,64,'#da49ff77')
-  for(let j=0;j<o.w-5;j+=16){
-   for(let z=0;z<8;z++)box(x+j+z,y-3-z*2,16-z*2,3,z<4?'#9e40ca':'#f2a1ff')
-  }
-  box(x,y,o.w,5,'#c35cf2')
- }
-
- if(k==='seal'&&!s.flags['gem'+x+'_'+y]){
-  const a=y+Math.sin(t*3)*4
-  shine(x,a,35,'#ffca388a');gem(x,a,9,'#fff89b');gem(x,a,6,'#b47324');gem(x,a,3,'#fffcd6')
- }
- if(k==='gate'){
-  for(const d of [-1,1]){
-   box(x+d*10-3,y-o.h,6,o.h,'#142132');box(x+d*10,y-o.h,2,o.h,'#677787')
-  }
-  box(x-23,y-o.h-11,46,15,'#b49059');box(x-18,y-o.h-7,36,8,'#645444')
-  if(!on){
-   for(let z=0;z<o.h-8;z+=16){
-    box(x-11,y-o.h+z,22,15,'#6f3d35');box(x-9,y-o.h+2+z,18,9,'#c57949')
-   }
-   line(x,y-o.h,x,y,'#ffb76c',3)
-  }else{
-   box(x-14,y-3,28,3,teal)
-   if(s.flags[o.id]>1)ring(x,y-100,14,teal,4,s.flags[o.id]/o.h)
-  }
- }
- if(k==='plate'||k==='cart'){
-  const a=k==='plate'?x:o.w
-  box(a-33,y-5,66,7,'#946441');box(a-32,y-(on?4:9),64,5,color)
-  if(k!=='plate'){
-   box(o.x-20,y-3,o.w+20-o.x,3,'#d2b675')
-   box(x-22,y-40,44,36,'#543e34');box(x-19,y-37,38,30,'#b78242')
-   for(const d of [-12,12]){box(x+d-5,y-7,10,8,dark);ring(x+d,y-5,4,gold)}
-   if(k==='cart')gem(x,y-22,8,'#593f30')
-  }
- }
- if(k==='lift'){
-  const h=s.rails[i]
-  for(const a of [x+20,x+o.w-20]){
-   line(a,y+30,a,y-o.h,'#1e2c40',7)
-   for(let j=0;j<o.h;j+=12)box(a-3,y-j,6,4,'#ae8f58')
-  }
-  box(x,h,o.w,17,'#845733');box(x,h,o.w,5,color)
-  for(let j=0;j<o.w;j+=26)box(x+j,h+6,12,9,'#d6ab68')
-  text(x+o.w/2,h+30,'▲',color,17)
- }
- if(k==='swap'){
-  shine(x,y-35,82,'#a790ff78')
-  ring(x,y-42,39,'#c6a3fa',3);ring(x,y-42,44,'#7864b3')
-  ring(x,y-42,45,'#fffdda',5,s.swap/18)
-  text(x,y-44,'⇄','#fff2ff',34);box(x-43,y-4,86,6,'#ddbeff')
- }
- if(k==='lever'||k==='timer'){
-  box(x-18,y-12,36,12,'#d39d4e');line(x,y-12,x+(on?17:-17),y-48,'#f6db92',6)
-  gem(x+(on?17:-17),y-48,8,color)
-  if(k==='timer'){ring(x,y-79,15,'#fff6cf');ring(x,y-79,12,teal,4,s.flags[o.id]/o.h||0)}
- }
- if(k==='mirror'){
-  if(o.w){
-   box(x-26,y-92,52,18,dark)
-   for(let bit=0;bit<4;bit++)gem(x-18+bit*12,y-83,3.5,o.w&(1<<bit)?gold:'#445678')
-  }
-  const z=y-42,a=Math.max(15,o.x-88),b=o.x,up=on
-  box(a-9,z-12,18,24,'#c69354')
-  for(const w of [9,3]){
-   const beam=w>4?'#ffe76270':'#fffcc0'
-   line(a,z,x,z,beam,w);line(x,z,x,up?y-125:y,beam,w)
-  }
-  ring(x,z,22,'#a6824d',6);line(x-16,z+(up?16:-16),x+16,z+(up?-16:16),'#93faff',6)
-  gem(b,y-127,13,'#896433');gem(b,y-127,9,color)
-  if(on)shine(b,y-127,35,'#88fff4b0')
- }
-}
-function courier(p:Player,i:number,t:number,dir:number,dead:number,skin:number){
- const main=colors[p.el],shade=(p.el?['#067295','#4155ac','#318890']:['#c44323','#9a3046','#e1731a'])[skin],cloth=['#81233c','#1f795c','#842fc7'][skin]
- c.save();c.translate(Math.round(p.x),Math.round(p.y));c.scale(dir,1)
- if(dead)c.globalAlpha=dead/36
- shine(0,-28,44,main+'50')
- box(-14,-3,28,4,'#02071894')
- const stride=p.dx?Math.sin(t*21)*5:0
- box(-10+stride,-9,8,9,dark);box(3-stride,-9,8,9,dark)
- c.translate(0,Math.round(p.ground?Math.sin(t*4)*1.5:0))
- box(-12,-25,24,19,shade);box(-14,-15,28,8,shade);box(-13,-10,26,2,gold)
- box(-17,-42,32,18,shade);box(-13,-47,24,26,shade);box(-10,-49,16,3,main)
- box(-8,-40,25,15,'#ffdfa9');box(-5,-42,18,19,'#fff1ca')
- // Faces remain tied to the courier, even when players trade elements.
- const blink=(Math.floor(t*8)+i*7)%33===32
- for(const x of [-4,9]){
-  if(blink||(!i&&skin===0&&x===9))box(x-1,-34,6,2,dark)
-  else if(!i&&skin===2){box(x-1,-35,6,2,dark);box(x,-37,4,2,dark)}
-  else{box(x,-37,5,8,dark);box(x+1,-37,2,2,'#ffffff')}
- }
- if(i&&skin===0){box(-7,-30,4,2,'#ff9284');box(12,-30,4,2,'#ff9284')}
- if(skin===1&&!i){line(-6,-40,1,-37,dark,3);line(9,-37,15,-40,dark,3)}
- if(skin===1&&i){ring(-2,-34,6,'#3b1d2b',3);ring(-2,-34,5,gold,2);line(-7,-36,-14,-42,gold,2)}
- box(4,-29,skin===2&&!i?6:3,2,'#8d4348')
- box(-15,-25,29,6,cloth);box(-20,-23,9,6,cloth)
- box(-30,-23+Math.sin(t*9)*3,13,5,cloth)
- box(-14,-19,8,10,'#6e4016');box(-13,-17,6,6,'#fff294')
- if(p.dash)for(let k=0;k<6;k++)box(-22-k*8,-11-k*4,21,2,main)
- if(p.ward){ring(0,-25,37,'#f2efff',3);ring(0,-25,41,'#bea6ff',2,p.ward/49)}
- if(i&&skin===1){
-  box(-17,-52,29,10,'#50408e');box(-20,-46,39,5,gold);gem(-5,-49,4,main)
- }else if(!i&&skin===2){
-  box(-19,-46,39,6,gold);box(-13,-52,25,7,shade);box(-10,-58,17,6,main);gem(-7,-60,5,gold)
- }else if(skin===1){
-  for(const k of [-1,1]){box(k*15-4,-50,8,16,gold);box(k*19-3,-56,6,12,main)}
-  box(-16,-44,32,4,gold);gem(0,-46,6,main)
- }else if(skin===2){
-  box(-19,-43,38,5,shade);box(-13,-50,25,8,shade);box(-6,-57,12,9,main)
-  for(let k=-1;k<2;k++)gem(k*9,-44,4,gold)
- }else if(!i){for(const x of [-12,9]){gem(x,-48,7,main);gem(x,-49,3,'#fffee6')}}
- else{gem(-2,-54,6,main);gem(-2,-54,3,'#f6ffff')}
- c.restore()
-}
 export type Ping={x:number,y:number,seat:number,at:number}
 export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:number,profiles:Profile[],opt:{motion:boolean,contrast:boolean,labels:boolean},solo=false){
  const t=opt.motion?now/1000:0,m=scene(s)
@@ -241,7 +73,7 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
  const accent=m.race?['#ffdf80','#ffad8c','#a2f8ff'][biome]:['#82edc7','#ffc281','#b5c7ff','#f2a7ff','#ffda7c','#84ffdc','#80ebff'][m.zone]
  const key=[s.level,s.part,opt.contrast,atlas.naturalWidth,bg.naturalWidth,eclipse.naturalWidth].join('/')
  if(key!==cached){
- cached=key;c=cache.getContext('2d')!
+ cached=key;setContext(cache.getContext('2d')!)
  box(0,0,W,H,dark)
  if(eclipse.naturalWidth&&(m.arena||s.level===18||m.puzzle&&biome===0))c.drawImage(eclipse,0,0,W,H)
  else if(atlas.naturalWidth&&biome!==0){
@@ -276,7 +108,7 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
   box(o.x,o.y,o.w,opt.contrast?5:2,accent)
   for(const edge of [o.x,o.x+o.w-5]){box(edge,o.y,5,12,'#bd9a5b');box(edge,o.y,5,4,gold)}
  }
- c=screen
+ setContext(screen)
  }
  c.drawImage(cache,0,0)
  if(opt.motion&&biome===1){

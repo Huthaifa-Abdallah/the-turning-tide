@@ -1,3 +1,4 @@
+import {portrait,editor,editEvents} from './ui/characters.ts'
 import './style.css'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
@@ -55,8 +56,7 @@ function toast(str:string,ms=2600){
 }
 let solo=false,online=false,seat=0,state=create(0),ping:Ping|null=null,phase='home',socket:WebSocket|null=null
 let id='',token='',rtt=0,hasCP=false,dialogType='',lastEpoch=0,retries=0
-const held=new Set<string>(),taps=new Set<string>()
-function release(){held.clear();taps.clear()}
+import {held,taps,release,mask} from './input.ts'
 const pad=(n:number)=>String(n).padStart(2,'0')
 function modal(type:string,html:string){
  release();dialogType=type;panel.innerHTML=html
@@ -141,20 +141,6 @@ function meta(n:number){
  return '<div class="mapinfo"><b>'+zones[m.zone]+(m.legs?' · '+m.legs.length+' rooms':m.laps?' · '+m.laps+' laps':'')+'</b> &nbsp; · &nbsp; '+(m.gear?tools[m.gear]+(m.gear>unlocked()&&!m.race?' · Practice kit':''):'Base kit')+
  '<br>Diamond '+clock(m.par*60)+' &nbsp; · &nbsp; Gold '+clock(m.par*96)+(time?'<br>Best '+clock(time)+' · '+tier(n,time):'')+(m.race?'':(m.gear>unlocked()?'<br>Clear map '+pad((unlocked()+1)*3)+' to earn '+tools[unlocked()+1]:'<br>Gear earned · '+unlocked()+' / 3'))+'</div>'
 }
-const portraits=[['Ember fox','Forge knight','Sun mage'],['Tidal sprite','Reef corsair','Frost queen']]
-const portrait=(i:number,j:number)=>'<i aria-hidden="true" class="portrait" style="background-position:'+j*50+'% '+i*100+'%"></i>'
-const selected=(i:number,j:number)=>heroNames[i][j]+' · '+portraits[i][j]
-function editor(i:number){
- const a=hero(i)
- return '<fieldset style="--element:'+colors[i]+'"><legend>'+names[i]+' courier</legend><div class="heroes">'+heroNames[i].map((v,j)=>'<label class="hero"><input type="radio" name="skin'+i+'" value="'+j+'" '+(j===a.skin?'checked':'')+'><span>'+portrait(i,j)+v+'</span></label>').join('')+'</div><strong class="chosen" id="chosen'+i+'">'+selected(i,a.skin)+'</strong><label class="codename">Codename<input class="name" id="nickname'+i+'" aria-label="'+names[i]+' codename" maxlength="12" value="'+a.name+'"></label></fieldset>'
-}
-function editEvents(i:number){
- document.querySelectorAll<HTMLInputElement>('input[name=skin'+i+']').forEach(input=>input.onchange=()=>{
-  const name=$('nickname'+i) as HTMLInputElement
-  $('chosen'+i).textContent=selected(i,Number(input.value))
-  if(heroNames[i].includes(name.value)||!name.value)name.value=heroNames[i][Number(input.value)]
- })
-}
 function saveHero(i:number){
  const chosen=document.querySelector<HTMLInputElement>('input[name=skin'+i+']:checked')!
  const a=profile(i,{name:($('nickname'+i) as HTMLInputElement).value,skin:Number(chosen.value)})
@@ -171,7 +157,7 @@ $('local').onclick=()=>localSetup(false)
 $('solo').onclick=()=>localSetup(true)
 function localSetup(single:boolean){
  const last=Number(read('last2')),n=groups[modeName].includes(last)?last:groups[modeName][0]
- modal('local','<small>'+(single?'Single player · Tab switches couriers':'Same keyboard')+'</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0)+editor(1)+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
+ modal('local','<small>'+(single?'Single player · Tab switches couriers':'Same keyboard')+'</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0,hero(0))+editor(1,hero(1))+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
  editEvents(0);editEvents(1)
  const sel=$('level') as HTMLSelectElement
  sel.onchange=()=>$('meta').innerHTML=meta(Number(sel.value))
@@ -251,7 +237,7 @@ function lobby(ready:boolean[]){
  panel.dataset.level=String(state.level);panel.dataset.players=players
  modal('lobby','<small>Online multiplayer</small><h2>'+(maps[state.level].arena?'Private arena':maps[state.level].race?'Private race':'Private room')+'</h2><span class="code">'+id+'</span>'+(!paired?btn('copy',icon('copy')+'Copy invite link','action'):'')+'<div class="row" id="pair">'+players+'</div>'+btn('edit','Change courier','edit')+(seat?'<p>'+numberOf(state.level)+' · '+maps[state.level].name+'</p>':choose(state.level))+meta(state.level)+btn('ready',label)+btn('leave','Leave room','local'))
  $('edit').onclick=()=>{
-  modal('hero','<h2>Your courier</h2>'+editor(seat)+btn('saveHero','Save courier'))
+  modal('hero','<h2>Your courier</h2>'+editor(seat,hero(seat))+btn('saveHero','Save courier'))
   editEvents(seat)
   $('saveHero').onclick=()=>{saveHero(seat);send({type:'hero',hero:heroes[seat]});close();lobby(ready)}
  }
@@ -368,11 +354,6 @@ panel.oncancel=e=>{
  e.preventDefault()
  if(dialogType==='quit'||dialogType==='help'||dialogType==='settings'||dialogType==='hero')close()
  else if(dialogType!=='won')home()
-}
-function mask(i:number){
- const down=(k:string)=>held.has(k)||taps.has(k)
- const keys=i?['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyK','KeyL','ShiftRight']:['KeyA','KeyD','KeyW','KeyE','KeyF','KeyG','KeyS']
- return keys.reduce((m,k,j)=>m|(down(k)?1<<j:0),!i&&down('Space')?4:0)
 }
 let lastTime=performance.now(),acc=0,frameStart=0,frames=0,fps=0
 function animate(now:number){

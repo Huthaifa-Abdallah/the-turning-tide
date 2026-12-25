@@ -120,6 +120,17 @@ In a portable setup, share the public URL with the room code or set PUBLIC_ORIGI
 
 Stop both foreground processes with Ctrl+C. For longer hosting use one always-on Node web service that forwards WebSockets at /play and preserves the Host header. Build with npm ci --include=dev && npm run build. Start with npm start. Set HOST to 0.0.0.0 on the hosting service, use its PORT and HTTPS and keep both seats on the same process. Health path /health. MAX_ROOMS defaults to 16.
 
+## Project structure
+
+- src/main.ts coordinates menus, game sessions and the animation loop. src/input.ts defines keyboard state and controls.
+- src/ui/characters.ts handles the courier selection interface.
+- src/maps.ts registers maps in their saved ID order. src/levels/ holds reusable builders, campaign levels, races, expeditions and arenas.
+- src/sim.ts coordinates the shared deterministic simulation. src/simulation/ contains the puzzle circuit and arena rules.
+- src/draw.ts coordinates the Canvas scene. src/rendering/ contains shared drawing primitives, devices and courier rendering.
+- src/server.ts manages authoritative rooms. src/wire.ts defines snapshot encoding.
+
+The order in src/maps.ts is part of the save and multiplayer format. Keep existing map IDs stable when adding levels.
+
 ## Source and verification
 
 - src/maps.ts contains stage geometry, device connections, heroes and time limits. src/sim.ts is shared 60 Hz simulation code. src/wire.ts encodes compact game frames. src/server.ts handles rooms, credentials and 30 Hz authoritative state snapshots. src/main.ts manages controls, saves, sound, prediction, reconciliation and interpolation. src/draw.ts renders with Canvas 2D.

@@ -1,3 +1,5 @@
+import {circuits} from './simulation/circuits.ts'
+import {fight,knockout} from './simulation/arena.ts'
 import {maps,scene,targets,pickups,matches,isMix,constellation,W,H,type Point,type Obj} from './maps.ts'
 export const LEFT=1,RIGHT=2,JUMP=4,USE=8,DASH=16,WARD=32
 export const colors=['#ff9852','#55eeff']
@@ -164,51 +166,6 @@ function move(s:State,i:number,m:number){
  }
 }
 export function seals(s:State){return Object.keys(s.flags).filter(k=>k.startsWith('gem')&&s.flags[k]).length}
-function circuits(s:State,masks:number[]){
- const map=scene(s)
- map.items.forEach((o,j)=>{
-  if(o.k==='plate')s.flags[o.id]=+s.p.some(p=>near(p,o,32))
-  if(o.k==='cart')s.flags[o.id]=+(s.rails[j]===o.w)
- })
- let shrine:Obj|undefined,used:Obj|undefined,both=false
- for(let i=0;i<2;i++){
-  const p=s.p[i],o=device(s,i),held=masks[i]&USE
-  if(o&&!p.down&&held){
-   if(o.k==='swap'){both=!!shrine&&shrine!==o;shrine=o}
-   if(!(p.last&USE)&&used!==o){
-    if(o.k==='dial'&&map.puzzle&&map.puzzle!=='sync'&&!s.flags.paired)
-     s.flags[o.id]=(s.flags[o.id]+1)%(isMix(map.puzzle)?3:10)
-    if(o.k==='lever')s.flags[o.id]=1
-    if(o.k==='mirror'){
-     s.flags[o.id]=+!s.flags[o.id]
-     if(o.w){s.flags.stars^=o.w;s.flags.aligned=+(s.flags.stars===15)}
-    }
-    if(o.k==='timer')s.flags[o.id]=o.h
-    used=o
-   }
-  }
-  p.last=masks[i]
- }
- if(map.puzzle&&!s.flags.paired){
-  const a=device(s,0),b=device(s,1)
-  const together=a?.k==='dial'&&b?.k==='dial'&&a!==b
-  const sync=map.puzzle==='sync'
-  const valid=matches(map.puzzle,s.flags.A,s.flags.B)
-  s.flags.charge=together&&valid&&(!sync||masks.every(v=>v&USE))?s.flags.charge+1:0
-  if(s.flags.charge>=(sync?90:24))s.flags.paired=1
- }
- if(!masks.some(m=>m&USE))s.armed=true
- s.swap=s.armed&&both?s.swap+1:0
- if(s.swap===18){
-  for(const p of s.p)p.el=1-p.el
-  s.flags.swap=+(s.p[0].el===1)
-  s.armed=false;s.swap=0
-  if(s.flags.swap){
-   const {p,flags,rails,speed}=s
-   s.checkpoint=structuredClone({p,flags,rails,speed,swap:0,armed:false})
-  }
- }
-}
 export function tick(s:State,inputs:number[]){
  if(s.finish>=30)return
  if(s.count){s.count--;return}
@@ -253,57 +210,3 @@ export function bladeAt(s:State,o:Obj){
  const phase=offset-((mix>>>0)%123)
  return {hot:phase>=48&&phase<85,warning:phase>=0&&phase<48,phase}
 }
-function knockout(s:State,i:number){
- const p=s.p[i]
- if(p.down)return
- p.down=67;p.support=-1;s.flags['hp'+i]=0
- if(scene(s).arena==='duel')s.flags['score'+(1-i)]++
-}
-function fight(s:State,keys:number[]){
- const m=scene(s),mode=m.arena!,f=s.flags
- for(let i=0;i<2;i++){
-  const p=s.p[i],target=s.p[1-i],cd='cd'+i
-  p.last=keys[i]
-  if(f[cd])f[cd]--
-  if(!(keys[i]&USE)||p.down||f[cd])continue
-  const dx=target.x-p.x,dy=target.y-p.y
-  // Directional aim assist only locks in front. A jump after firing can dodge.
-  const lock=!target.down&&dx*p.face>=0&&Math.abs(dy)<=Math.abs(dx)*1.3+50
-  const len=Math.hypot(dx,dy)||1
-  const vx=lock&&dx!==0?dx/len:p.face,vy=lock&&dx!==0?dy/len:0
-  s.bolts.push([i,p.x,p.y-22,Math.round(15*vx*100)/100,Math.round(15*vy*100)/100])
-  f[cd]=22
-  if(p.ward)p.ward=0
- }
- for(let j=s.bolts.length-1;j>=0;j--){
-  const b=s.bolts[j],other=1-b[0],p=s.p[other]
-  b[1]+=b[3];b[2]+=b[4]
-  const x=b[1],y=b[2]
-  if(x<0||x>W||y<0||y>H||m.items.some(o=>o.k==='cover'&&Math.abs(o.x-x)<12&&y>o.y-o.h&&y<o.y)){
-   s.bolts.splice(j,1);continue
-  }
-  if(p.down||Math.abs(x-p.x)>18||Math.abs(y-p.y+23)>25)continue
-  s.bolts.splice(j,1)
-  if(!p.ward){
-   p.dx+=Math.sign(b[3])*3
-   f['hit'+other]=s.t
-   if(--f['hp'+other]===0)knockout(s,other)
-  }
- }
- if(mode==='crown'){
-  const owns=s.p.map(p=>!p.down&&p.ground&&p.y===373&&Math.abs(p.x-640)<146)
-  if(owns[0]!==owns[1])f['score'+(owns[0]?0:1)]++
- }
- if(mode==='rush'){
-  const [x,y]=pickups[f.pick],touch=s.p.map(p=>!p.down&&Math.abs(p.x-x)<30&&Math.abs(p.y-y-30)<39)
-  if(touch[0]||touch[1]){
-   if(touch[0])f.score0++
-   if(touch[1])f.score1++
-   f.pick=(f.pick+1)%pickups.length
-  }
- }
- if(Math.max(f.score0,f.score1)>=targets[mode]||s.t>=7200){
-  s.finish=30;s.winner=f.score0===f.score1?2:f.score0>f.score1?0:1
- }
-}
-
