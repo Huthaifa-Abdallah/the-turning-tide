@@ -1,0 +1,7 @@
+node_modules/
+dist/
+server.mjs
+*.log
+.env
+
+session.ps1

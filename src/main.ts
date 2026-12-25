@@ -1,0 +1,432 @@
+import './style.css'
+import {decode,predictCopy} from './wire.ts'
+import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
+import {colors,seals,names,tick,create,restart,type State} from './sim.ts'
+import {draw,type Ping} from './draw.ts'
+const $=(id:string)=>document.getElementById(id)!
+const panel=$('panel') as HTMLDialogElement
+const icons:Record<string,string>={
+ settings:'M3 6h4m5 0h9M3 12h11m5 0h2M3 18h5m5 0h8M12 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M19 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M13 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+ book:'M3 5Q7 3 12 6Q17 3 21 5V20Q17 18 12 20Q7 18 3 20ZM12 6V20',
+ plus:'M12 4v16M4 12h16',
+ key:'M15 3a6 6 0 1 1-2 11L6 21H3v-4l7-7a6 6 0 0 1 5-7M16 8h.5',
+ pad:'M8 6h8Q20 6 21 12L22 17Q22 22 17 18L15 16H9L7 18Q2 22 2 17L3 12Q4 6 8 6ZM6 11h4M8 9v4M15 12h.1M18 10h.1',
+ sound:'M3 9h4l5-5v16l-5-5H3zM16 8Q20 12 16 16M19 5Q26 12 19 19',
+ mute:'M3 9h4l5-5v16l-5-5H3zM16 9l6 6M22 9l-6 6',
+ full:'M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6',
+ help:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M9 9a3 3 0 1 1 5 2.3Q12 12 12 14M12 17v.2',
+ back:'M20 12H4M11 5l-7 7 7 7',
+ bulb:'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
+ restart:'M3 10a9 9 0 1 1 2 8M3 4v6h6',
+ copy:'M9 9h12v12H9zM5 15H3V3h12v2'
+}
+const icon=(name:string)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[name]+'"/></svg>'
+document.querySelectorAll<HTMLElement>('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon!)))
+for(let j=0;j<42;j++){
+ const spark=document.createElement('i')
+ spark.style.cssText='top:'+Math.random()*100+'%;left:'+Math.random()*100+'%;animation-delay:-'+Math.random()*8+'s;animation-duration:'+(4+Math.random()*5)+'s'
+ $('stars').append(spark)
+}
+const read=(key:string)=>{try{return localStorage.getItem('tide-'+key)}catch{return null}}
+function save(k:string,v:string){try{localStorage.setItem('tide-'+k,v)}catch{}}
+let muted=read('mute')==='true',audio:AudioContext|undefined
+function soundUI(){
+ $('sound').innerHTML=icon(muted?'mute':'sound')
+ $('sound').ariaLabel=muted?'Enable audio':'Mute audio'
+}
+soundUI()
+document.addEventListener('pointerdown',()=>{
+ if(!muted&&window.AudioContext){audio??=new AudioContext();void audio.resume()}
+})
+// Short nonmusical cues. Envelope ends at zero after each effect.
+function fx(start:number,end:number,duration=.12,kind:OscillatorType='sine'){
+ if(!audio||muted||!prefs.master||!prefs.effects)return
+ const o=audio.createOscillator(),g=audio.createGain(),n=audio.currentTime
+ o.type=kind;o.frequency.setValueAtTime(start,n);o.frequency.exponentialRampToValueAtTime(end,n+duration)
+ g.gain.setValueAtTime(.08*prefs.effects*prefs.master/10000,n);g.gain.exponentialRampToValueAtTime(.0001,n+duration)
+ o.connect(g);g.connect(audio.destination);o.start();o.stop(n+duration)
+}
+$('sound').onclick=()=>{muted=!muted;save('mute',String(muted));soundUI();music();fx(460,740)}
+$('screen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Fullscreen unavailable in this browser.')}}
+let toastTimer=0
+function toast(str:string,ms=2600){
+ $('toast').textContent=str;$('toast').hidden=false;clearTimeout(toastTimer)
+ toastTimer=window.setTimeout(()=>$('toast').hidden=true,ms)
+}
+let online=false,seat=0,state=create(0),ping:Ping|null=null,phase='home',socket:WebSocket|null=null
+let id='',token='',rtt=0,hasCP=false,dialogType='',lastEpoch=0,retries=0
+const held=new Set<string>(),taps=new Set<string>()
+function release(){held.clear();taps.clear()}
+const pad=(n:number)=>String(n).padStart(2,'0')
+function modal(type:string,html:string){
+ release();dialogType=type;panel.innerHTML=html
+ if(!panel.open)panel.showModal()
+}
+function close(){panel.close();dialogType='';release()}
+const btn=(id:string,label:string,cls='action gold')=>'<button class="'+cls+'" id="'+id+'">'+label+'</button>'
+const cancel=btn('cancel','Back','local')
+function remember(str:string){try{if(str)sessionStorage.setItem('tide-room',str);else sessionStorage.removeItem('tide-room')}catch{}}
+function home(message=''){
+ online=false;phase='home';token=id='';seat=0;remember('')
+ socket?.close();socket=null;ping=null;authoritative=null;retries=0
+ history.replaceState(null,'',location.pathname)
+ document.body.classList.remove('playing');$('home').hidden=false;$('game').hidden=true
+ close();music()
+ if(message)toast(message,4700)
+}
+const hero=(i:number)=>profile(i,{name:read('name'+i)||'',skin:Number(read('skin'+i))})
+let heroes=[hero(0),hero(1)],modeName:Mode='coop',inviteOrigin=location.origin
+const fresh=(n:number)=>create(n,1,0,crypto.getRandomValues(new Uint16Array(1))[0])
+const numberOf=(n:number)=>pad(groups[modeOf(n)].indexOf(n)+1)
+const modeTitles={coop:'Adventure',race:'Race',arena:'Laser arena'}
+const objectives={duel:'First to 5 knockouts',rush:'First to 7 shards',crown:'Control the platform alone for 15 seconds'}
+const score=(s:State,i:number)=>scene(s).arena==='crown'?(s.flags['score'+i]/60).toFixed(1)+'s':String(s.flags['score'+i])
+const option=(k:string,d:number)=>Math.max(0,Math.min(100,Number(read(k)??d)))
+const prefs={stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
+const track=new Audio()
+track.loop=true
+let current=''
+function volume(){
+ track.volume=muted?0:prefs.master*prefs.music/10000*(current==='forge'?.66:1)
+ document.body.classList.toggle('still',!prefs.motion)
+ document.body.classList.toggle('clear',prefs.contrast)
+}
+function music(){
+ const level=maps[state.level],song=phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName!=='coop'?'race':'cistern'
+ if(song!==current){current=song;track.src='/'+song+'.mp3'}
+ volume()
+ if(!muted&&track.paused)void track.play().catch(()=>{})
+}
+function options(){
+ const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
+ const check=(key:'labels'|'motion'|'contrast'|'stats',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show frame rate')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[current]||'Lantern Waltz')+'</p>'+btn('ok','Done'))
+ for(const key of ['master','music','effects'] as const){
+  $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
+ }
+ for(const key of ['labels','contrast','motion','stats'] as const){
+  $(key).onchange=()=>{prefs[key]=($(key) as HTMLInputElement).checked;save(key,String(prefs[key]));volume()}
+ }
+ $('ok').onclick=close
+}
+$('settings').onclick=options
+volume()
+document.addEventListener('pointerdown',music)
+document.addEventListener('keydown',music,{once:true})
+function mode(value:Mode){
+ modeName=value
+ for(const id of ['coop','race','arena'])$(id).setAttribute('aria-pressed',String(id===value))
+ document.body.classList.toggle('versus',value==='arena')
+ $('host').innerHTML=icon('plus')+({coop:'Create room',race:'Create race',arena:'Create arena'}[value])
+ music()
+}
+for(const key of ['coop','race','arena'] as const)$(key).onclick=()=>mode(key)
+function unlocked(){
+ let n=0
+ while(n<3&&read('earned'+(n+1)))n++
+ return n
+}
+function best(n:number){return Number(read('best2-'+n))||0}
+function choose(level:number){
+ return '<select id="level" aria-label="Choose map">'+maps.map((m,i)=>{
+  if(modeOf(i)!==modeOf(level))return ''
+  const done=best(i)
+  return '<option value="'+i+'" '+(i===level?'selected':'')+'>'+numberOf(i)+' · '+m.name+(done?' · '+tier(i,done):'')+'</option>'
+ }).join('')+'</select>'
+}
+function meta(n:number){
+ const m=maps[n],time=best(n)
+ if(m.arena)return '<div class="mapinfo"><b>'+objectives[m.arena]+'</b><br>2 min limit · 3 hits per knockout · Hold Use to fire<br>S / Right Shift drops through ledges · F / K dashes</div>'
+ return '<div class="mapinfo"><b>'+zones[m.zone]+(m.legs?' · '+m.legs.length+' rooms':m.laps?' · '+m.laps+' laps':'')+'</b> &nbsp; · &nbsp; '+(m.gear?tools[m.gear]+(m.gear>unlocked()&&!m.race?' · Practice kit':''):'Base kit')+
+ '<br>Diamond '+clock(m.par*60)+' &nbsp; · &nbsp; Gold '+clock(m.par*96)+(time?'<br>Best '+clock(time)+' · '+tier(n,time):'')+(m.race?'':(m.gear>unlocked()?'<br>Clear map '+pad((unlocked()+1)*3)+' to earn '+tools[unlocked()+1]:'<br>Gear earned · '+unlocked()+' / 3'))+'</div>'
+}
+const portraits=[['Ember fox','Forge knight','Sun mage'],['Tidal sprite','Reef corsair','Frost queen']]
+const portrait=(i:number,j:number)=>'<i aria-hidden="true" class="portrait" style="background-position:'+j*50+'% '+i*100+'%"></i>'
+const selected=(i:number,j:number)=>heroNames[i][j]+' · '+portraits[i][j]
+function editor(i:number){
+ const a=hero(i)
+ return '<fieldset style="--element:'+colors[i]+'"><legend>'+names[i]+' courier</legend><div class="heroes">'+heroNames[i].map((v,j)=>'<label class="hero"><input type="radio" name="skin'+i+'" value="'+j+'" '+(j===a.skin?'checked':'')+'><span>'+portrait(i,j)+v+'</span></label>').join('')+'</div><strong class="chosen" id="chosen'+i+'">'+selected(i,a.skin)+'</strong><label class="codename">Codename<input class="name" id="nickname'+i+'" aria-label="'+names[i]+' codename" maxlength="12" value="'+a.name+'"></label></fieldset>'
+}
+function editEvents(i:number){
+ document.querySelectorAll<HTMLInputElement>('input[name=skin'+i+']').forEach(input=>input.onchange=()=>{
+  const name=$('nickname'+i) as HTMLInputElement
+  $('chosen'+i).textContent=selected(i,Number(input.value))
+  if(heroNames[i].includes(name.value)||!name.value)name.value=heroNames[i][Number(input.value)]
+ })
+}
+function saveHero(i:number){
+ const chosen=document.querySelector<HTMLInputElement>('input[name=skin'+i+']:checked')!
+ const a=profile(i,{name:($('nickname'+i) as HTMLInputElement).value,skin:Number(chosen.value)})
+ save('name'+i,a.name);save('skin'+i,String(a.skin))
+ heroes[i]=a
+}
+function help(){
+ modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p></div>'+btn('ok','Got it'))
+ $('ok').onclick=close
+}
+$('help').onclick=help
+$('guide').onclick=help
+$('local').onclick=()=>{
+ const last=Number(read('last2')),n=groups[modeName].includes(last)?last:groups[modeName][0]
+ modal('local','<small>Same keyboard</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0)+editor(1)+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
+ editEvents(0);editEvents(1)
+ const sel=$('level') as HTMLSelectElement
+ sel.onchange=()=>$('meta').innerHTML=meta(Number(sel.value))
+ $('cancel').onclick=close
+ $('go').onclick=()=>{saveHero(0);saveHero(1);online=false;seat=0;state=fresh(Number(sel.value));begin()}
+}
+function begin(){
+ close();phase='play';ping=null;lastEpoch=state.epoch;hasCP=false;lastTime=performance.now();acc=0
+ const m=maps[state.level]
+ document.body.classList.add('playing');$('home').hidden=true;$('game').hidden=false
+ $('chapter').textContent=zones[m.zone]+'  /  '+numberOf(state.level)+' of '+groups[modeOf(state.level)].length
+ $('title').textContent=m.name
+ const instructions=(i:number)=>{
+  const keys=i?['← →','↑','↓','K','L']:['A D','W','E','F','G']
+  return '<span style="color:'+colors[online?seat:i]+'">'+(online?heroes[seat].name:heroes[i].name)+' &nbsp; <kbd>'+keys[0]+'</kbd> Move &nbsp; <kbd>'+keys[1]+'</kbd> '+(m.gear>=2?'Jump ×2':'Jump')+' &nbsp; <kbd>'+keys[2]+'</kbd> '+(m.arena?'Shoot':'Use')+(m.gear? ' &nbsp; <kbd>'+keys[3]+'</kbd> Dash':'')+(m.gear>=3?' &nbsp; <kbd>'+keys[4]+'</kbd> Ward':'')+(m.arena?' &nbsp; <kbd>'+(i?'R Shift':'S')+'</kbd> Drop':'')+'</span>'
+ }
+ $('keys').innerHTML=instructions(0)+(online?'':instructions(1))
+ if(!m.race&&!m.arena)save('last2',String(state.level))
+ music()
+}
+function reset(){
+ if(phase!=='play')return
+ if(online)send({type:'vote'})
+ else{restart(state,true);release()}
+}
+$('reset').onclick=reset
+$('quit').onclick=()=>{
+ modal('quit','<h2>Leave map?</h2><p>Your best times and gear are saved on this device.</p>'+btn('stay','Keep playing')+btn('exit','Leave game','local'))
+ $('stay').onclick=close;$('exit').onclick=()=>home()
+}
+function won(ready:boolean[]=[]){
+ const n=state.level,m=maps[n],next=nextMap(n),rank=tier(n,state.t),drawn=state.winner===2
+ const good=!m.race||!online||drawn||seat===state.winner
+ let unlock=''
+ if(phase!=='won'){
+  fx(430,1430,.45)
+  if(!m.arena&&good&&(m.race||unlocked()>=m.gear)&&(!best(n)||best(n)>state.t))save('best2-'+n,String(state.t))
+  if(!m.race&&!m.arena){
+   if(unlocked()<m.gear)unlock='Practice · gear on loan'
+   save('last2',String(next))
+   if((n+1)%3===0&&n<11&&m.gear===unlocked()){
+    save('earned'+(m.gear+1),'yes');unlock='Unlocked · '+tools[m.gear+1]
+   }
+  }
+ }
+ phase='won'
+ const message=online&&ready[seat]?'Waiting for partner…':m.arena?'Next arena':m.race?'Next race':n===21?'Play again':'Next chamber'
+ const title=m.race||m.arena?(drawn?'Tie':heroes[state.winner].name+' wins'):n===21?'Archives clear':'Chamber clear'
+ const body='<small>'+m.name+'</small><h2>'+title+'</h2><div class="rank">'+(m.arena?score(state,0)+'  —  '+score(state,1):rank+' · '+clock(state.t))+'</div><p>'+(m.arena?heroes[0].name+' vs '+heroes[1].name+' · '+clock(state.t):m.race?'Winning time':(m.legs?m.legs.length+' rooms cleared':'Seals '+seals(state)+' / 2')+' &nbsp; · &nbsp; Attempts '+state.attempt)+'</p><div id="reward">'+unlock+'</div>'+btn('next',message)+(!online||!seat?btn('again',m.arena||m.race?'Rematch':'Replay chamber','action'):'')+btn('end','Leave game','local')
+ if(dialogType==='won'&&$('next')?.textContent===message)return
+ const reward=$('reward')?.textContent
+ modal('won',body)
+ if(reward)$('reward').textContent=reward
+ $('next').onclick=()=>{if(online)send({type:'ready'});else{state=fresh(next);begin()}}
+ if($('again'))$('again').onclick=()=>{if(online)send({type:'select',level:n});else{state=fresh(n);begin()}}
+ $('end').onclick=()=>home()
+}
+
+function join(value=''){
+ modal('join','<small>Online multiplayer</small><h2>Join room</h2><p>Enter the code from your partner.</p><form id="form"><input class="field" id="code" aria-label="Room code" required autocomplete="off" placeholder="Room code" maxlength="12">'+btn('enter','Join room')+'</form>'+cancel)
+ const field=$('code') as HTMLInputElement;field.value=value;field.focus()
+ $('cancel').onclick=()=>home()
+ $('form').onsubmit=e=>{e.preventDefault();id=field.value.toUpperCase().replace(/[^A-Z0-9]/g,'');connect('join')}
+}
+$('join').onclick=()=>join()
+$('host').onclick=()=>connect('create')
+function lobby(ready:boolean[]){
+ phase='lobby'
+ if(dialogType==='hero')return
+ const paired=ready.length===2
+ const label=ready[seat]?'Ready ✓  ·  Undo':paired?'Ready up':'Waiting for partner…'
+ const players=[0,1].map(i=>'<div class="seat" style="color:'+colors[i]+'">'+portrait(i,heroes[i].skin)+heroes[i].name+(i===seat?' · You':'')+'<span>'+heroNames[i][heroes[i].skin]+' · '+(ready[i]?'Ready':i<ready.length?'Connected':'Open seat')+'</span></div>').join('')
+ if(dialogType==='lobby'&&panel.dataset.players===players&&$('ready').textContent===label&&panel.dataset.level===String(state.level))return
+ panel.dataset.level=String(state.level);panel.dataset.players=players
+ modal('lobby','<small>Online multiplayer</small><h2>'+(maps[state.level].arena?'Private arena':maps[state.level].race?'Private race':'Private room')+'</h2><span class="code">'+id+'</span>'+(!paired?btn('copy',icon('copy')+'Copy invite link','action'):'')+'<div class="row" id="pair">'+players+'</div>'+btn('edit','Change courier','edit')+(seat?'<p>'+numberOf(state.level)+' · '+maps[state.level].name+'</p>':choose(state.level))+meta(state.level)+btn('ready',label)+btn('leave','Leave room','local'))
+ $('edit').onclick=()=>{
+  modal('hero','<h2>Your courier</h2>'+editor(seat)+btn('saveHero','Save courier'))
+  editEvents(seat)
+  $('saveHero').onclick=()=>{saveHero(seat);send({type:'hero',hero:heroes[seat]});close();lobby(ready)}
+ }
+ if($('copy'))$('copy').onclick=async()=>{
+  if(inviteOrigin===location.origin&&['127.0.0.1','localhost'].includes(location.hostname))return toast('No public link found. Share the room code with your friend.')
+  const url=inviteOrigin+'/#'+id
+  try{await navigator.clipboard.writeText(url);$('copy').textContent='Link copied ✓'}catch{window.prompt('Copy this invitation',url)}
+ }
+ if(!seat)($('level') as HTMLSelectElement).onchange=e=>send({type:'select',level:Number((e.target as HTMLSelectElement).value)})
+ ;($('ready') as HTMLButtonElement).disabled=!paired
+ $('ready').onclick=()=>send({type:'ready'})
+ $('leave').onclick=()=>home()
+}
+let smoothX=0,smoothY=0
+let jitter=0,seq=0,pending:number[][]=[],batch:number[][]=[],historyFrames:{at:number,s:State}[]=[]
+let authoritative:State|null=null
+function send(data:Record<string,unknown>){
+ if(socket?.readyState===1)socket.send(JSON.stringify({...data,epoch:lastEpoch}))
+}
+function waiting(message:string){
+ modal('wait','<h2>'+message+'</h2>'+btn('leave','Leave room','local'))
+ $('leave').onclick=()=>home()
+}
+function connect(type:string){
+ online=true;phase='link';waiting(type==='resume'?'Reconnecting…':'Connecting…')
+ const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/play')
+ socket=ws
+ ws.onopen=()=>send({type,version:3,id,token,level:groups[modeName][0],hero:hero(type==='create'?0:1)})
+ ws.onclose=e=>{
+  if(socket!==ws)return
+  if(e.code===4001)return home('This seat opened in another tab.')
+  if(token&&retries<12){
+   const delay=Math.min(5000,500*2**retries++);phase='link';waiting('Reconnecting…')
+   setTimeout(()=>{if(socket===ws)connect('resume')},delay)
+  }else home('Connection lost. Check your network and try again.')
+ }
+ ws.onmessage=e=>{
+  if(socket!==ws)return
+  const raw=JSON.parse(e.data),d=Array.isArray(raw)?decode(raw):raw
+  if(d.type==='error')return home(d.reason)
+  if(d.type==='time'){rtt=Math.round(performance.now()-d.at);return}
+  if(d.type==='ping'){ping={...d,at:performance.now()};return}
+  if(d.type==='seat'){
+   inviteOrigin=d.publicOrigin||location.origin;seat=d.seat;id=d.id;token=d.token;retries=0
+   send({type:'time',at:performance.now()})
+   remember(JSON.stringify({token,id}));history.replaceState(null,'',location.pathname)
+   return
+  }
+  if(d.type!=='state')return
+  const s:State=d.s,old=authoritative,before=state.p[seat]
+  if(d.heroes)heroes=[0,1].map(i=>profile(i,d.heroes[i]))
+  if(!s.count&&s.t===0&&maps[s.level].race)ping=null
+  const changed=s.epoch!==lastEpoch||phase!==d.phase
+  if(changed){lastEpoch=s.epoch;seq=0;batch=[];pending=[];historyFrames=[];jitter=smoothX=smoothY=0;release()}
+  state=predictCopy(s);authoritative=s
+  if(d.phase==='away'){phase='away';waiting('Partner offline · '+Math.max(d.left,0)+'s');return}
+  if(d.phase==='lobby')return lobby(d.ready)
+  if(d.phase==='won')return won(d.ready)
+  if(phase!=='play')begin()
+  if(!changed&&old)effects(old,s)
+  hasCP=d.cp
+  if(d.votes.some(Boolean))toast(d.votes[seat]?'Restart requested. Waiting for partner…':'Partner wants to restart. Press R to accept.',600)
+  const now=performance.now()
+  const previous=historyFrames.at(-1)
+  if(previous)jitter=.88*jitter+.12*Math.min(80,Math.abs(now-previous.at-1000/30))
+  historyFrames.push({at:now,s})
+  if(historyFrames.length>12)historyFrames.shift()
+  // Reconcile against the authoritative step, then replay unacknowledged input.
+  pending=pending.filter(([n])=>n>d.ack[seat]).slice(-90)
+  if(!s.dead)for(const [,mask] of pending){
+   if(state.dead||state.epoch!==s.epoch)break
+   tick(state,seat?[0,mask]:[mask,0])
+  }
+  // Ease small authoritative corrections without delaying local input or teleports.
+  const after=state.p[seat]
+  if(!changed&&!after.down&&!before.down&&!state.dead&&s.epoch===state.epoch){
+   const dx=before.x-after.x+smoothX,dy=before.y-after.y+smoothY
+   smoothX=Math.abs(dx)<13?dx:0
+   smoothY=!after.ground&&Math.abs(dy)<13?dy:0
+  }else smoothX=smoothY=0
+ }
+}
+setInterval(()=>{if(online&&token&&phase!=='link')send({type:'time',at:performance.now()})},2000)
+function effects(previous:State,s:State){
+ if((s.dead&&!previous.dead)||s.p.some((p,i)=>p.down&&!previous.p[i].down))fx(260,42,.4,'triangle')
+ else if(previous.p[0].el!==s.p[0].el)fx(130,1060,.4)
+ else if(s.p.some((p,i)=>p.dash&&!previous.p[i].dash))fx(590,110,.14,'triangle')
+ else if(s.p.some((p,i)=>p.ward&&!previous.p[i].ward))fx(260,810,.24)
+ else if(seals(s)>seals(previous))fx(1210,1760,.18)
+ else if(s.p.some((p,i)=>p.v<0&&previous.p[i].ground&&!p.ground))fx(240,610,.16,'triangle')
+ else if(Object.keys(s.flags).some(k=>s.flags[k]&&!previous.flags[k]))fx(710,225,.1,'triangle')
+}
+function point(x:number,y:number){
+ if(online)send({type:'ping',x,y})
+ else ping={x,y,at:performance.now(),seat}
+}
+const canvas=document.querySelector('canvas')!
+canvas.onclick=e=>{const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
+window.onkeydown=e=>{
+ if(panel.open||phase!=='play')return
+ if(e.code==='Escape'){ $('quit').click();return }
+ if(e.code==='KeyH'&&!e.repeat)help()
+ if(e.code==='KeyR'&&!e.repeat)reset()
+ if(e.code==='KeyQ'&&!e.repeat)point(state.p[seat].x,state.p[seat].y-115)
+ if(/^(Space|ShiftRight|Key[WEDAFGKLS]|Arrow)/.test(e.code)){
+  e.preventDefault();held.add(e.code);if(!e.repeat)taps.add(e.code)
+ }
+}
+window.onkeyup=e=>held.delete(e.code)
+window.onblur=release
+panel.oncancel=e=>{
+ e.preventDefault()
+ if(dialogType==='quit'||dialogType==='help'||dialogType==='settings'||dialogType==='hero')close()
+ else if(dialogType!=='won')home()
+}
+function mask(i:number){
+ const down=(k:string)=>held.has(k)||taps.has(k)
+ const keys=i?['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyK','KeyL','ShiftRight']:['KeyA','KeyD','KeyW','KeyE','KeyF','KeyG','KeyS']
+ return keys.reduce((m,k,j)=>m|(down(k)?1<<j:0),!i&&down('Space')?4:0)
+}
+let lastTime=performance.now(),acc=0,frameStart=0,frames=0,fps=0
+function animate(now:number){
+ const delta=Math.max(0,now-lastTime)
+ acc=Math.min(100,acc+delta);lastTime=now
+ if(prefs.stats){
+  frames++
+  if(now-frameStart>=1000){fps=Math.round(frames*1000/(now-frameStart));frames=0;frameStart=now}
+ }
+ if(phase==='play'){
+  while(acc>=1000/60){
+   acc-=1000/60
+   if(online){
+    if(pending.length>240){socket?.close();break}
+    const m=mask(0)|mask(1),f=[++seq,m]
+    batch.push(f);pending.push(f)
+    if(batch.length===2||m!==state.p[seat].last){send({type:'input',batch});batch=[]}
+    if(!state.dead&&state.epoch===lastEpoch)tick(state,seat?[0,m]:[m,0])
+   }else if(!panel.open){
+    const prev=muted||!audio||!prefs.master||!prefs.effects?null:predictCopy(state)
+    tick(state,[mask(0),mask(1)]);if(prev)effects(prev,state)
+    if(state.finish===30){won();break}
+   }
+   taps.clear()
+  }
+  let visible=state
+  if(online&&authoritative){
+   const a=authoritative,other=1-seat
+   visible={...a,p:[...a.p]}
+   if(!a.dead&&!state.dead&&a.epoch===state.epoch){
+    const local=state.p[seat],decay=Math.exp(-delta/32)
+    smoothX*=decay;smoothY*=decay
+    visible.p[seat]={...local,x:local.x+smoothX,y:local.y+(local.ground?0:smoothY),el:a.p[seat].el}
+    if(scene(a).arena)visible.bolts=[...a.bolts.filter(b=>b[0]!==seat),...state.bolts.filter(b=>b[0]===seat)]
+   }
+   const time=now-Math.min(100,43+2.5*jitter)
+   const j=historyFrames.findIndex(f=>f.at>=time)
+   if(j===0)visible.p[other]=historyFrames[0].s.p[other]
+   if(j>0){
+    const l=historyFrames[j-1],r=historyFrames[j],p=l.s.p[other],q=r.s.p[other]
+    const mix=(time-l.at)/Math.max(1,r.at-l.at)
+    visible.p[other]={...q,x:p.x+(q.x-p.x)*mix,y:p.y+(q.y-p.y)*mix}
+    if(p.down||q.down||Math.abs(p.x-q.x)>60)visible.p[other]=q
+   }
+  }
+  draw(visible,seat,online,ping,now,heroes,prefs)
+  const m=scene(visible),legs=maps[visible.level].legs,f=visible.flags
+  if(legs){
+   const title=m.name+'  ·  Room '+(visible.part+1)+' / '+legs.length
+   if($('title').textContent!==title)$('title').textContent=title
+  }
+  const label=(prefs.stats?fps+' FPS  ·  ':'')+(online?names[visible.p[seat].el]+' · '+(rtt||'<1')+' ms  /  ':'')+(m.arena?
+   clock(Math.max(0,7200-visible.t))+'  ·  '+score(visible,0)+'  —  '+score(visible,1):
+   clock(visible.t)+'  ·  '+tier(visible.level,visible.t)+'  ·  '+((online?hasCP:visible.checkpoint)||visible.part?'◆ ':'')+(m.race?m.laps?'Laps  '+(f.lap0||0)+' / '+m.laps+'   ·   '+(f.lap1||0)+' / '+m.laps:'Race':'✦ '+seals(visible)+'/2')+'  ·  Try '+visible.attempt)
+  if($('stat').textContent!==label)$('stat').textContent=label
+ }
+ requestAnimationFrame(animate)
+}
+requestAnimationFrame(animate)
+window.addEventListener('hashchange',()=>{if(phase==='home'&&location.hash.length>1)join(location.hash.slice(1))})
+if(location.hash.length>1)join(location.hash.slice(1))
+else try{
+ const cached=JSON.parse(sessionStorage.getItem('tide-room')||'null')
+ if(cached?.token){token=cached.token;id=cached.id;connect('resume')}
+}catch{}

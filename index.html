@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070f22">
+<title>The Turning Tide • Two-player adventure</title>
+<link rel="icon" href="/crest.svg">
+<link rel="preload" href="/moon.png" as="image">
+</head>
+<body>
+<div id="sky"></div><div id="stars"></div>
+<header>
+ <button class="tool" id="help" aria-label="How to play" title="How to play" data-icon="help"></button>
+ <button class="tool" id="settings" aria-label="Settings" title="Settings" data-icon="settings"></button>
+ <button class="tool" id="sound" aria-label="Mute sound effects" title="Sound effects" data-icon="sound"></button>
+ <button class="tool" id="screen" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
+</header>
+<main id="home">
+ <div class="menu">
+  <h1 aria-label="The Turning Tide">
+   <span class="the">The</span>
+   <span class="turning">Turning</span>
+   <span class="tide">Tide</span>
+  </h1>
+  <div class="choices">
+   <div class="tabs"><button id="coop" aria-pressed="true">Adventure</button><button id="race" aria-pressed="false">Race</button><button id="arena" aria-pressed="false">Arena</button></div>
+   <button id="host" class="action gold" data-icon="plus">Create room</button>
+   <button id="join" class="action" data-icon="key">Join room</button>
+   <button id="local" class="local" data-icon="pad">Same keyboard</button>
+  </div>
+ </div>
+</main>
+<section id="game" hidden>
+ <div class="bar">
+  <button id="quit" class="tool" data-icon="back" title="Leave game" aria-label="Leave game"></button>
+  <div class="heading"><small id="chapter"></small><strong id="title"></strong></div>
+  <div class="stat" id="stat"></div>
+  <button id="guide" class="tool" data-icon="book" aria-label="Controls" title="Controls (H)"></button>
+  <button id="reset" class="tool" data-icon="restart" aria-label="Restart chamber" title="Restart (R)"></button>
+ </div>
+ <div class="stage"><canvas width="1280" height="720" aria-label="Two player temple"></canvas></div>
+ <div class="foot" id="keys"></div>
+</section>
+<dialog id="panel"></dialog>
+<div id="toast" hidden role="status"></div>
+<script type="module" src="/src/main.ts"></script>
+</body></html>
