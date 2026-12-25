@@ -265,3 +265,6 @@ dialog .rfoot .action{min-width:0;flex:1}
 @media(max-width:1100px){.rhint{display:none}}
 @media(prefers-reduced-motion:reduce){.panel,.say{transition:none}}
 .still .panel,.still .say{transition:none}
+
+.fps{position:absolute;left:10px;bottom:10px;padding:4px 8px;border:1px solid #6e8794;border-radius:5px;background:#071321e6;color:#eaf8f3;font:700 12px "Space Grotesk Variable",sans-serif;pointer-events:none;font-variant-numeric:tabular-nums}
+.fps[hidden]{display:none}

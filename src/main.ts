@@ -104,7 +104,7 @@ function music(){
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show frame rate')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[current]||'Lantern Waltz')+'</p>'+btn('ok','Done'))
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[current]||'Lantern Waltz')+'</p>'+btn('ok','Done'))
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }
@@ -582,7 +582,9 @@ function animate(now:number){
    const title=m.name+'  ·  Room '+(visible.part+1)+' / '+legs.length
    if($('title').textContent!==title)$('title').textContent=title
   }
-  const label=(prefs.stats?fps+' FPS  ·  ':'')+(online?names[visible.p[seat].el]+' · '+(rtt||'<1')+' ms  /  ':'')+(m.arena?
+  $('fps').hidden=!prefs.stats
+  if(prefs.stats)$('fps').textContent=fps?fps+' FPS':'Measuring FPS'
+  const label=(online?names[visible.p[seat].el]+' · '+(rtt||'<1')+' ms  /  ':'')+(m.arena?
    clock(Math.max(0,7200-visible.t))+'  ·  '+score(visible,0)+'  —  '+score(visible,1):
    clock(visible.t)+'  ·  '+tier(visible.level,visible.t)+'  ·  '+((online?hasCP:visible.checkpoint)||visible.part?'◆ ':'')+(m.race?m.laps?'Laps  '+(f.lap0||0)+' / '+m.laps+'   ·   '+(f.lap1||0)+' / '+m.laps:'Race':'✦ '+seals(visible)+'/2')+'  ·  Try '+visible.attempt)
   if($('stat').textContent!==label)$('stat').textContent=label
