@@ -178,6 +178,7 @@ function saveHero(i:number){
 let artReady=''
 const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]!))
 const everyone=champions.flat(),inks=['#a83a0c','#0a6480']
+const plain=(value:string)=>value.replace(/foundling/g,'child who was left behind').replace(/astronomer/g,'star scientist').replace(/oracle/g,'seer').replace(/courier/g,'messenger').replace(/warden/g,'guardian').replace(/tended/g,'looked after').replace(/thickened/g,'grew thicker').replace(/swore/g,'promised').replace(/unarmed/g,'without a weapon').replace(/reluctant/g,'unwilling at first').replace(/smuggler/g,'secret trader').replace(/scarce/g,'hard to find').replace(/treason/g,'betrayal').replace(/foresee/g,'see in advance').replace(/mid-charge/g,'while they were charging').replace(/haggles/g,'argues over prices').replace(/serene/g,'calm').replace(/far-sighted/g,'able to see far ahead').replace(/keepsake/g,'special item').replace(/…/g,'...').replace(/’/g,"'").replace(/“|”/g,'"').replace(/—/g,' - ').trim()
 // Panels and cards already read, shared by every visit on this browser.
 const seen=new Set<string>()
 try{for(const v of JSON.parse(read('seen')||'[]'))seen.add(String(v))}catch{}
@@ -185,12 +186,12 @@ function mark(id:string){if(!seen.has(id)){seen.add(id);save('seen',JSON.stringi
 let leaf=0,shown=0,typing=-1,typed=0,stages:(Stage&{still?:boolean})[]=[],after:(()=>void)|null=null,cardWho:Who|null=null
 const sayHTML=(v:Say)=>{
  const ch=everyone.find(c=>c.id===v.who)!
- return '<p class="say '+(v.tail===1?'tr':v.tail===-1?'tl':'quote')+'" style="'+(v.tail===1?'right:'+(100-v.x):'left:'+v.x)+'%;top:'+v.y+'%;--who:'+inks[ch.who[0]]+'"><b>'+ch.name+'</b>'+esc(v.text)+'</p>'
+ return '<p class="say '+(v.tail===1?'tr':v.tail===-1?'tl':'quote')+'" style="'+(v.tail===1?'right:'+(100-v.x):'left:'+v.x)+'%;top:'+v.y+'%;--who:'+inks[ch.who[0]]+'"><b>'+ch.name+'</b>'+esc(plain(v.text))+'</p>'
 }
 const capHTML=(low='')=>'<figcaption class="cap'+low+'"><span></span><span class="ghost"></span></figcaption>'
 const panelHTML=(p:Panel)=>'<figure class="panel s'+p.span+'">'+capHTML()+'<div class="art"><canvas aria-hidden="true"></canvas>'+(p.say||[]).map(sayHTML).join('')+'</div>'+(p.text2?capHTML(' low'):'')+'</figure>'
 function cardHTML([i,j]:Who){
- const ch=champion(i,j),fact=(k:string,v:string)=>'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>'
+ const ch=champion(i,j),fact=(k:string,v:string)=>'<div><dt>'+k+'</dt><dd>'+esc(plain(v))+'</dd></div>'
  const bonds=ch.bonds.map(([name,text])=>{
   const o=everyone.find(c=>c.name===name)!
   return '<dd class="bond">'+portrait(o.who[0],o.who[1])+'<span><b>'+name+'</b> '+esc(text)+'</span></dd>'
@@ -203,7 +204,7 @@ function captions(k:number,n:number){
  const p=pages[leaf].panels[k]
  let left=n
  $('page').children[k].querySelectorAll('.cap').forEach((el,q)=>{
-  const full=q?p.text2!:p.text,m=Math.max(0,Math.min(full.length,left))
+  const full=plain(q?p.text2!:p.text),m=Math.max(0,Math.min(full.length,left))
   el.children[0].textContent=full.slice(0,m);el.children[1].textContent=full.slice(m);left-=full.length
  })
  return left>=0
