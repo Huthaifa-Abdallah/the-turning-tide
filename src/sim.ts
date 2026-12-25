@@ -44,6 +44,14 @@ export function enemy(o:Obj,t:number){
 export const isolated=(s:State,i:number,o:Obj)=>scene(s).race&&(i===0?o.y>344:o.y<=344)
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 const approach=(x:number,target:number,d:number)=>x+clamp(target-x,-d,d)
+// Acceleration values are in pixels per simulation tick. The shared simulation
+// runs at 60 Hz on the server and in client prediction.
+const RUN_SPEED=4
+const GROUND_ACCELERATION=0.75
+const AIR_ACCELERATION=0.5
+const AIR_BRAKING=0.4
+const JUMP_BUFFER_TICKS=7
+const COYOTE_TICKS=5
 function fall(s:State,i:number){
  const m=scene(s)
  if(m.arena){knockout(s,i);return}
@@ -86,18 +94,18 @@ function move(s:State,i:number,m:number){
  }
  const fresh=m&~p.last,dir=+(!!(m&RIGHT))-(+(!!(m&LEFT)))
  if((fresh&DROP)&&p.ground&&p.y<(map.race?map.start[i][1]:600)){
-  p.y+=3;p.ground=false;p.support=-1;p.air=7;p.v=2
+  p.y+=3;p.ground=false;p.support=-1;p.air=7;p.v=2;p.buffer=0
  }
  if(p.rest)p.rest--
  if(p.ward)p.ward--
  if(map.gear>=3&&(fresh&WARD)&&!p.rest){p.ward=49;p.rest=166}
  if(!p.dash){
   if(dir)p.face=dir
-  p.dx=approach(p.dx,dir*4,p.ground?.75:dir?.5:.25)
+  p.dx=approach(p.dx,dir*RUN_SPEED,p.ground?GROUND_ACCELERATION:dir?AIR_ACCELERATION:AIR_BRAKING)
  }
- if(fresh&JUMP)p.buffer=7
- if(p.buffer&&!p.dash&&(p.air<=5||(map.gear>=2&&!p.twice&&(fresh&JUMP)))){
-  if(p.air>5)p.twice=true
+ if(fresh&JUMP)p.buffer=JUMP_BUFFER_TICKS
+ if(p.buffer&&!p.dash&&(p.air<=COYOTE_TICKS||(map.gear>=2&&!p.twice&&(fresh&JUMP)))){
+  if(p.air>COYOTE_TICKS)p.twice=true
   s.flags['spring'+i]=0
   p.v=-9.75;p.air=7;p.ground=false;p.support=-1;p.buffer=0
  }
