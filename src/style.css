@@ -55,19 +55,19 @@ dialog .local{font-size:15px;margin:9px auto -10px}
 .seat span{display:block;margin-top:4px;font-size:12px;color:#e3ebf3}
 #toast,#tip{background:#081226f5;border-radius:9px;padding:12px 20px;box-shadow:0 3px 18px #0007;border:1px solid #957342;text-align:center;font-size:15px}
 #toast{position:fixed;bottom:6%;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none}
-#game{position:relative;background:#060c19;min-height:100dvh;display:grid;justify-content:center;align-content:center}
+#game{position:relative;background:#060c19;min-height:100dvh;display:block;overflow:hidden}
 body.playing #sky,body.playing #stars{display:none}
 body.playing header{position:absolute;top:auto;bottom:6px;right:12px;gap:6px}
 body.playing header .tool{width:32px;height:32px;font-size:14px}
-.stage{position:relative;box-shadow:0 0 0 1px #49607a;width:min(100vw,calc((100dvh - 126px)*16/9));margin:auto}
+.stage{position:absolute;inset:0;width:100vw;height:100dvh;margin:0;box-shadow:none}
 canvas{width:100%;display:block;cursor:crosshair}
 #tip{position:absolute;top:2%;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;pointer-events:none}
-.bar,.foot{display:flex;align-items:center;gap:14px;padding:0 12px}
-.bar{height:72px}
+.bar,.foot{display:flex;align-items:center;gap:14px;padding:0 12px;position:absolute;z-index:2;left:0;right:0}
+.bar{height:72px;top:0;background:linear-gradient(#040916d9,transparent)}
 .heading{display:grid}
 .heading strong{font:700 21px 'Space Grotesk Variable',sans-serif}
 .stat{margin-left:auto;font-size:14px;color:#e0cc98;font-weight:700}
-.foot{height:54px;color:#b3c8dd;justify-content:center;font-size:14px;padding-right:128px}
+.foot{height:54px;bottom:0;color:#b3c8dd;justify-content:center;font-size:14px;padding-right:128px;background:linear-gradient(transparent,#040916d9)}
 kbd{font:bold .95em monospace;color:#fff0c8;background:#14233b;border:1px solid #637485;border-bottom-width:3px;padding:3px 6px;border-radius:5px}
 @media(max-aspect-ratio:5/4){
 #sky{background-position:66% center}
@@ -80,7 +80,7 @@ kbd{font:bold .95em monospace;color:#fff0c8;background:#14233b;border:1px solid 
 .menu{margin:0 auto 6vh;font-size:min(2.15vw,1.66vh)}
 header{gap:6px}.tool{width:38px;height:38px}
 }
-@media(max-height:550px),(max-width:880px){.foot{font-size:10px;gap:6px}.stat{font-size:11px}.bar{height:54px;gap:6px}.heading strong{font-size:15px}.tool{width:33px;height:33px}.stage{width:min(100vw,calc((100dvh - 108px)*16/9))}}
+@media(max-height:550px),(max-width:880px){.foot{font-size:10px;gap:6px}.stat{font-size:11px}.bar{height:54px;gap:6px}.heading strong{font-size:15px}.tool{width:33px;height:33px}}
 @media(prefers-reduced-motion:reduce){#stars{display:none}button{transition:none}}
 
 
