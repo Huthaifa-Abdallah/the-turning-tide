@@ -1,9 +1,11 @@
-import {portrait,editor,editEvents} from './ui/characters.ts'
+import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
 import {USE,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
 import {draw,type Ping} from './draw.ts'
+import {champions,champion,chapters,pages,courts,cheers,painted,type Panel,type Say,type Who} from './lore.ts'
+import {loadArt,stage,showcase,type Stage} from './comic.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
 const icons:Record<string,string>={
@@ -58,11 +60,13 @@ let solo=false,online=false,seat=0,state=create(0),ping:Ping|null=null,phase='ho
 let id='',token='',rtt=0,hasCP=false,dialogType='',lastEpoch=0,retries=0
 import {held,taps,release,mask} from './input.ts'
 const pad=(n:number)=>String(n).padStart(2,'0')
-function modal(type:string,html:string){
- release();dialogType=type;panel.innerHTML=html
+// A dialog may register one painter that the frame loop calls while it is open.
+let live:((t:number,dt:number)=>void)|null=null
+function modal(type:string,html:string,cls=''){
+ release();dialogType=type;live=null;panel.className=cls;panel.innerHTML=html
  if(!panel.open)panel.showModal()
 }
-function close(){panel.close();dialogType='';release()}
+function close(){panel.close();dialogType='';live=null;release()}
 const btn=(id:string,label:string,cls='action gold')=>'<button class="'+cls+'" id="'+id+'">'+label+'</button>'
 const cancel=btn('cancel','Back','local')
 function remember(str:string){try{if(str)sessionStorage.setItem('tide-room',str);else sessionStorage.removeItem('tide-room')}catch{}}
@@ -141,25 +145,186 @@ function meta(n:number){
  return '<div class="mapinfo"><b>'+zones[m.zone]+(m.legs?' · '+m.legs.length+' rooms':m.laps?' · '+m.laps+' laps':'')+'</b> &nbsp; · &nbsp; '+(m.gear?tools[m.gear]+(m.gear>unlocked()&&!m.race?' · Practice kit':''):'Base kit')+
  '<br>Diamond '+clock(m.par*60)+' &nbsp; · &nbsp; Gold '+clock(m.par*96)+(time?'<br>Best '+clock(time)+' · '+tier(n,time):'')+(m.race?'':(m.gear>unlocked()?'<br>Clear map '+pad((unlocked()+1)*3)+' to earn '+tools[unlocked()+1]:'<br>Gear earned · '+unlocked()+' / 3'))+'</div>'
 }
+// Animated champion previews for every open picker.
+function previews(seats:number[]){
+ void loadArt()
+ live=t=>{
+  for(const i of seats){
+   const cv=$('mini'+i) as HTMLCanvasElement,j=picked(i)
+   if(!prefs.motion&&cv.dataset.done===String(j)+artReady)continue
+   showcase(cv,champion(i,j).id,[i,j],t,2.1);cv.dataset.done=String(j)+artReady
+  }
+ }
+}
+function editEvents(i:number,reopen:()=>void){
+ document.querySelectorAll<HTMLInputElement>('input[name=skin'+i+']').forEach(input=>input.onchange=()=>{
+  const name=$('nickname'+i) as HTMLInputElement
+  $('chosen'+i).innerHTML=selected(i,Number(input.value))
+  if(heroNames[i].includes(name.value)||!name.value)name.value=heroNames[i][Number(input.value)]
+ })
+ $('story'+i).onclick=()=>{
+  const j=picked(i)
+  document.querySelectorAll<HTMLInputElement>('.name').forEach(n=>saveHero(Number(n.id.slice(-1))))
+  book(pages.findIndex(p=>p.id===champion(i,j).id),reopen)
+ }
+}
 function saveHero(i:number){
- const chosen=document.querySelector<HTMLInputElement>('input[name=skin'+i+']:checked')!
- const a=profile(i,{name:($('nickname'+i) as HTMLInputElement).value,skin:Number(chosen.value)})
+ const a=profile(i,{name:($('nickname'+i) as HTMLInputElement).value,skin:picked(i)})
  save('name'+i,a.name);save('skin'+i,String(a.skin))
  heroes[i]=a
 }
+// Chronicle: the in-game character bible, read as a comic. Pages come from lore.ts.
+let artReady=''
+const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]!))
+const everyone=champions.flat(),inks=['#a83a0c','#0a6480']
+// Panels and cards already read, shared by every visit on this browser.
+const seen=new Set<string>()
+try{for(const v of JSON.parse(read('seen')||'[]'))seen.add(String(v))}catch{}
+function mark(id:string){if(!seen.has(id)){seen.add(id);save('seen',JSON.stringify([...seen]))}}
+let leaf=0,shown=0,typing=-1,typed=0,stages:(Stage&{still?:boolean})[]=[],after:(()=>void)|null=null,cardWho:Who|null=null
+const sayHTML=(v:Say)=>{
+ const ch=everyone.find(c=>c.id===v.who)!
+ return '<p class="say '+(v.tail===1?'tr':v.tail===-1?'tl':'quote')+'" style="'+(v.tail===1?'right:'+(100-v.x):'left:'+v.x)+'%;top:'+v.y+'%;--who:'+inks[ch.who[0]]+'"><b>'+ch.name+'</b>'+esc(v.text)+'</p>'
+}
+const capHTML=(low='')=>'<figcaption class="cap'+low+'"><span></span><span class="ghost"></span></figcaption>'
+const panelHTML=(p:Panel)=>'<figure class="panel s'+p.span+'">'+capHTML()+'<div class="art"><canvas aria-hidden="true"></canvas>'+(p.say||[]).map(sayHTML).join('')+'</div>'+(p.text2?capHTML(' low'):'')+'</figure>'
+function cardHTML([i,j]:Who){
+ const ch=champion(i,j),fact=(k:string,v:string)=>'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>'
+ const bonds=ch.bonds.map(([name,text])=>{
+  const o=everyone.find(c=>c.name===name)!
+  return '<dd class="bond">'+portrait(o.who[0],o.who[1])+'<span><b>'+name+'</b> '+esc(text)+'</span></dd>'
+ }).join('')
+ return '<article class="card" style="--element:'+colors[i]+'"><div class="cardart"><canvas id="show" width="600" height="760" aria-hidden="true"></canvas>'+(painted[ch.id]?'<img class="paint" src="'+painted[ch.id]+'" alt="">':'')+portrait(i,j)+'</div><div class="cardtext"><small>'+courts[i]+' · '+ch.role+'</small><h3>'+ch.name+' <em>'+ch.title+'</em></h3><blockquote>“'+esc(ch.motto)+'”</blockquote>'+chips(ch.traits)+'<dl class="facts">'+fact('Nature',ch.nature)+fact('Attire',ch.attire)+fact('Aura',ch.aura)+fact('Keepsake',ch.keepsake)+fact('Home',ch.home)+'<div><dt>Bonds</dt>'+bonds+'</div></dl>'+btn('pick','Play as '+ch.name,'action')+'</div></article>'
+}
+// Shows the first n characters of a panel's captions. The unseen rest still takes up its space,
+// so lines never jump while the text types out. Returns true once everything is visible.
+function captions(k:number,n:number){
+ const p=pages[leaf].panels[k]
+ let left=n
+ $('page').children[k].querySelectorAll('.cap').forEach((el,q)=>{
+  const full=q?p.text2!:p.text,m=Math.max(0,Math.min(full.length,left))
+  el.children[0].textContent=full.slice(0,m);el.children[1].textContent=full.slice(m);left-=full.length
+ })
+ return left>=0
+}
+function settle(k:number){
+ captions(k,1e9);$('page').children[k].classList.add('in','done');mark(pages[leaf].panels[k].id)
+ if(typing===k)typing=-1
+}
+function reveal(k:number,instant:boolean){
+ shown=k+1
+ const fig=$('page').children[k]
+ fig.classList.add('in')
+ if(instant||!prefs.motion)settle(k)
+ else{typing=k;typed=0;captions(k,0)}
+ if(matchMedia('(max-width:820px),(max-aspect-ratio:1/1)').matches)fig.scrollIntoView({behavior:prefs.motion?'smooth':'auto',block:'nearest'})
+}
+function marks(){
+ const pg=pages[leaf]
+ document.querySelectorAll<HTMLElement>('.rtab').forEach((b,n)=>{
+  b.setAttribute('aria-current',String(n===pg.chapter))
+  b.classList.toggle('done',pages.filter(q=>q.chapter===n).every(q=>q.card?seen.has(q.id):q.panels.every(v=>seen.has(v.id))))
+ })
+ $('rcount').textContent='Page '+(leaf+1)+' of '+pages.length
+ ;($('rprev') as HTMLButtonElement).disabled=!leaf
+ $('rnext').textContent=leaf===pages.length-1&&typing<0&&shown>=pg.panels.length?'Close book':'Next  ▸'
+}
+function turn(n:number,whole=false){
+ leaf=Math.max(0,Math.min(pages.length-1,n))
+ const pg=pages[leaf],ch=chapters[pg.chapter],el=$('page')
+ save('page',pg.id)
+ el.parentElement!.style.setProperty('--accent',ch.who?colors[ch.who[0]]:'#ffe298')
+ $('rkicker').textContent='Chronicle · '+ch.kicker
+ $('rname').textContent=pg.card?champion(pg.card[0],pg.card[1]).name+', '+champion(pg.card[0],pg.card[1]).title:ch.title
+ typing=-1;shown=0;stages=[];cardWho=pg.card||null
+ if(pg.card){
+  el.className='page profile';el.innerHTML=cardHTML(pg.card);mark(pg.id)
+  $('pick').onclick=()=>adopt(pg.card!)
+ }else{
+  el.className='page story n'+pg.panels.length
+  el.innerHTML=pg.panels.map(panelHTML).join('')
+  pg.panels.forEach((p,k)=>el.children[k].setAttribute('aria-label',[p.text,p.text2,...(p.say||[]).map(v=>everyone.find(c=>c.id===v.who)!.name+' says: '+v.text)].filter(Boolean).join(' ')))
+  stages=pg.panels.map((p,k)=>stage(el.children[k].querySelector('canvas')!,p))
+  if(whole||pg.panels.every(p=>seen.has(p.id)))pg.panels.forEach((_,k)=>reveal(k,true))
+  else reveal(0,false)
+ }
+ el.scrollTop=0
+ marks()
+}
+function advance(){
+ const pg=pages[leaf]
+ if(typing>=0)settle(typing)
+ else if(shown<pg.panels.length)reveal(shown,false)
+ else if(leaf===pages.length-1)return shut()
+ else turn(leaf+1)
+ marks()
+}
+const retreat=()=>{if(leaf)turn(leaf-1,true)}
+function shut(){
+ const back=after
+ after=null;close();back?.()
+}
+function adopt([i,j]:Who){
+ if(heroNames[i].includes(hero(i).name))save('name'+i,'')
+ save('skin'+i,String(j))
+ if(!online)heroes[i]=hero(i)
+ toast(champion(i,j).name+' is now your '+names[i]+' courier.')
+}
+function book(start=-1,back:(()=>void)|null=null){
+ void loadArt().then(()=>artReady='+')
+ const tabs=chapters.map((ch,n)=>'<button class="rtab" data-n="'+n+'" title="'+ch.kicker+' · '+ch.title+'" aria-label="'+ch.kicker+': '+ch.title+'">'+(ch.who?portrait(ch.who[0],ch.who[1]):'<span aria-hidden="true">'+(n?'✦':'☾')+'</span>')+'</button>').join('')
+ modal('book','<div class="reader"><div class="rhead"><button class="tool" id="rclose" aria-label="Close the Chronicle" title="Close (Esc)">'+icon('back')+'</button><div class="rtitle"><small id="rkicker"></small><strong id="rname"></strong></div><nav class="rtabs" aria-label="Chapters">'+tabs+'</nav></div><div class="page" id="page"></div><div class="rfoot">'+btn('rprev','◂  Back','action')+'<span id="rcount"></span>'+btn('rnext','Next')+'<small class="rhint">→ or Space to continue · Esc to close</small></div></div>','book')
+ after=back
+ $('rclose').onclick=shut;$('rnext').onclick=advance;$('rprev').onclick=retreat
+ document.querySelectorAll<HTMLElement>('.rtab').forEach(b=>b.onclick=()=>turn(pages.findIndex(q=>q.chapter===Number(b.dataset.n))))
+ const page=$('page')
+ let from=0
+ page.onclick=e=>{if(!(e.target as HTMLElement).closest('button,.cardtext'))advance()}
+ page.ontouchstart=e=>{from=e.touches[0].clientX}
+ page.ontouchend=e=>{
+  const dx=e.changedTouches[0].clientX-from
+  if(Math.abs(dx)>60){e.preventDefault();if(dx<0)advance();else retreat()}
+ }
+ turn(start>=0?start:Math.max(0,pages.findIndex(q=>q.id===read('page'))))
+ live=(t,dt)=>{
+  if(typing>=0){
+   typed+=dt*.075
+   if(captions(typing,Math.floor(typed))){settle(typing);marks()}
+  }
+  stages.forEach((s,k)=>{if(k<shown&&(prefs.motion||!s.still)){s.paint(t);s.still=s.ready}})
+  const cv=document.getElementById('show') as HTMLCanvasElement|null
+  if(cv&&cardWho&&(prefs.motion||cv.dataset.done!==artReady+leaf)){
+   showcase(cv,champion(cardWho[0],cardWho[1]).id,cardWho,t,4.7);cv.dataset.done=artReady+leaf
+  }
+ }
+ $('rnext').focus()
+}
+// One press turns one step, even when the key is held down.
+panel.addEventListener('keydown',e=>{
+ if(dialogType!=='book')return
+ if(e.repeat){if(/^(Enter|Space|Arrow|Page)/.test(e.code))e.preventDefault();return}
+ const onButton=(e.target as HTMLElement).tagName==='BUTTON'
+ if(e.code==='ArrowRight'||e.code==='PageDown'||(e.code==='Space'&&!onButton)){e.preventDefault();advance()}
+ else if(e.code==='ArrowLeft'||e.code==='PageUp'){e.preventDefault();retreat()}
+})
+window.addEventListener('resize',()=>{for(const v of stages)v.still=false})
+$('chronicle').onclick=()=>book()
+$('cast').innerHTML='<small>Meet the couriers</small><div>'+everyone.map(ch=>'<button class="face" data-id="'+ch.id+'" title="'+ch.name+', '+ch.title+'" aria-label="'+ch.name+', '+ch.title+'">'+portrait(ch.who[0],ch.who[1])+'</button>').join('')+'</div>'
+document.querySelectorAll<HTMLElement>('.face').forEach(b=>b.onclick=()=>book(pages.findIndex(q=>q.id===b.dataset.id+'-card')))
 function help(){
- modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p></div>'+btn('ok','Got it'))
+ modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Chronicle</b> · Meet the six couriers and read how the Turning began, from the main menu.</p></div>'+btn('ok','Got it'))
  $('ok').onclick=close
 }
 $('help').onclick=help
 $('guide').onclick=help
 $('local').onclick=()=>localSetup(false)
 $('solo').onclick=()=>localSetup(true)
-function localSetup(single:boolean){
- const last=Number(read('last2')),n=groups[modeName].includes(last)?last:groups[modeName][0]
+function localSetup(single:boolean,level=-1){
+ const last=Number(read('last2')),n=groups[modeName].includes(level)?level:groups[modeName].includes(last)?last:groups[modeName][0]
  modal('local','<small>'+(single?'Single player · Tab switches couriers':'Same keyboard')+'</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0,hero(0))+editor(1,hero(1))+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
- editEvents(0);editEvents(1)
  const sel=$('level') as HTMLSelectElement
+ for(const i of [0,1])editEvents(i,()=>localSetup(single,Number(sel.value)))
+ previews([0,1])
  sel.onchange=()=>$('meta').innerHTML=meta(Number(sel.value))
  $('cancel').onclick=close
  $('go').onclick=()=>{saveHero(0);saveHero(1);solo=single;online=false;seat=0;state=fresh(Number(sel.value));begin()}
@@ -209,7 +374,10 @@ function won(ready:boolean[]=[]){
  phase='won'
  const message=online&&ready[seat]?'Waiting for partner…':m.arena?'Next arena':m.race?'Next race':n===21?'Play again':'Next chamber'
  const title=m.race||m.arena?(drawn?'Tie':heroes[state.winner].name+' wins'):n===21?'Archives clear':'Chamber clear'
- const body='<small>'+m.name+'</small><h2>'+title+'</h2><div class="rank">'+(m.arena?score(state,0)+'  —  '+score(state,1):rank+' · '+clock(state.t))+'</div><p>'+(m.arena?heroes[0].name+' vs '+heroes[1].name+' · '+clock(state.t):m.race?'Winning time':(m.legs?m.legs.length+' rooms cleared':'Seals '+seals(state)+' / 2')+' &nbsp; · &nbsp; Attempts '+state.attempt)+'</p><div id="reward">'+unlock+'</div>'+btn('next',message)+(!online||!seat?btn('again',m.arena||m.race?'Rematch':'Replay chamber','action'):'')+btn('end','Leave game','local')
+ const speaker=m.race||m.arena?(drawn?-1:state.winner):(n+state.attempt)%2
+ const voice=speaker<0?null:champion(speaker,heroes[speaker].skin)
+ const quip=voice?'<p class="quip">'+portrait(speaker,heroes[speaker].skin)+'<span>“'+cheers[voice.id][(n+state.attempt+speaker)%2]+'”<b>'+heroes[speaker].name+'</b></span></p>':''
+ const body='<small>'+m.name+'</small><h2>'+title+'</h2><div class="rank">'+(m.arena?score(state,0)+'  —  '+score(state,1):rank+' · '+clock(state.t))+'</div><p>'+(m.arena?heroes[0].name+' vs '+heroes[1].name+' · '+clock(state.t):m.race?'Winning time':(m.legs?m.legs.length+' rooms cleared':'Seals '+seals(state)+' / 2')+' &nbsp; · &nbsp; Attempts '+state.attempt)+'</p>'+quip+'<div id="reward">'+unlock+'</div>'+btn('next',message)+(!online||!seat?btn('again',m.arena||m.race?'Rematch':'Replay chamber','action'):'')+btn('end','Leave game','local')
  if(dialogType==='won'&&$('next')?.textContent===message)return
  const reward=$('reward')?.textContent
  modal('won',body)
@@ -229,18 +397,19 @@ $('join').onclick=()=>join()
 $('host').onclick=()=>connect('create')
 function lobby(ready:boolean[]){
  phase='lobby'
- if(dialogType==='hero')return
+ if(dialogType==='hero'||dialogType==='book')return
  const paired=ready.length===2
  const label=ready[seat]?'Ready ✓  ·  Undo':paired?'Ready up':'Waiting for partner…'
- const players=[0,1].map(i=>'<div class="seat" style="color:'+colors[i]+'">'+portrait(i,heroes[i].skin)+heroes[i].name+(i===seat?' · You':'')+'<span>'+heroNames[i][heroes[i].skin]+' · '+(ready[i]?'Ready':i<ready.length?'Connected':'Open seat')+'</span></div>').join('')
+ const players=[0,1].map(i=>'<div class="seat" style="color:'+colors[i]+'">'+portrait(i,heroes[i].skin)+heroes[i].name+(i===seat?' · You':'')+'<span>'+heroNames[i][heroes[i].skin]+', '+champion(i,heroes[i].skin).title+'<br>'+(ready[i]?'Ready':i<ready.length?'Connected':'Open seat')+'</span></div>').join('')
  if(dialogType==='lobby'&&panel.dataset.players===players&&$('ready').textContent===label&&panel.dataset.level===String(state.level))return
  panel.dataset.level=String(state.level);panel.dataset.players=players
  modal('lobby','<small>Online multiplayer</small><h2>'+(maps[state.level].arena?'Private arena':maps[state.level].race?'Private race':'Private room')+'</h2><span class="code">'+id+'</span>'+(!paired?btn('copy',icon('copy')+'Copy invite link','action'):'')+'<div class="row" id="pair">'+players+'</div>'+btn('edit','Change courier','edit')+(seat?'<p>'+numberOf(state.level)+' · '+maps[state.level].name+'</p>':choose(state.level))+meta(state.level)+btn('ready',label)+btn('leave','Leave room','local'))
- $('edit').onclick=()=>{
+ const edit=()=>{
   modal('hero','<h2>Your courier</h2>'+editor(seat,hero(seat))+btn('saveHero','Save courier'))
-  editEvents(seat)
+  editEvents(seat,edit);previews([seat])
   $('saveHero').onclick=()=>{saveHero(seat);send({type:'hero',hero:heroes[seat]});close();lobby(ready)}
  }
+ $('edit').onclick=edit
  if($('copy'))$('copy').onclick=async()=>{
   if(inviteOrigin===location.origin&&['127.0.0.1','localhost'].includes(location.hostname))return toast('No public link found. Share the room code with your friend.')
   const url=inviteOrigin+'/#'+id
@@ -352,13 +521,15 @@ window.onkeyup=e=>held.delete(e.code)
 window.onblur=release
 panel.oncancel=e=>{
  e.preventDefault()
- if(dialogType==='quit'||dialogType==='help'||dialogType==='settings'||dialogType==='hero')close()
+ if(dialogType==='book')shut()
+ else if(dialogType==='quit'||dialogType==='help'||dialogType==='settings'||dialogType==='hero')close()
  else if(dialogType!=='won')home()
 }
 let lastTime=performance.now(),acc=0,frameStart=0,frames=0,fps=0
 function animate(now:number){
  const delta=Math.max(0,now-lastTime)
  acc=Math.min(100,acc+delta);lastTime=now
+ if(live&&panel.open)live(prefs.motion?now/1000:1.3,delta)
  if(prefs.stats){
   frames++
   if(now-frameStart>=1000){fps=Math.round(frames*1000/(now-frameStart));frames=0;frameStart=now}
