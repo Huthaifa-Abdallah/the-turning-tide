@@ -8,7 +8,7 @@ function steps(s:State,n:number,a=0,b=0){
  for(let j=0;j<n;j++)tick(s,[a,b])
 }
 test('All map groups cycle independently, including the original saved IDs',()=>{
- assert.deepEqual(Object.values(groups).map(g=>g.length),[15,7,4])
+ assert.deepEqual(Object.values(groups).map(g=>g.length),[16,7,4])
  assert.equal(nextMap(11),19)
  for(const g of Object.values(groups))assert.equal(nextMap(g.at(-1)!),g[0])
 })

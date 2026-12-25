@@ -3,7 +3,8 @@ import {campaign} from './levels/campaign.ts'
 import {originalRaces,additionalRaces} from './levels/races.ts'
 import {expeditions} from './levels/expeditions.ts'
 import {arenas} from './levels/arenas.ts'
-export {campaign}
+import {belfry} from './levels/belfry.ts'
+export {campaign,belfry}
 export type {Point,Obj,Level,Puzzle,Arena,Kind} from './levels/builders.ts'
 export {W,H} from './levels/builders.ts'
 
@@ -17,7 +18,7 @@ export function profile(i:number,v?:Partial<Profile>):Profile{
  return {skin,name:name||heroNames[i][skin]}
 }
 // Keep this order stable because saves and network messages use numeric map IDs.
-export const maps=[...campaign,...originalRaces,...additionalRaces,...expeditions,...arenas]
+export const maps=[...campaign,...originalRaces,...additionalRaces,...expeditions,...arenas,belfry]
 // Four shared lanterns. A mirror toggles the subset etched into its housing.
 export const constellation:Record<number,number>={6:10,7:2,9:4,11:9}
 
