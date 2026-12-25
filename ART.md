@@ -21,3 +21,38 @@ Use case: stylized concept, game UI asset atlas. A polished 3 columns by 2 rows 
 public/eclipse.png was created with the built-in image generator.
 
 Use case: stylized concept. A beautiful original 16:9 pixel art retro game arena BACKGROUND only, designed for an arcade laser duel in an ancient temple. No UI, no floor or side-scrolling platforms, no characters. Highly polished 32-bit pixel art scene of a futuristic floating temple stadium above a night ocean on a tropical planet at twilight. Camera looking straight ahead out of the stadium. Rich inky indigo negative space in center, distant jagged mountains and a huge magical eclipsed sun rimmed by coral-gold light, floating fragments of ancient temples and slender spires. Symmetrical outer edges, silhouettes of bold dark pillars and banners with stylized geometric patterns of light, warm orange and magenta neon left and electric cyan right. Tiny diamond particles, intense reflections on shallow water at bottom. Rich restrained palette and sharp handcrafted clusters of pixels. Deep atmospheric perspective, dark enough for glowing sprites. No text, no borders.
+
+# Champions and Chronicle panels
+
+The six in-game champions, the Chronicle panels and the profile showcases are drawn in code. No image was generated for them. src/heroes.ts draws the sprites, src/comic.ts composes panels from those sprites, the backdrops above and small props drawn in the same file. public/couriers.png is still used for the round portraits.
+
+Rules the sprites follow, so new art can match them.
+
+- Silhouette says who, colour says which element. Each champion keeps their shape after a swap and takes the base, shadow and light colours of the element they carry. Scarf, hat, metal and face colours never change.
+- Side view, about 40 by 70 pixels at game size on the 1280 by 720 stage, feet on the origin, facing right and mirrored for left.
+- One dark outline (#0a0f24, 2 pixels) around the whole figure and none inside it. Cream ceramic face, chunky flat clusters, three tones for each cloth.
+- Every champion has one aura that reads at game size: sparks, cinders, orbiting suns, bubbles, a tide ribbon, falling snow.
+
+# Optional painted profile art
+
+A profile card can show a painted picture in place of the code-drawn champion. Save it under public/art and add its path to `painted` in src/lore.ts, for example `cinder:'/art/cinder.png'`. Generate Cinder first, judge it beside the others on the cards, then use that image as the reference for the other five so the set does not drift. Record each finished file here with its tool and prompt.
+
+Shared blocks for every prompt.
+
+ROLE/PURPOSE: profile card illustration for a champion of an original indie pixel-art platformer.
+VIEW: full body, three-quarter front view, standing on a small ruined stone pedestal, centred, whole figure inside the frame with clear space above the head.
+ART DIRECTION: hand-pixelled 32-bit look with crisp chunky pixel clusters, bold dark navy outline, luminous cream ceramic mask face, small chibi nonhuman temple spirit with a large head, rich cloth in three tones, gold trim, coloured rim light, dark navy night setting with soft glow behind the figure.
+GAME-SCALE READ: the silhouette alone must identify the champion when the image is shrunk to 96 pixels tall.
+TECHNICAL OUTPUT: portrait 4:5, 1200 by 1500, full bleed painted background, one figure.
+LOCKS: same proportions, outline weight, face style and lighting as the approved Cinder image.
+EXCLUDE: text, letters, logos, borders, user interface, extra characters, cropped limbs, signatures.
+
+SUBJECT for each champion.
+
+- Cinder, the Ember Fox: playful winking spirit in an orange fox-eared hood stitched with pale ember swirls, ear tips and bushy tail tip alight with small flames, very long red courier scarf streaming behind, gold tassels and a gold bell at the collar, a small brass lantern at the hip, sparks drifting up. Warm orange rim light, brass foundry behind.
+- Vulcan, the Forge Knight: stern spirit in crimson layered forge armour edged in gold, a horned helm with a gold crest and a plume of living flame, pale mask with red war paint and glowing gold eyes, a core of molten brass on the chest, dark tattered cape, a heavy smith's hammer slung across the back, cinders rising from the shoulders. Furnace glow behind.
+- Sol, the Sun Mage: smug smiling spirit in sun-gold robes hemmed with thin orbit lines, an enormous violet wide-brimmed hat with a bent tip, a gold band and one large gold star, a wooden staff topped with a caged sunbeam, three small suns orbiting the figure. Observatory and crescent moon behind.
+- Ripple, the Tidal Sprite: shy wide-eyed spirit in a teal raindrop hood that curls at the tip, painted with pale tide swirls, an oversized cloak with sleeves that hide the hands and a foam-white scalloped hem, a pearl clasp at the collar, bubbles rising and ripples spreading from the feet. Lily pools behind.
+- Marina, the Reef Corsair: grinning spirit in a storm-blue captain's coat with gold buttons and split swallow tails, a navy tricorn with gold trim pinned with a ship's wheel and a shell charm, pale blue reef fins for ears, a gold monocle on a chain, a leather cross-belt with an anchor buckle, a ribbon of living water coiling around the boots. Twilight sea behind.
+- Glacier, the Frost Queen: serene spirit with closed smiling eyes in a tall crown of clear ice spires with a blue gem at the brow, a long veil of pale mint hair, a white gown with a mint frost hem cut in crystal points, a snowflake brooch, slow snow falling upward around her. High ice stair and violet sky behind.
+

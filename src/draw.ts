@@ -202,20 +202,20 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
   courier(p,i,t,p.face,s.dead,profiles[i].skin)
   if(m.arena){
    if(s.t-s.flags['hit'+i]<8)ring(p.x,p.y-24,30,'#fff0f4',5)
-   box(p.x-26,p.y-70,52,10,dark)
-   for(let h=0;h<3;h++)box(p.x-24+h*17,p.y-68,14,6,s.flags['hp'+i]>h?colors[i]:'#435271')
+   box(p.x-26,p.y-86,52,10,dark)
+   for(let h=0;h<3;h++)box(p.x-24+h*17,p.y-84,14,6,s.flags['hp'+i]>h?colors[i]:'#435271')
    box(p.x+13*p.face-7,p.y-25,14,9,dark);box(p.x+18*p.face-5,p.y-23,10,4,colors[i])
   }
   const use=m.arena?undefined:focused(s,i),mine=!(online||solo)||seat===i
   const action=use&&mine?(use.k==='swap'||(use.k==='dial'&&m.puzzle==='sync')?'Hold ':'')+(online||solo||!i?'E':'↓'):''
   if(solo&&mine){
    box(p.x-18,p.y+2,36,4,teal)
-   for(let n=0;n<5;n++)box(p.x-9+n*2,p.y-68+n*2,18-n*4,2,teal)
+   for(let n=0;n<5;n++)box(p.x-9+n*2,p.y-86+n*2,18-n*4,2,teal)
   }
   if(action||opt.labels){
    const title=action||profiles[i].name+(online&&mine?' •':'')
    const other=s.p[1-i],overlap=i===1&&Math.abs(p.x-other.x)<118&&Math.abs(p.y-other.y)<30
-   const y=Math.max(16,p.y-(m.arena?94:82)-(overlap?32:0)),x=Math.max(88,Math.min(1192,p.x))
+   const y=Math.max(16,p.y-(m.arena?108:solo&&mine?104:92)-(overlap?32:0)),x=Math.max(88,Math.min(1192,p.x))
    badge(x,y-(use?.k==='mirror'&&use.w?29:0),title,colors[p.el])
    if(p.rest&&m.gear===3)box(x-20,y+14,40*(1-p.rest/166),3,teal)
   }
