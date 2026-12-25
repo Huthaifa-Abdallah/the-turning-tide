@@ -2,6 +2,7 @@ import confetti from 'canvas-confetti'
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import './menu.css'
+import {wordmark} from './ui/wordmark.ts'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
 import {USE,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
@@ -10,6 +11,7 @@ import {champions,champion,chapters,pages,courts,cheers,painted,type Panel,type 
 import {loadArt,stage,showcase,type Stage} from './comic.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
+$('wordmark').innerHTML=wordmark
 const icons:Record<string,string>={
  compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
  flag:'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0',
@@ -146,6 +148,16 @@ function choose(level:number){
   const done=best(i)
   return '<option value="'+i+'" '+(i===level?'selected':'')+'>'+numberOf(i)+' · '+m.name+(done?' · '+tier(i,done):'')+'</option>'
  }).join('')+'</select>'
+}
+function mapDetails(n:number){
+ const m=maps[n],time=best(n)
+ if(m.arena)return meta(n)
+ const gear=m.gear?tools[m.gear]:'Base kit'
+ const note=m.race?'':m.gear>unlocked()?'Practice kit · Clear map '+pad((unlocked()+1)*3)+' to earn '+tools[unlocked()+1]:'Gear earned  '+unlocked()+' / 3'
+ const place=zones[m.zone]+(m.legs?' · '+m.legs.length+' rooms':m.laps?' · '+m.laps+' laps':'')
+ return '<div class="place"><strong>'+place+'</strong><span>'+gear+(note?' · '+note:'')+'</span></div>'+
+  '<div class="medals"><span>Diamond<b>'+clock(m.par*60)+'</b></span><span>Gold<b>'+clock(m.par*96)+'</b></span>'+
+  (time?'<span>Best<b>'+clock(time)+'</b></span>':'')+'</div>'
 }
 function meta(n:number){
  const m=maps[n],time=best(n)
@@ -330,11 +342,30 @@ $('local').onclick=()=>localSetup(false)
 $('solo').onclick=()=>localSetup(true)
 function localSetup(single:boolean,level=-1){
  const last=Number(read('last2')),n=groups[modeName].includes(level)?level:groups[modeName].includes(last)?last:groups[modeName][0]
- modal('local','<small>'+(single?'Single player · Tab switches couriers':'Same keyboard')+'</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0,hero(0))+editor(1,hero(1))+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
+ const start=modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber'
+ modal('local',`<div class="setup-shell">
+   <div class="setup-top"><button id="cancel">${icon('back')}Back</button>
+    <h2>Choose your couriers</h2><span>${icon(single?'person':'pad')}${single?'Single player':'Same keyboard'}</span></div>
+   <div class="map-strip">
+    <div class="map-select"><button id="prevMap" aria-label="Previous map">${icon('back')}</button>
+     <label><small>${modeTitles[modeName]}</small>${choose(n)}</label>
+     <button id="nextMap" aria-label="Next map">${icon('back')}</button></div>
+    <div id="meta" aria-live="polite">${mapDetails(n)}</div>
+   </div>
+   <div class="duo">${editor(0,hero(0))}${editor(1,hero(1))}</div>
+   <div class="setup-bottom"><span>${single?'<kbd>Tab</kbd> Switch couriers during play':'<kbd>A D</kbd> Fire &nbsp; <kbd>← →</kbd> Water'}</span>
+    <button id="go">${start}${icon('back')}</button></div>
+  </div>`,'setup')
  const sel=$('level') as HTMLSelectElement
  for(const i of [0,1])editEvents(i,()=>localSetup(single,Number(sel.value)))
  previews([0,1])
- sel.onchange=()=>$('meta').innerHTML=meta(Number(sel.value))
+ sel.onchange=()=>$('meta').innerHTML=mapDetails(Number(sel.value))
+ for(const [id,step] of [['prevMap',-1],['nextMap',1]] as const){
+  $(id).onclick=()=>{
+   sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length
+   sel.dispatchEvent(new Event('change'))
+  }
+ }
  $('cancel').onclick=close
  $('go').onclick=()=>{saveHero(0);saveHero(1);solo=single;online=false;seat=0;state=fresh(Number(sel.value));begin()}
 }

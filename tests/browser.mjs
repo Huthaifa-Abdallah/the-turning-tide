@@ -67,7 +67,16 @@ try{
  await a.click('#go');await a.waitForTimeout(700)
  await shot(a,'game')
  await a.click('#quit');await a.click('#exit')
- await a.click('#solo');await a.selectOption('#level','26');await a.click('#go')
+ await a.click('#solo')
+ assert.ok(await a.locator('.hero-art .portrait').evaluateAll(items=>items.length===6&&items.every(el=>el.clientWidth>100&&el.clientHeight>100)))
+ await a.selectOption('#level','0')
+ await a.click('#prevMap')
+ assert.equal(await a.inputValue('#level'),'26')
+ await a.click('#nextMap')
+ assert.equal(await a.inputValue('#level'),'0')
+ await a.click('#prevMap')
+ assert.equal(await a.inputValue('#nickname0'),'Nova')
+ await a.click('#go')
  await a.waitForSelector('#title:has-text("The Drowned Belfry")')
  // Wait for the turquoise shaft of light beside the bell, even on a cold load.
  await a.waitForFunction(()=>{

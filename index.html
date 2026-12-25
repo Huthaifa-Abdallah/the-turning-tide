@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070f22">
 <title>The Turning Tide • Two-player adventure</title>
 <link rel="icon" href="/crest.svg">
-<link rel="preload" href="/moon.png" as="image">
+<link rel="preload" href="/crossing.png" as="image">
 </head>
 <body>
 <div id="sky"></div><div id="stars"></div>
@@ -17,19 +17,16 @@
  <button class="tool" id="screen" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
 </header>
 <main id="home">
- <div class="menu">
-  <h1 aria-label="The Turning Tide">
-   <span class="the">The</span>
-   <span class="turning">Turning</span>
-   <span class="tide">Tide</span>
-  </h1>
-  <div class="choices">
-   <div class="tabs" role="group" aria-label="Game mode"><button id="coop" data-icon="compass" aria-pressed="true">Adventure</button><button id="race" data-icon="flag" aria-pressed="false">Race</button><button id="arena" data-icon="swords" aria-pressed="false">Arena</button></div>
+ <button id="chronicle" data-icon="book">Chronicle</button>
+ <div class="launch">
+  <h1 id="wordmark" aria-label="The Turning Tide"></h1>
+  <div class="play-options">
+   <div class="modes" role="group" aria-label="Game mode"><button id="coop" data-icon="compass" aria-pressed="true">Adventure</button><button id="race" data-icon="flag" aria-pressed="false">Race</button><button id="arena" data-icon="swords" aria-pressed="false">Arena</button></div>
    <p id="modeInfo" aria-live="polite">Solve puzzles together or play both heroes solo.</p>
-   <button id="host" class="action gold" data-icon="plus">Create room</button>
-   <button id="join" class="action" data-icon="key">Join room</button>
-   <button id="solo" class="action" data-icon="person">Single player</button>
-   <div class="pair"><button id="local" class="local" data-icon="pad">Same keyboard</button><button id="chronicle" class="local" data-icon="book">Chronicle</button></div>
+   <div class="network"><button id="host" data-icon="plus">Create room</button>
+   <button id="join" data-icon="key">Join room</button></div>
+   <div class="offline"><button id="solo" data-icon="person">Single player</button>
+   <button id="local" data-icon="pad">Same keyboard</button></div>
   </div>
  </div>
  <nav id="cast" aria-label="Meet the couriers"></nav>
