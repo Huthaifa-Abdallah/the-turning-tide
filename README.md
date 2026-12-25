@@ -2,6 +2,10 @@
 
 A desktop browser game for two players. Use **Adventure** for cooperative puzzles, **Race** for competitive courses or **Arena** for laser matches. Choose **Create room** for internet play, or **Same keyboard** for two players on one computer.
 
+## Technology & development
+
+Built with TypeScript, Vite, a Node.js server, and WebSockets. The repository includes automated simulation tests and browser, online, and performance test scripts. See [Run on another computer](#run-on-another-computer) below for setup and build commands.
+
 ## Single player
 
 Choose **Adventure → Single player**. Press Tab to switch couriers. Both use A/D, W and E. Leave one on a plate while moving the other. At paired shrines and drums, position both couriers and hold E. Both remain vulnerable. Solo uses the same local progress and times as shared keyboard play.
