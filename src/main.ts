@@ -1,3 +1,4 @@
+import confetti from 'canvas-confetti'
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import {decode,predictCopy} from './wire.ts'
@@ -312,7 +313,7 @@ $('chronicle').onclick=()=>book()
 $('cast').innerHTML='<small>Meet the couriers</small><div>'+everyone.map(ch=>'<button class="face" data-id="'+ch.id+'" title="'+ch.name+', '+ch.title+'" aria-label="'+ch.name+', '+ch.title+'">'+portrait(ch.who[0],ch.who[1])+'</button>').join('')+'</div>'
 document.querySelectorAll<HTMLElement>('.face').forEach(b=>b.onclick=()=>book(pages.findIndex(q=>q.id===b.dataset.id+'-card')))
 function help(){
- modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Chronicle</b> · Meet the six couriers and read how the Turning began, from the main menu.</p></div>'+btn('ok','Got it'))
+ modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Controller</b> · Stick or D-pad to move · A jump · X use · B dash · Y ward · D-pad down drops.</p><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Chronicle</b> · Meet the six couriers and read how the Turning began, from the main menu.</p></div>'+btn('ok','Got it'))
  $('ok').onclick=close
 }
 $('help').onclick=help
@@ -362,6 +363,7 @@ function won(ready:boolean[]=[]){
  let unlock=''
  if(phase!=='won'){
   fx(430,1430,.45)
+  if(prefs.motion)void confetti({particleCount:70,spread:75,origin:{y:.65},colors:['#55eeff','#ff9852','#ffe298'],disableForReducedMotion:true})
   if(!m.arena&&good&&(m.race||unlocked()>=m.gear)&&(!best(n)||best(n)>state.t))save('best2-'+n,String(state.t))
   if(!m.race&&!m.arena){
    if(unlocked()<m.gear)unlock='Practice · gear on loan'
