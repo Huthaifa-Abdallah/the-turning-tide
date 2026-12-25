@@ -2,6 +2,10 @@
 
 A desktop browser game for two players. Use **Adventure** for cooperative puzzles, **Race** for competitive courses or **Arena** for laser matches. Choose **Create room** for internet play, or **Same keyboard** for two players on one computer.
 
+## Single player
+
+Choose **Adventure → Single player**. Press Tab to switch couriers. Both use A/D, W and E. Leave one on a plate while moving the other. At paired shrines and drums, position both couriers and hold E. Both remain vulnerable. Solo uses the same local progress and times as shared keyboard play.
+
 ## Get into a room
 
 1. On the host PC, use [local play](http://127.0.0.1:4173) for the shortest connection. With the workspace launcher, the copy button automatically uses the current public URL for your guest. Set the mode. Create a room, select a map, and choose **Change courier** to customize your codename and character.

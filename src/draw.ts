@@ -235,7 +235,7 @@ function courier(p:Player,i:number,t:number,dir:number,dead:number,skin:number){
  c.restore()
 }
 export type Ping={x:number,y:number,seat:number,at:number}
-export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:number,profiles:Profile[],opt:{motion:boolean,contrast:boolean,labels:boolean}){
+export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:number,profiles:Profile[],opt:{motion:boolean,contrast:boolean,labels:boolean},solo=false){
  const t=opt.motion?now/1000:0,m=scene(s)
  const biome=m.race?(s.level-12)%3:m.puzzle?(s.part+s.level)%3:m.zone
  const accent=m.race?['#ffdf80','#ffad8c','#a2f8ff'][biome]:['#82edc7','#ffc281','#b5c7ff','#f2a7ff','#ffda7c','#84ffdc','#80ebff'][m.zone]
@@ -374,8 +374,12 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
    for(let h=0;h<3;h++)box(p.x-24+h*17,p.y-68,14,6,s.flags['hp'+i]>h?colors[i]:'#435271')
    box(p.x+13*p.face-7,p.y-25,14,9,dark);box(p.x+18*p.face-5,p.y-23,10,4,colors[i])
   }
-  const use=m.arena?undefined:focused(s,i),mine=!online||seat===i
-  const action=use&&mine?(use.k==='swap'||(use.k==='dial'&&m.puzzle==='sync')?'Hold ':'')+(online||!i?'E':'↓'):''
+  const use=m.arena?undefined:focused(s,i),mine=!(online||solo)||seat===i
+  const action=use&&mine?(use.k==='swap'||(use.k==='dial'&&m.puzzle==='sync')?'Hold ':'')+(online||solo||!i?'E':'↓'):''
+  if(solo&&mine){
+   box(p.x-18,p.y+2,36,4,teal)
+   for(let n=0;n<5;n++)box(p.x-9+n*2,p.y-68+n*2,18-n*4,2,teal)
+  }
   if(action||opt.labels){
    const title=action||profiles[i].name+(online&&mine?' •':'')
    const other=s.p[1-i],overlap=i===1&&Math.abs(p.x-other.x)<118&&Math.abs(p.y-other.y)<30

@@ -1,7 +1,7 @@
 import './style.css'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
-import {colors,seals,names,tick,create,restart,type State} from './sim.ts'
+import {USE,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
 import {draw,type Ping} from './draw.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
@@ -53,7 +53,7 @@ function toast(str:string,ms=2600){
  $('toast').textContent=str;$('toast').hidden=false;clearTimeout(toastTimer)
  toastTimer=window.setTimeout(()=>$('toast').hidden=true,ms)
 }
-let online=false,seat=0,state=create(0),ping:Ping|null=null,phase='home',socket:WebSocket|null=null
+let solo=false,online=false,seat=0,state=create(0),ping:Ping|null=null,phase='home',socket:WebSocket|null=null
 let id='',token='',rtt=0,hasCP=false,dialogType='',lastEpoch=0,retries=0
 const held=new Set<string>(),taps=new Set<string>()
 function release(){held.clear();taps.clear()}
@@ -67,7 +67,7 @@ const btn=(id:string,label:string,cls='action gold')=>'<button class="'+cls+'" i
 const cancel=btn('cancel','Back','local')
 function remember(str:string){try{if(str)sessionStorage.setItem('tide-room',str);else sessionStorage.removeItem('tide-room')}catch{}}
 function home(message=''){
- online=false;phase='home';token=id='';seat=0;remember('')
+ solo=false;online=false;phase='home';token=id='';seat=0;remember('')
  socket?.close();socket=null;ping=null;authoritative=null;retries=0
  history.replaceState(null,'',location.pathname)
  document.body.classList.remove('playing');$('home').hidden=false;$('game').hidden=true
@@ -115,6 +115,7 @@ document.addEventListener('pointerdown',music)
 document.addEventListener('keydown',music,{once:true})
 function mode(value:Mode){
  modeName=value
+ $('solo').hidden=value!=='coop'
  for(const id of ['coop','race','arena'])$(id).setAttribute('aria-pressed',String(id===value))
  document.body.classList.toggle('versus',value==='arena')
  $('host').innerHTML=icon('plus')+({coop:'Create room',race:'Create race',arena:'Create arena'}[value])
@@ -161,31 +162,36 @@ function saveHero(i:number){
  heroes[i]=a
 }
 function help(){
- modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p></div>'+btn('ok','Got it'))
+ modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p></div>'+btn('ok','Got it'))
  $('ok').onclick=close
 }
 $('help').onclick=help
 $('guide').onclick=help
-$('local').onclick=()=>{
+$('local').onclick=()=>localSetup(false)
+$('solo').onclick=()=>localSetup(true)
+function localSetup(single:boolean){
  const last=Number(read('last2')),n=groups[modeName].includes(last)?last:groups[modeName][0]
- modal('local','<small>Same keyboard</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0)+editor(1)+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
+ modal('local','<small>'+(single?'Single player · Tab switches couriers':'Same keyboard')+'</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0)+editor(1)+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
  editEvents(0);editEvents(1)
  const sel=$('level') as HTMLSelectElement
  sel.onchange=()=>$('meta').innerHTML=meta(Number(sel.value))
  $('cancel').onclick=close
- $('go').onclick=()=>{saveHero(0);saveHero(1);online=false;seat=0;state=fresh(Number(sel.value));begin()}
+ $('go').onclick=()=>{saveHero(0);saveHero(1);solo=single;online=false;seat=0;state=fresh(Number(sel.value));begin()}
 }
 function begin(){
+ if(solo)seat=0
  close();phase='play';ping=null;lastEpoch=state.epoch;hasCP=false;lastTime=performance.now();acc=0
  const m=maps[state.level]
  document.body.classList.add('playing');$('home').hidden=true;$('game').hidden=false
  $('chapter').textContent=zones[m.zone]+'  /  '+numberOf(state.level)+' of '+groups[modeOf(state.level)].length
  $('title').textContent=m.name
  const instructions=(i:number)=>{
-  const keys=i?['← →','↑','↓','K','L']:['A D','W','E','F','G']
+  const keys=i&&!solo?['← →','↑','↓','K','L']:['A D','W','E','F','G']
   return '<span style="color:'+colors[online?seat:i]+'">'+(online?heroes[seat].name:heroes[i].name)+' &nbsp; <kbd>'+keys[0]+'</kbd> Move &nbsp; <kbd>'+keys[1]+'</kbd> '+(m.gear>=2?'Jump ×2':'Jump')+' &nbsp; <kbd>'+keys[2]+'</kbd> '+(m.arena?'Shoot':'Use')+(m.gear? ' &nbsp; <kbd>'+keys[3]+'</kbd> Dash':'')+(m.gear>=3?' &nbsp; <kbd>'+keys[4]+'</kbd> Ward':'')+(m.arena?' &nbsp; <kbd>'+(i?'R Shift':'S')+'</kbd> Drop':'')+'</span>'
  }
- $('keys').innerHTML=instructions(0)+(online?'':instructions(1))
+ const controls=()=>{$('keys').innerHTML=solo?instructions(seat)+'<span><kbd>Tab</kbd> Switch · Hold <kbd>E</kbd> for both shrines or drums</span>':instructions(0)+(online?'':instructions(1))}
+ controls()
+ switchCourier=()=>{seat=1-seat;release();controls()}
  if(!m.race&&!m.arena)save('last2',String(state.level))
  music()
 }
@@ -344,8 +350,10 @@ function point(x:number,y:number){
 }
 const canvas=document.querySelector('canvas')!
 canvas.onclick=e=>{const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
+let switchCourier=()=>{}
 window.onkeydown=e=>{
  if(panel.open||phase!=='play')return
+ if(solo&&e.code==='Tab'){e.preventDefault();if(!e.repeat)switchCourier();return}
  if(e.code==='Escape'){ $('quit').click();return }
  if(e.code==='KeyH'&&!e.repeat)help()
  if(e.code==='KeyR'&&!e.repeat)reset()
@@ -385,7 +393,13 @@ function animate(now:number){
     if(!state.dead&&state.epoch===lastEpoch)tick(state,seat?[0,m]:[m,0])
    }else if(!panel.open){
     const prev=muted||!audio||!prefs.master||!prefs.effects?null:predictCopy(state)
-    tick(state,[mask(0),mask(1)]);if(prev)effects(prev,state)
+    if(solo){
+     const input=mask(0)|mask(1)
+     const other=device(state,1-seat)
+     const assist=other?.k==='swap'||(other?.k==='dial'&&scene(state).puzzle==='sync')?input&USE:0
+     tick(state,seat?[assist,input]:[input,assist])
+    }else tick(state,[mask(0),mask(1)])
+    if(prev)effects(prev,state)
     if(state.finish===30){won();break}
    }
    taps.clear()
@@ -410,7 +424,7 @@ function animate(now:number){
     if(p.down||q.down||Math.abs(p.x-q.x)>60)visible.p[other]=q
    }
   }
-  draw(visible,seat,online,ping,now,heroes,prefs)
+  draw(visible,seat,online,ping,now,heroes,prefs,solo)
   const m=scene(visible),legs=maps[visible.level].legs,f=visible.flags
   if(legs){
    const title=m.name+'  ·  Room '+(visible.part+1)+' / '+legs.length
