@@ -1,8 +1,8 @@
 // Story mode on the page: choosing champions, the online lobby, play, the trader's stall, the road map and the ending.
 // The rules live in sim.ts. A local game steps them here; an online game shows what the server sends.
-import {create,tick,advance,buy,blocked,price,pack,unpack,world,EV,ACT,HEARTS,STAGES,type S} from './sim.ts'
+import {create,tick,advance,buy,blocked,price,pack,unpack,world,threat,EV,HIT,ACT,HEARTS,STAGES,type S} from './sim.ts'
 import {drawQuest,loadQuestArt,type View} from './draw.ts'
-import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,spellName,speaker,lastWords,farewell,bellLines,pimHello,type Line} from './story.ts'
+import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,spellName,speaker,lastWords,farewell,bellLines,pimHello,foeTips,causes,type Line} from './story.ts'
 import {sfx,song,type Sfx} from '../audio.ts'
 import {portrait,stagePortrait} from '../ui/characters.ts'
 import {openStall} from './shop.ts'
@@ -16,9 +16,12 @@ let shell:Shell
 export function setup(v:Shell){shell=v}
 const $=(id:string)=>document.getElementById(id)!
 type Seat={name:string,pick:number,ready:boolean,on:boolean}
-type Run={s:S,net:boolean,me:number[],names:string[],seen:number,stage:number,lv:number,said:Line[],prev:number[]}
+type Run={s:S,net:boolean,me:number[],names:string[],seen:number,stage:number,lv:number,said:Line[],prev:number[],
+ // stop is a short freeze after a telling blow and held the keys pressed during it. warned are foes already heard winding up,
+ // tips how long each kind's advice has been shown, nudge the kind whose guard just turned a blow.
+ stop:number,held:number[],warned:Set<number>,beep:number,tips:number[],nudge:{k:number,left:number}}
 let run:Run|null=null,socket:WebSocket|null=null,room={id:'',token:'',you:0,seats:[] as Seat[],playing:false},auth:S|null=null,authAt=0,acc=0,sent=-1,sentAt=0,retries=0
-const view:View={sparks:[],line:null,banner:null,hint:'',me:[],names:[],shake:0,flash:0,cy:0}
+const view:View={sparks:[],line:null,banner:null,hint:'',me:[],names:[],shake:0,flash:0,cy:0,words:[],rings:[],blame:null,sting:{side:0,age:9999},swung:[],recoil:[],tide:false}
 export const active=()=>!!run||!!socket
 const cue=(name:string)=>sfx(name as Sfx)
 
@@ -101,8 +104,8 @@ const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 // ---- play ---------------------------------------------------------------------------------------------------
 function begin(s:S,net:boolean,me:number[],names:string[]){
  loadQuestArt()
- run={s,net,me,names,seen:net?s.evn:0,stage:-1,lv:-1,said:[],prev:[]}
- view.sparks=[];view.line=null;view.me=me;view.names=names;acc=0;sent=-1
+ run={s,net,me,names,seen:net?s.evn:0,stage:-1,lv:-1,said:[],prev:[],stop:0,held:[],warned:new Set(),beep:0,tips:[],nudge:{k:-1,left:0}}
+ view.words=[];view.rings=[];view.blame=null;view.sting={side:0,age:9999};view.swung=[];view.recoil=[];view.tide=false;view.sparks=[];view.line=null;view.me=me;view.names=names;acc=0;sent=-1
  shell.close();shell.show('Story mode','The Road to Hollowhorn',net?1:me.length)
  // The same ?stage= address used for testing also lets a test look at the running game.
  if(new URLSearchParams(location.search).has('stage'))Object.assign(window,{questState:()=>run?.s,questWorld:()=>run&&world(run.s)})
@@ -130,34 +133,65 @@ function burst(x:number,y:number,col:string,count:number,speed=4){
  if(!shell.motion())count=Math.ceil(count/3)
  for(let k=0;k<count;k++){const a=Math.random()*6.28,v=speed*(.3+Math.random());view.sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,t:0,life:26+Math.random()*20,col,r:3+Math.random()*4})}
 }
-function events(s:S){
+// Sparks thrown one way, like chips from a blow.
+function chips(x:number,y:number,dir:number,col:string,count:number,speed:number){
+ if(!shell.motion())count=Math.ceil(count/3)
+ for(let k=0;k<count;k++){const a=(Math.random()-.5)*1.7,v=speed*(.4+Math.random());view.sparks.push({x,y,vx:Math.cos(a)*v*(dir||1),vy:Math.sin(a)*v-1.2,t:0,life:14+Math.random()*14,col,r:3+Math.random()*3})}
+}
+// A word over a blow. The same word in the same place is not said twice at once.
+function word(x:number,y:number,text:string,col:string,size=20){
+ if(view.words.some(w=>w.text===text&&w.age<420&&Math.abs(w.x-x)<110))return
+ view.words.push({x,y,text,col,age:0,size})
+}
+const ring=(x:number,y:number,r:number,col:string)=>view.rings.push({x,y,r,col,age:0})
+// Time holds its breath for a blink on the blows that matter. Only a local game can do this: online, the server keeps the clock.
+const freeze=(ms:number)=>{if(run&&!run.net&&shell.motion())run.stop=Math.max(run.stop,ms)}
+function blame(s:S,i:number,why:number,side:number){
  const r=run!
- for(const [n,code,a,b] of s.ev){
+ if(!r.me.includes(i))return
+ const [title,tip]=causes[why]||['A blow','Watch for the red mark.']
+ view.blame={title:(r.me.length>1?heroName[s.p[i].h]+': ':'')+title,tip,age:0};view.sting={side,age:0}
+}
+function events(s:S){
+ const r=run!,now=performance.now()
+ for(const [n,code,a,b,e=0,g=0] of s.ev){
   if(n<=r.seen)continue
   r.seen=n
   if(code===EV.coin)cue('coin')
-  else if(code===EV.hit){cue('hit');if(a>0)burst(a,b,'#fff1cb',5,3)}
+  else if(code===EV.hit){
+   // Four kinds of blow, told apart by sound, colour and shape.
+   if(e===HIT.broke){cue('weak');cue('heavy');chips(a,b,g,'#ff9ad0',14,7);ring(a,b,74,'#ff9ad0');word(a,b-76,'Interrupted!','#ffb0dc',24);freeze(70)}
+   else if(e===HIT.weak){cue('weak');chips(a,b,g,'#ffd24a',10,6);ring(a,b,50,'#ffd24a');word(a,b-76,'Weak spot!','#ffd24a',22);freeze(28)}
+   else if(e===HIT.heavy){cue('heavy');chips(a,b,g,'#ffb45a',11,6);ring(a,b,56,'#ffb45a');freeze(45)}
+   else{cue('hit');if(a>0)chips(a,b,g,'#fff1cb',5,4)}
+  }
+  else if(code===EV.clank){
+   cue('clank');const p=s.p[g]
+   chips(a,b,p?Math.sign(p.x-a):1,'#bfe0ff',8,6);ring(a,b,30,'#bfe0ff');word(a,b-76,'Blocked','#bfe0ff')
+   view.recoil[g]=now
+   if(r.me.includes(g))r.nudge={k:e,left:3200}
+  }
   else if(code===EV.crash){cue('kill');view.shake=Math.max(view.shake,5);burst(a,b,'#c8905a',14)}
   else if(code===EV.gem){cue('seal');burst(a,b,'#ff5a72',22,6)}
   else if(code===EV.spring)cue('dash')
   else if(code===EV.warn)cue('device')
   else if(code===EV.key){cue('seal');burst(a,b,'#ffd24a',24,6)}
   else if(code===EV.steal){cue('hurt');const p=s.p[a];if(p)burst(p.x,p.y-30,'#ffd24a',b*3,5)}
-  else if(code===EV.caught){cue('fall');view.flash=1;view.shake=14}
-  else if(code===EV.kill){cue('kill');burst(a,b,'#b9a0ff',16)}
-  else if(code===EV.hurt){cue('hurt');view.shake=7;const p=s.p[a];if(p)burst(p.x,p.y-30,'#ff5a72',10)}
+  else if(code===EV.caught){cue('fall');view.flash=1;view.shake=14;view.tide=true}
+  else if(code===EV.kill){cue('kill');burst(a,b,'#b9a0ff',16);burst(a,b,'#efe8ff',8,7);ring(a,b,90,'#d8c8ff');freeze(40)}
+  else if(code===EV.hurt){cue('hurt');view.shake=7;const p=s.p[a];if(p){burst(p.x,p.y-30,'#ff5a72',14,6);ring(p.x,p.y-30,60,'#ff5a72')}blame(s,a,b,e);freeze(80)}
   else if(code===EV.fall){
-   cue('fall');view.flash=.9;view.shake=10
+   cue('fall');view.flash=.9;view.shake=10;view.tide=false;blame(s,a,e,0)
    const p=s.p[a],q=s.p[b]
    r.said=[['#'+p.h,lastWords[p.h]],...(q?[['#'+q.h,farewell[q.h]] as Line]:[]),...r.said];view.line=null
   }
   else if(code===EV.shot){cue('shot');if(b)cue('note')}
-  else if(code===EV.swing){cue('swing');if(b){cue('note');view.shake=Math.max(view.shake,3)}}
+  else if(code===EV.swing){cue('swing');if(b){view.swung[a]=now;cue('note');view.shake=Math.max(view.shake,3)}}
   else if(code===EV.cast){cue(b===9?'coin':'cast');const p=s.p[a];if(p&&b!==9)burst(p.x,p.y-30,b===1?'#ff8a3a':b===2?'#8dffb0':'#e6dcc0',26,7)}
   else if(code===EV.gate)cue('gate')
   else if(code===EV.lit)cue('note')
   else if(code===EV.lever)cue('device')
-  else if(code===EV.block)cue('ward')
+  else if(code===EV.block){cue('ward');const p=s.p[a];if(p){ring(p.x,p.y-28,72,'#e6dcc0');word(p.x,p.y-104,'Warded','#e6dcc0')}}
   else if(code===EV.jump)cue('jump')
   else if(code===EV.roll)cue('dash')
   else if(code===EV.say)say(talk[s.lv].at[a])
@@ -183,10 +217,15 @@ export function frame(now:number,dt:number){
   for(let k=0;k<steps;k++)tick(s,s.p.map((p,i)=>i===room.you?m:p.m))
   r.s=s;events(auth)
  }else{
-  acc=Math.min(100,acc+dt)
+  if(r.stop>0&&!shell.open()){
+   // Keys tapped during the freeze still count on the first step after it.
+   r.stop-=dt;all.forEach((m,k)=>r.held[k]=(r.held[k]||0)|m)
+  }else acc=Math.min(100,acc+dt)
   while(acc>=1000/60){
    acc-=1000/60
-   if(!shell.open())tick(r.s,r.me.length>1?[all[0],all[1]]:[all[2]])
+   if(shell.open())continue
+   const m=all.map((v,k)=>v|(r.held[k]||0));r.held=[]
+   tick(r.s,r.me.length>1?[m[0],m[1]]:[m[2]])
   }
   events(r.s)
  }
@@ -215,6 +254,17 @@ export function frame(now:number,dt:number){
   if(v)view.line={name:v[0],col:v[1],text,age:0}
  }
  if(view.banner)view.banner.age+=sec
+ if(view.blame)view.blame.age+=sec
+ view.sting.age+=dt
+ for(const list of [view.words,view.rings])for(let k=list.length-1;k>=0;k--)if((list[k].age+=dt)>(list===view.words?800:260))list.splice(k,1)
+ // A short note as each foe on the screen starts to wind up, spaced out so a crowd does not turn into an alarm.
+ for(const f of s.foes){
+  if(!threat(f)){r.warned.delete(f.i);continue}
+  if(r.warned.has(f.i))continue
+  r.warned.add(f.i)
+  if(f.x>s.cam&&f.x<s.cam+1280&&now-r.beep>170){r.beep=now;cue('alert')}
+ }
+ if(!shell.open())r.nudge.left-=dt
  view.shake=Math.max(0,view.shake-dt*.03);view.flash=Math.max(0,view.flash-dt*.002)
  for(let k=view.sparks.length-1;k>=0;k--){const p=view.sparks[k];p.x+=p.vx;p.y+=p.vy;p.vy+=.2;if(++p.t>p.life)view.sparks.splice(k,1)}
  // Hints and the stall, for whoever plays on this screen.
@@ -239,8 +289,14 @@ export function frame(now:number,dt:number){
   else if(w.chase&&s.tide<w.tideEnd)view.hint='Run. The Tide is behind you'
   else if(w.crates.some(([cx,cy],j)=>s.crates[j]>0&&Math.abs(p.x-cx)<200&&Math.abs(p.y-cy)<90))view.hint='Break the barricade'
   else if(w.wells.some(([wx,wy])=>Math.abs(p.x-wx)<170&&Math.abs(p.y-wy)<20))view.hint='A well. Drop in to see what lies under the road'
-  else if(s.foes.some(f=>f.k===9&&Math.abs(f.x-p.x)<420))view.hint='Wardens block from the front. Roll behind, or strike after a shield rush'
  })
+ // Advice about the nearest foe: at once when its guard turned a blow, and for the first few seconds spent near each kind.
+ const own=s.p[r.me[0]]
+ if(r.nudge.left>0&&r.nudge.k>=0)view.hint=foeTips[r.nudge.k]
+ else if(!view.hint&&own&&!own.dead&&!s.stage){
+  const near=s.foes.filter(f=>f.hp>0&&Math.abs(f.x-own.x)<460&&(r.tips[f.k]||0)<9000).sort((x,y)=>Math.abs(x.x-own.x)-Math.abs(y.x-own.x))[0]
+  if(near){view.hint=foeTips[near.k];if(!view.line&&!shell.open())r.tips[near.k]=(r.tips[near.k]||0)+dt}
+ }
  const c=shell.canvas.getContext('2d')!
  drawQuest(c,s,view,now)
  const sec2=Math.floor(s.total/60)

@@ -87,17 +87,27 @@ Each stage opens with road to cross before any Ren appears, and each is built ar
 
 ### Creatures
 
-| Creature | How it fights |
+A foe only hurts you with an attack, and every attack warns first. Bumping into one costs nothing, except Morrath himself.
+
+| What you see | What it means |
 |---|---|
-| Ren | Pulls back and glows red, then lunges. It only bites during the lunge. |
-| Ren wisp | Small, fast, comes in swarms. |
-| Ren brute | Charges, ends with a wave along the ground to jump, and breaks into wisps. |
-| Ren howler | Throws shadow and blinks away when cornered. |
-| Ren warden | Blocks everything from the front. Roll behind it, or strike in the moment after its shield rush. |
-| Beggle | A flying scavenger after your coins. It dives, takes four and flees. Kill it to get them back. |
-| Gnasher | Rock with teeth. Nothing cracks it while it rolls: jump it and strike when it stops. |
-| Thornbloom | A flower that stays shut and cannot be hurt until it opens to spit three thorns. |
-| Cinder imp | Lobs coals that leave the ground burning. |
+| Red mark, a closing ring and arrows | An attack is coming. The arrows show the path of a rush, and it lands when the ring closes. |
+| Pale steel arc, "Blocked" | The blow was turned aside and you are pushed back. Try another side or another moment. |
+| Gold stars, "Weak spot!" | The foe is open. Blows land half as hard again, and twice as hard on Morrath. |
+| Pink ring, "Interrupted!" | A heavy third blow broke the attack of a Ren, wisp, howler or imp. |
+| Red screen edge and a note under your hearts | You lost a heart. The edge shows the side it came from, the note says what did it and how to avoid it. |
+
+| Creature | Strength | Weakness |
+|---|---|---|
+| Ren | Leans back, then lunges in a straight line. | Stands dazed after a lunge. |
+| Ren wisp | Small, fast, comes in swarms and darts. | Stops dead before each dart. |
+| Ren brute | Charges, ends with a wave along the ground to jump, and breaks into wisps. | Dazed after the charge. |
+| Ren howler | Throws shadow and blinks away when cornered. | Open just after each throw. |
+| Ren warden | The shield stops everything from the front. It plants its feet, rushes, then drops its guard. | Its back, and the moment after the rush. |
+| Beggle | Dives for your coins, takes four and flees. Kill it to get them back. | Open during the dive. |
+| Gnasher | Rock with teeth. Nothing cracks it while it rolls. | Dizzy when it stops. |
+| Thornbloom | Shut petals turn every blow. | Open after it spits three thorns. |
+| Cinder imp | Lobs coals that leave the ground burning. | Empty-handed after a throw. |
 
 Some creatures guard a stretch of road without locking the party in. Every third blow in a row lands harder.
 
