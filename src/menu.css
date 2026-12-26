@@ -26,9 +26,9 @@ body[data-mode=story]{--mode:#ffe29a}
 #panel.wide:has(.qpick){width:min(960px,96vw)}
 @media (orientation:landscape) and (max-height:550px){
  body.playing:has(#touch:not([hidden])) .stage{
-  inset:50% auto auto 50%;height:auto;
+  inset:auto;height:auto;
   width:min(calc(100vw - 330px),calc((100dvh - 100px)*16/9));
-  transform:translate(-50%,-50%);
+  transform:none;
  }
 }
 #sky{
@@ -190,6 +190,9 @@ body:not(.playing) header .tool{width:clamp(40px,3.35vw,54px)}
 }
 dialog:not(.book,.setup){
  width:min(540px,95vw);
+ max-height:calc(100dvh - 24px);
+ margin:auto;
+ overflow-y:auto;
  padding:clamp(18px,3vh,34px) clamp(16px,2.4vw,38px);
  background:linear-gradient(150deg,#202653,#0f1331 65%);
  border:1px solid #7e87bf;

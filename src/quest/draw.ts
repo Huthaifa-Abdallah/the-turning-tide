@@ -583,8 +583,11 @@ function hud(c:Ctx,s:S,v:View,now:number){
   lines.forEach((l,k)=>c.fillText(l,226,y+58+k*30))
  }else if(v.hint){
   c.font='700 18px "Outfit Variable",sans-serif';c.textAlign='center'
-  const wd=c.measureText(v.hint).width+36
-  c.fillStyle='#040a1cd9';c.beginPath();c.roundRect(640-wd/2,650,wd,38,19);c.fill();c.fillStyle='#ffe9b8';c.fillText(v.hint,640,675)
+  const lines=wrap(c,v.hint,1000)
+  const width=Math.min(1036,Math.max(...lines.map(line=>c.measureText(line).width))+36)
+  const height=18+lines.length*24,y=700-height
+  c.fillStyle='#040a1cd9';c.beginPath();c.roundRect(640-width/2,y,width,height,12);c.fill()
+  c.fillStyle='#ffe9b8';lines.forEach((line,index)=>c.fillText(line,640,y+26+index*24))
  }
  if(s.stage===2){
   c.fillStyle='#040718'+(Math.min(200,s.st*2)).toString(16).padStart(2,'0');c.fillRect(0,0,1280,720)
