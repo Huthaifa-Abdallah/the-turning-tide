@@ -121,12 +121,12 @@ function volume(){
 function music(){
  const level=maps[state.level]
  volume()
- song(phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName!=='coop'?'race':'cistern')
+ song(phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName==='race'?'sprint':modeName==='arena'?'race':'cistern')
 }
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[playing()||'cistern'])+'</p>'+btn('ok','Done'))
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('ok','Done'))
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }

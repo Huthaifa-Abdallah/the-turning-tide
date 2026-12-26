@@ -1,4 +1,4 @@
-// Story mode data: who can be played, what they fight with, what the trader sells, the twelve stages of the
+// Story mode data: who can be played, what they fight with, what the trader sells, the eight stages of the
 // climb and every spoken line. Text lives here so it can be edited or translated in one place.
 
 // Glacier is the hostage, so five champions can be chosen. The index here is the hero number used everywhere.
@@ -28,6 +28,33 @@ export const goods:Good[]=[
  {id:'storm',name:'Blade storm',text:'Spell. Blades spin around you and cut every foe close by.',cost:[55],spell:4}]
 
 export const foeName=['Ren','Ren wisp','Ren brute','Ren howler','Beggle','Gnasher','The traitor','Ren captain','Morrath, the Hollow King','Ren warden','Thornbloom','Cinder imp']
+
+// One line per foe, in the order of foeName: how to read it and how to beat it. Shown the first times it comes near, and again when a blow bounces off.
+export const foeTips=[
+ 'Ren: it leans back and glows red, then lunges. Step aside, then strike while it recovers',
+ 'Wisp: it stops dead before it darts. A heavy third blow breaks the dart',
+ 'Brute: it cannot steer its charge. Jump the ground wave, then strike while it is dazed',
+ 'Howler: weak up close. A heavy third blow breaks its spell',
+ 'Beggle: it shivers, then dives for your coins. Hit it on the way down',
+ 'Gnasher: nothing cracks it while it rolls. Jump it, then strike while it is dizzy',
+ 'The traitor fires in threes, then rushes. Roll through the rush and strike',
+ 'Captain: roll through the charge, jump the wave, strike while it is dazed',
+ 'Morrath: watch the ground when he glows. When the bell rings, hit with everything',
+ 'Warden: the shield stops every blow from the front. Roll behind it, or strike after its rush',
+ 'Thornbloom: shut petals turn every blow. Strike while it is open',
+ 'Cinder imp: it lifts a coal before it throws. Close in while its hands are empty']
+// Why a heart was lost: what did it, and what to do next time. 0 to 11 are foes by kind, the rest are the numbers in WHY in sim.ts.
+export const causes:Record<number,[string,string]>={
+ 0:['Ren lunge','It glows red first. Step or roll aside.'],1:['Wisp dart','It stops dead before it darts. Move then.'],
+ 2:['Brute charge','Roll through it, or jump clear.'],4:['Beggle dive','It shivers before it dives. Roll.'],
+ 5:['Gnasher roll','Jump over it.'],6:['The traitor’s rush','Roll through it when the red mark fills.'],
+ 7:['Captain’s charge','Roll through it, or jump clear.'],8:['Morrath’s touch','Keep out from under him.'],
+ 9:['Warden shield rush','It plants its feet first. Roll through to its back.'],
+ 30:['Shadow bolt','Roll through it or step off its line.'],31:['Falling burr','Leave the red mark on the ground.'],
+ 32:['Thorn','They fly in threes. Roll through, or stand well back.'],33:['Ground wave','Jump over it.'],34:['Hot coal','Move from where it will land.'],
+ 40:['A long fall','You are back on the last safe ground.'],41:['Spikes','Jump over them.'],42:['Fire vent','Sparks come first. Wait, then cross.'],
+ 43:['Swinging blade','Go just after it passes.'],44:['Cave bat','They keep the same path. Time your step.'],
+ 45:['Burning ground','Wait for it to burn out, or jump it.'],46:['Falling stone','It shakes before it drops. Keep moving.']}
 
 export type Stage={name:string,theme:string,bg:string,tint:string,rock:[string,string,string],song:'cistern'|'forge'|'race',about:string,trial:string}
 export const stages:Stage[]=[

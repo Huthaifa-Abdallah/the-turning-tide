@@ -34,7 +34,7 @@ export default defineConfig({
    skipWaiting:true,
    runtimeCaching:[
     {urlPattern:({request})=>request.mode==='navigate',handler:'NetworkFirst',options:{cacheName:'tide-page',networkTimeoutSeconds:4}},
-    {urlPattern:({url,sameOrigin})=>sameOrigin&&url.pathname.endsWith('.mp3'),handler:'StaleWhileRevalidate',options:{cacheName:'tide-music'}},
+    {urlPattern:({url,sameOrigin})=>sameOrigin&&/^\/[^/]+\.(mp3|wav)$/.test(url.pathname),handler:'StaleWhileRevalidate',options:{cacheName:'tide-music'}},
    ],
   },
  })],

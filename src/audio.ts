@@ -4,9 +4,9 @@ import {ZZFX} from 'zzfx'
 // Three buses under one master: music (Howler, cross-faded), effects (ZzFX, built from code) and interface (Kenney clips).
 // Sliders are 0..100. Gains stay linear so the balance matches the mix the game shipped with.
 export type Mix={master:number,music:number,effects:number,muted:boolean}
-export type Song='cistern'|'forge'|'race'
+export type Song='cistern'|'forge'|'race'|'sprint'
 const mix:Mix={master:70,music:35,effects:75,muted:false}
-const FADE=700,trim:Record<Song,number>={cistern:1,forge:.66,race:1}
+const FADE=700,trim:Record<Song,number>={cistern:1,forge:.66,race:1,sprint:.8}
 const songs:Partial<Record<Song,Howl>>={}
 let current:Song|''='',bus:GainNode|null=null,fadeUntil=0
 
@@ -36,7 +36,7 @@ export function song(next:Song){
  if(next===current){if(Date.now()>=fadeUntil)songs[next]!.volume(musicLevel(next));return}
  const old=current&&songs[current]
  if(old)glide(old,0,()=>old.stop())
- const s=songs[next]??=new Howl({src:['/'+next+'.mp3'],loop:true,volume:0})
+ const s=songs[next]??=new Howl({src:['/'+next+(next==='sprint'?'.wav':'.mp3')],loop:true,volume:0})
  current=next
  s.off('fade');s.stop();s.volume(0);s.play();glide(s,musicLevel(next))
 }
@@ -64,6 +64,11 @@ const recipes={
  // Story mode: bow and spell shots, a hammer swing, a hit, a coin, a foe fading, a spell, a gate, the bell and a fall.
  shot:[.4,0,620,.01,.02,.08,1,1.8,-14,,,,,.4,,,,.6,.02],
  swing:[.55,0,160,.01,.04,.12,4,1.2,-6,,,,,1.4,,.1,,.6,.03],
+ // A blow turned by steel, a heavy blow, a blow on a weak moment, and the short rising note of an attack about to come.
+ clank:[.5,0,1150,,.02,.16,2,2.2,-1,,-320,.03,,.2,,.1,.03,.6,.03],
+ heavy:[.7,0,105,,.05,.17,3,1.5,-2,,,,,1.3,,.25,,.7,.03],
+ weak:[.55,0,520,,.04,.17,1,1.3,,,260,.05,,.3,,,,.7,.02],
+ alert:[.26,0,820,.01,.03,.07,1,1.4,,,240,.04,,,,,,.7,.02],
  hit:[.45,0,240,,.02,.09,3,1.4,-7,,,,,1.2,,.2,,.6,.02],
  coin:[.45,0,1320,,.03,.1,1,1.6,,,440,.04,,,,,,.6,.02],
  kill:[.55,0,140,.01,.06,.24,3,1.3,-3,,,,,1.6,,.3,.04,.7,.06],
