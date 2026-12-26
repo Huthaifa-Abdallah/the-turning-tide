@@ -528,3 +528,10 @@ dialog .pim p{font-size:14px;padding:5px 9px;white-space:normal;margin-left:4px}
 dialog .deal .action{height:44px}
 dialog.shop #qback{justify-self:stretch;height:42px}
 }
+
+/* The road map: station names and how cleared, current and waiting stations look */
+.qmap{max-height:40dvh;background:#050a1c}
+.qmap .nm{font:700 13.5px Cinzel,serif;fill:#fff1cb;paint-order:stroke;stroke:#050a1c;stroke-width:3.5px;letter-spacing:.03em}
+.qmap .far .disc{opacity:.6}.qmap .far .sign{opacity:.75}.qmap .far .nm{fill:#a8bcd8}
+.qmap .here .nm{fill:#9bf7f3}
+dialog .qsum small{display:block;margin-bottom:2px}

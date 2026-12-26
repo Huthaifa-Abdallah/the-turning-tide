@@ -2,7 +2,7 @@
 // The rules live in sim.ts. A local game steps them here; an online game shows what the server sends.
 import {create,tick,advance,buy,blocked,price,pack,unpack,world,EV,ACT,HEARTS,STAGES,type S} from './sim.ts'
 import {drawQuest,loadQuestArt,type View} from './draw.ts'
-import {stages,talk,goods,heroName,heroTint,heroWho,kits,spellName,speaker,lastWords,farewell,bellLines,pimHello,type Line} from './story.ts'
+import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,spellName,speaker,lastWords,farewell,bellLines,pimHello,type Line} from './story.ts'
 import {sfx,song,type Sfx} from '../audio.ts'
 import {portrait,stagePortrait} from '../ui/characters.ts'
 import {openStall} from './shop.ts'
@@ -257,22 +257,40 @@ function stall(i:number){
  }})
 }
 // ---- the camp between stages: the road map and what happened on this stage ----------------------------------
-function road(done:number,next:number){
- const at=(k:number)=>[46+k*49.6,252-k*17.5+(k%2?-13:13)]
- const pts=Array.from({length:STAGES},(_,k)=>at(k))
- return '<svg class="qmap" viewBox="0 0 640 300" role="img" aria-label="The road up Mount Hollowhorn. '+done+' of '+STAGES+' stages cleared."><path d="M0 300L150 190 250 230 420 110 520 60 600 24 640 70V300Z" fill="#101a3a"/><path d="M420 110L520 60 600 24 640 70 640 130 560 96 500 120Z" fill="#1c2a55"/><path d="M584 30L600 8 616 30 608 26 600 34 592 26Z" fill="#ff7ab0"/>'+
-  '<polyline points="'+pts.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="#5a6a8a" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>'+
-  '<polyline points="'+pts.slice(0,next+1).map(p=>p.join(',')).join(' ')+'" fill="none" stroke="#ffd98a" stroke-width="3.5" stroke-linecap="round"/>'+
-  pts.map(([x,y],k)=>'<g><title>Stage '+(k+1)+' · '+stages[k].name+'</title>'+(k===next?'<circle class="now" cx="'+x+'" cy="'+y+'" r="15" fill="none" stroke="#9bf7f3" stroke-width="2.5"/>':'')+'<circle cx="'+x+'" cy="'+y+'" r="9.5" fill="'+(k<done?'#ffd98a':k===next?'#9bf7f3':'#0b1730')+'" stroke="'+(k<done?'#fff4ca':'#7a8fb0')+'" stroke-width="2"/><text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" font-size="10" font-weight="800" fill="'+(k<=done&&k!==next||k===next?'#061126':'#a8bcd8')+'">'+(k+1)+'</text></g>').join('')+'</svg>'
+// The road map: eight stations up the mountain, each a medallion in the colour of its own country with a sign and a short name.
+// Cleared stations are ringed in gold and ticked, the one ahead pulses and carries the party's colours, the rest wait in the dark.
+function road(done:number,at:number,tints:string[]){
+ const pts=[[64,270],[160,238],[252,258],[340,204],[432,224],[514,160],[592,180],[650,92]]
+ const line=(list:number[][])=>list.map((v,k)=>(k?'L':'M')+v[0]+' '+v[1]).join('')
+ const stars=[[40,40],[210,28],[300,70],[396,36],[470,84],[560,30],[700,60],[150,96],[30,130]].map(([x,y],k)=>'<rect x="'+x+'" y="'+y+'" width="'+(k%3?2:3)+'" height="'+(k%3?2:3)+'" fill="#ffe9b8" opacity="'+(.4+k%3*.2)+'"/>').join('')
+ return '<svg class="qmap" viewBox="0 0 720 330" role="img" aria-label="The road up Mount Hollowhorn. '+done+' of '+STAGES+' stations cleared."><defs><linearGradient id="qsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#141f52"/><stop offset="1" stop-color="#050a1c"/></linearGradient></defs>'+
+  '<rect width="720" height="330" fill="url(#qsky)"/>'+stars+'<circle cx="104" cy="58" r="24" fill="#ffe9b8"/><circle cx="114" cy="50" r="22" fill="#131d4e"/>'+
+  '<path d="M0 330L120 214 228 252 380 150 498 196 650 28 720 110V330Z" fill="#0e1738"/><path d="M650 28L628 62 644 56 652 70 662 54 676 64Z" fill="#dfe9ff" opacity=".85"/>'+
+  '<path d="M0 330L88 286 206 304 330 246 430 268 520 204 602 222 664 118 720 176V330Z" fill="#172350"/>'+
+  '<path d="'+line(pts)+'" fill="none" stroke="#050a1c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'+
+  '<path d="'+line(pts)+'" fill="none" stroke="#6a7a9c" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" stroke-linejoin="round"/>'+
+  '<path d="'+line(pts.slice(0,at+1))+'" fill="none" stroke="#ffd98a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'+
+  pts.map(([x,y],k)=>{
+   const st=stages[k],[short,sign]=stations[k],hue=st.rock[1],cleared=k<done,now=k===at&&!cleared||k===at&&done>=STAGES
+   return '<g class="st '+(cleared?'done':now?'here':'far')+'" transform="translate('+x+' '+y+')"><title>Stage '+(k+1)+' · '+st.name+' · '+st.trial+'</title>'+
+    (now?'<circle class="now" r="28" fill="none" stroke="#9bf7f3" stroke-width="2.5"/>':'')+
+    '<circle r="22" fill="#050a1c"/><circle class="disc" r="18.5" fill="'+hue+'"/><circle r="18.5" fill="none" stroke="#050a1c" stroke-opacity=".35" stroke-width="5"/>'+
+    '<path class="sign" d="'+sign+'" transform="translate(-10.8 -10.8) scale(.9)" fill="none" stroke="#0a0f24" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'+
+    '<circle r="22" fill="none" stroke="'+(cleared?'#ffd98a':now?'#9bf7f3':'#5a6a8a')+'" stroke-width="2.5"/>'+
+    (cleared?'<circle cx="16" cy="-16" r="7.5" fill="#ffd98a" stroke="#050a1c" stroke-width="2"/><path d="M12.4 -16l2.6 2.8L19.6 -19" fill="none" stroke="#2f1a12" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>':'')+
+    // Whoever is in the party stands at the station ahead, in their own colours.
+    (now?tints.map((col,n)=>'<circle cx="'+((n-(tints.length-1)/2)*13)+'" cy="-36" r="5.5" fill="'+col+'" stroke="#050a1c" stroke-width="2"/>').join(''):'')+
+    '<text class="nm" y="40" text-anchor="middle">'+short+'</text></g>'
+  }).join('')+'</svg>'
 }
 function camp(s:S){
  const r=run!,next=s.lv+1,host=!r.net||room.you===0,st=stages[s.lv],to=stages[next]
  const fallen=s.p.filter(p=>p.dead).map(p=>heroName[p.h])
  if(!r.net){const copy=structuredClone(s);advance(copy);shell.save('quest'+r.me.length,pack(copy))}
- shell.modal('qmap','<small>Camp · stage '+(s.lv+1)+' cleared</small><h2>The Road to Hollowhorn</h2>'+road(next,next)+
-  '<div class="qsum"><div><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd></dl>'+
+ shell.modal('qmap','<small>Camp · stage '+(s.lv+1)+' cleared</small><h2>The Road to Hollowhorn</h2>'+road(next,next,s.p.map(p=>heroTint[p.h]))+
+  '<div class="qsum"><div><small style="color:'+st.rock[1]+'">'+stations[s.lv][0]+' · cleared</small><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd></dl>'+
   '<p>'+(fallen.length?fallen.join(' and ')+' fell here. At camp '+(fallen.length>1?'they stand':'they stand')+' again with three hearts.':'Nobody fell. Everyone rests and gains a heart.')+'</p></div>'+
-  '<div><small>Next · stage '+(next+1)+' · '+to.trial+'</small><h3>'+to.name+'</h3><p>'+to.about+'</p><p class="qnote">This camp is your checkpoint.</p></div></div>'+
+  '<div><small style="color:'+to.rock[1]+'">Next · '+stations[next][0]+' · '+to.trial+'</small><h3>'+to.name+'</h3><p>'+to.about+'</p><p class="qnote">This camp is your checkpoint.</p></div></div>'+
   (host?shell.btn('qnext','Climb on'):'<p class="qnote">Waiting for the host to climb on.</p>')+shell.btn('qhome',r.net?'Leave party':'Save and leave','local'),'wide')
  if(host)$('qnext').onclick=()=>{if(r.net)send({type:'next'});else{advance(r.s);shell.close()}}
  $('qhome').onclick=()=>leave()
@@ -280,7 +298,7 @@ function camp(s:S){
 function ending(s:S){
  const r=run!
  if(!r.net)shell.save('quest'+r.me.length,'')
- shell.modal('qend','<small>The Crown of Hollowhorn</small><h2>The princess is free</h2>'+road(STAGES,STAGES-1)+
+ shell.modal('qend','<small>The Crown of Hollowhorn</small><h2>The princess is free</h2>'+road(STAGES,STAGES-1,s.p.map(p=>heroTint[p.h]))+
   '<p>Morrath is gone and the mountain is quiet. Glacier walks home with the ones who came for her.</p>'+
   '<div class="qsum"><div><dl><dt>Time on the road</dt><dd>'+Math.floor(s.total/3600)+' min</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed, and he rang the bell':'')+'</dd><dt>Times a champion fell</dt><dd>'+s.falls+'</dd></dl></div>'+
   '<div><dl>'+s.p.map((p,i)=>'<dt style="color:'+heroTint[p.h]+'">'+(r.names[i]||heroName[p.h])+'</dt><dd>'+p.kills+' foes</dd>').join('')+'</dl></div></div>'+shell.btn('qhome','Back to the valley'),'wide')

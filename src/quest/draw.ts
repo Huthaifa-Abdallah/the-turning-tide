@@ -71,10 +71,66 @@ function beggle(c:Ctx,f:Foe,t:number,fat:boolean){
  c.fillStyle='#fff';c.beginPath();c.moveTo(-5,r*.35);c.lineTo(-2,r*.7);c.lineTo(1,r*.35);c.lineTo(4,r*.7);c.lineTo(7,r*.35);c.fill()
  c.restore()
 }
+// What each champion fights with, drawn in the hand and moved by the blow. a runs from 0 at rest through the strike back to 0.
+function weapon(c:Ctx,kind:number,a:number,t:number,col:string){
+ const INK='#0a0f24',line=(pts:number[],w:number,colour:string)=>{c.strokeStyle=colour;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(pts[0],pts[1]);for(let k=2;k<pts.length;k+=2)c.lineTo(pts[k],pts[k+1]);c.stroke()}
+ const both=(pts:number[],w:number,colour:string)=>{line(pts,w+4,INK);line(pts,w,colour)}
+ const hit=Math.sin(Math.min(1,a)*pi)
+ if(kind===0){
+  // Ember knives: one in each hand, cutting in turn.
+  const blade=(x:number,y:number,turn:number)=>{c.save();c.translate(x,y);c.rotate(turn);both([0,0,6,0],3,'#8a5a2a');c.fillStyle=INK;c.beginPath();c.moveTo(4,-5);c.lineTo(25,0);c.lineTo(4,5);c.fill();c.fillStyle='#ffe2a0';c.beginPath();c.moveTo(7,-2.5);c.lineTo(21,0);c.lineTo(7,2.5);c.fill();c.restore()}
+  blade(10+hit*14,-24,a?-.9+Math.min(1,a*1.7)*1.5:.5)
+  blade(-2+hit*8,-30,a?.7-Math.min(1,a*1.7)*1.3:-2.2)
+ }else if(kind===1){
+  // Forge hammer: carried on the shoulder, brought over and down.
+  const swing=a?-2.3+Math.min(1,a*1.6)*3.3:-2.05+Math.sin(t*2)*.04
+  c.save();c.translate(6,-34);c.rotate(swing)
+  both([0,0,34,0],4,'#8a5a2a')
+  c.fillStyle=INK;c.fillRect(27,-15,22,30);c.fillStyle='#8a94a8';c.fillRect(29,-13,18,26);c.fillStyle='#dfe6f2';c.fillRect(29,-13,18,5);c.fillStyle=col;c.fillRect(35,-4,6,8)
+  c.restore()
+ }else if(kind===2){
+  // Sun staff: the champion already carries it. The blow is a flare at its head.
+  if(a){glow(c,30+hit*26,-40,30+hit*30,'#ffe27acc');c.fillStyle='#fff6c8';c.fillRect(26+hit*26-hit*4,-44-hit*4,8+hit*8,8+hit*8)}
+ }else if(kind===3){
+  // Tide wand: a flick of the wrist with a drop of water at the tip.
+  c.save();c.translate(12,-26);c.rotate(a?-1.1+Math.min(1,a*1.8)*1.5:-.5+Math.sin(t*2.4)*.06)
+  both([0,0,20,0],3,'#96eef2')
+  c.fillStyle=INK;c.beginPath();c.arc(23,0,6.5,0,2*pi);c.fill();c.fillStyle='#defff9';c.beginPath();c.arc(23,0,4.5,0,2*pi);c.fill()
+  if(a)glow(c,23,0,18,'#55eeff99')
+  c.restore()
+ }else{
+  // Reef cutlass: a curved sword brought down from the shoulder.
+  const swing=a?-2+Math.min(1,a*1.6)*2.9:-1.2+Math.sin(t*2)*.04
+  c.save();c.translate(8,-32);c.rotate(swing)
+  both([0,0,9,0],4,'#c98a2e');both([9,-6,9,6],3,'#ffe298')
+  c.fillStyle=INK;c.beginPath();c.moveTo(9,-5);c.quadraticCurveTo(30,-9,43,-1);c.quadraticCurveTo(30,7,9,5);c.fill()
+  c.fillStyle='#dfe9ff';c.beginPath();c.moveTo(12,-2.5);c.quadraticCurveTo(29,-5.5,38,-1);c.quadraticCurveTo(29,3.5,12,2.5);c.fill()
+  c.restore()
+ }
+}
+// Remembered from the last frame for each player, to catch a landing and to space out puffs of dust.
+const wasUp:boolean[]=[],landed:number[]=[],dusted:number[]=[],hearts:number[]=[],struck:number[]=[]
 function champion(c:Ctx,h:number,x:number,y:number,face:number,t:number,pose:object,alpha=1){
  const [seat,skin]=heroWho[h]
  c.save();c.translate(Math.round(x),Math.round(y));c.scale(face,1);c.globalAlpha=alpha
  hero(c,seat,skin,seat,t,pose);c.restore()
+}
+// A creature is one picture. Drawing it in strips lets parts of it move on their own:
+// 'cloak' sways the hem, 'root' sways the head of something planted, 'flap' beats what sticks out to the sides, 'tail' ripples what trails behind.
+function warp(c:Ctx,im:HTMLImageElement,x:number,y:number,wd:number,h:number,mode:string,t:number,amt:number){
+ const n=16,iw=im.naturalWidth,ih=im.naturalHeight
+ c.imageSmoothingEnabled=true
+ if(!amt||!mode){c.drawImage(im,x,y,wd,h);return}
+ for(let k=0;k<n;k++){
+  const u=k/(n-1)
+  if(mode==='cloak'||mode==='root'){
+   const pull=mode==='cloak'?Math.pow(u,1.7):Math.pow(1-u,1.5),off=Math.sin(t*4.2-u*3.4)*amt*pull
+   c.drawImage(im,0,k*ih/n,iw,ih/n+1,x+off,y+k*h/n,wd,h/n+1)
+  }else{
+   const side=Math.abs(u-.5)*2,off=mode==='flap'?Math.sin(t)*amt*side*side:Math.sin(t*9-u*5)*amt*(1-u)
+   c.drawImage(im,k*iw/n,0,iw/n+1,ih,x+k*wd/n,y+off,wd/n+1,h)
+  }
+ }
 }
 // Per kind: which picture, how tall it is drawn and how far its middle sits above the foe's own point.
 const pic=['ren','wisp','brute','howler','beggle','gnasher','','brute','morrath','warden','bloom','imp'],tall=[100,54,164,112,78,84,0,200,360,104,112,84],lift=[0,0,22,6,0,14,0,30,0,12,16,42]
@@ -109,7 +165,14 @@ function foe(c:Ctx,s:S,f:Foe,t:number){
   if(flies)c.rotate(Math.sin(t*9+f.e)*.1)
   const tint=f.hit>0?'brightness(2.6) ':shut?'brightness(.55) ':'',hue=f.k===CAPTAIN?'hue-rotate(-52deg) saturate(1.5)':f.k===BEG&&f.st===2?'saturate(1.6) brightness(1.2)':''
   if(tint||hue)c.filter=(tint+hue).trim()
-  c.imageSmoothingEnabled=true;c.drawImage(im,-wd/2,-h/2,wd,h)
+  // Every kind breathes. Hems sway, wings beat, stems lean, tails ripple, and a rush leaves two fading copies behind it.
+  const breath=Math.sin(t*2.2+f.e)*.022,rush=(f.k===REN&&f.st===2)||((f.k===BRUTE||f.k===CAPTAIN||f.k===WARDEN)&&(f.k===WARDEN?f.st===1:f.st===2))||(f.k===BEG&&f.st===1)
+  const hop=f.k===IMP?Math.max(-.14,Math.min(.16,-f.vy*.018)):0,bloom=f.k===BLOOM&&f.st===1?f.t/24:1
+  c.scale((1+breath-hop*.7)*(.82+.18*bloom),(1-breath+hop)*(.82+.18*bloom))
+  const mode=f.k===WISP?'tail':f.k===BEG?'flap':f.k===BLOOM||f.k===IMP?'root':f.k===GNASH?'':'cloak'
+  const amt=f.k===BEG?10:f.k===WISP?5:f.k===BLOOM?(shut?2:7):f.k===IMP?3:f.k===KING?9:f.k===BRUTE||f.k===CAPTAIN?4:6
+  if(rush)for(const k of [2,1]){c.globalAlpha*=.3;c.drawImage(im,-wd/2-18*k,-h/2,wd,h);c.globalAlpha/=.3}
+  warp(c,im,-wd/2,-h/2,wd,h,mode,f.k===BEG?t*(f.st===1?34:22)+f.e:t+f.e,rolling?0:amt)
   c.restore()
   // A Beggle flying off with coins shows what it took.
   if(f.k===BEG&&f.st===2){c.fillStyle='#ffd24a';c.beginPath();c.arc(f.x,f.y+30,8,0,2*pi);c.fill();c.strokeStyle='#8a5a10';c.lineWidth=2;c.stroke()}
@@ -228,7 +291,9 @@ function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
   const x=batX(b,s.t)
   if(!see(x))continue
   const dir=Math.cos((s.t+b[4])/b[3]*6.283)<0?-1:1
-  if(!put(c,'bat',x,b[1]+22+Math.sin(t*16)*3,46,dir)){c.fillStyle='#1a2540';c.beginPath();c.arc(x,b[1],14,0,2*pi);c.fill()}
+  const im=art.bat
+  if(im?.naturalWidth){const h=46,wd=h*im.naturalWidth/im.naturalHeight;c.save();c.translate(x,b[1]+Math.sin(t*7+b[4])*4);c.scale(dir,1);warp(c,im,-wd/2,-h/2,wd,h,'flap',t*26+b[4],8);c.restore()}
+  else{c.fillStyle='#1a2540';c.beginPath();c.arc(x,b[1],14,0,2*pi);c.fill()}
  }
  for(const [x,y,left] of s.fires){
   if(!see(x))continue
@@ -353,6 +418,10 @@ function wrap(c:Ctx,text:string,max:number){
  for(const word of text.split(' ')){const next=line?line+' '+word:word;if(c.measureText(next).width>max&&line){out.push(line);line=word}else line=next}
  out.push(line);return out
 }
+// A few grey motes kicked up from the ground.
+function puff(v:View,x:number,y:number,count:number){
+ for(let k=0;k<count;k++)v.sparks.push({x:x+(Math.random()-.5)*18,y:y-2,vx:(Math.random()-.5)*2.6,vy:-Math.random()*1.4,t:0,life:14+Math.random()*10,col:'#c9d3e6',r:3+Math.random()*3})
+}
 export function drawQuest(c:Ctx,s:S,v:View,now:number){
  const t=now/1000,st=stages[s.lv],w=world(s),cam=Math.round(s.cam),cy=Math.round(v.cy)
  c.setTransform(1,0,0,1,0,0);c.imageSmoothingEnabled=false
@@ -407,11 +476,37 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   }
   const blink=p.inv>0&&Math.floor(p.inv/5)%2===0
   if(p.ward>0){c.strokeStyle='#e6dcc0';c.lineWidth=3;c.beginPath();c.arc(p.x,p.y-28,40,0,2*pi);c.stroke();if(p.ward>1){c.beginPath();c.arc(p.x,p.y-28,46,0,2*pi);c.stroke()}}
-  champion(c,p.h,p.x,p.y,p.f,t+i,{dx:Math.abs(p.vx)>.6?1:0,ground:p.g,v:p.vy,dash:p.roll},blink?.45:1)
-  if(p.sw>0&&kits[p.h].kind===1){
-   const a=(1-p.sw/10)*2.2-1.1
-   c.save();c.translate(p.x,p.y-30);c.scale(p.f,1);c.strokeStyle='#ffe2a0';c.lineWidth=7;c.lineCap='round';c.globalAlpha=p.sw/10
-   c.beginPath();c.arc(0,0,66,a-1,a);c.stroke();c.restore()
+  // The pose comes from what the champion is doing right now.
+  // A lost heart is seen by comparing with the last frame, so the flinch plays for a hit and not for the safe moments after a restart.
+  if(p.hp<(hearts[i]??p.hp))struck[i]=now
+  hearts[i]=p.hp
+  const running=p.g&&Math.abs(p.vx)>.6,blow=p.sw>0?1-p.sw/10:0,strike=Math.sin(blow*pi),flinch=Math.max(0,1-(now-(struck[i]||-999))/280)
+  if(p.g&&wasUp[i]){landed[i]=now;puff(v,p.x,p.y,7)}
+  wasUp[i]=!p.g
+  const squash=Math.max(0,1-(now-(landed[i]||-999))/150)
+  if(running&&now-(dusted[i]||0)>130){dusted[i]=now;puff(v,p.x-p.f*10,p.y,2)}
+  const rolling=p.roll>0
+  c.save();c.translate(Math.round(p.x),Math.round(p.y));c.scale(p.f,1);c.globalAlpha=blink?.45:1
+  // The roll is drawn tucked and turning, with two fading copies behind it.
+  if(rolling)for(const k of [2,1]){c.globalAlpha=.16*k;c.save();c.translate(-k*16,0);hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{ground:true,spin:(1-(p.roll+k*2)/14)*6.283,sx:.86,sy:.86});c.restore();c.globalAlpha=blink?.45:1}
+  hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{dx:running?1:0,ground:p.g,v:p.vy,
+   lean:strike*.2-flinch*.32,push:strike*5-flinch*4,spin:rolling?(1-p.roll/14)*6.283:0,
+   sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.06)})
+  if(!rolling)weapon(c,kits[p.h].kind,blow,t+i,col)
+  c.restore()
+  if(p.sw>0){
+   const kit=kits[p.h],a=(1-p.sw/10)*2.2-1.1,heavy=kit.kind===1
+   c.save();c.translate(p.x,p.y-30);c.scale(p.f,1);c.strokeStyle=heavy?'#ffe2a0':col;c.lineWidth=heavy?8:kit.kind===0?4:5;c.lineCap='round';c.globalAlpha=p.sw/10*.9
+   c.beginPath();c.arc(0,0,kit.reach*.78,a-(heavy?1:.75),a);c.stroke()
+   if(kit.kind===0){c.beginPath();c.arc(0,0,kit.reach*.55,-a-.6,-a);c.stroke()}
+   c.restore()
+  }
+  if(p.whirl>0){
+   // Blade storm: four blades circling at arm's length.
+   c.save();c.translate(p.x,p.y-30);c.globalAlpha=Math.min(1,p.whirl/14)
+   c.strokeStyle='#bfe0ff66';c.lineWidth=2;c.beginPath();c.arc(0,0,116,0,2*pi);c.stroke()
+   for(let k=0;k<4;k++){c.save();c.rotate(now/90+k*pi/2);c.translate(116,0);c.fillStyle='#0a0f24';c.beginPath();c.moveTo(0,-20);c.lineTo(9,6);c.lineTo(-9,6);c.fill();c.fillStyle='#dfe9ff';c.beginPath();c.moveTo(0,-15);c.lineTo(5,4);c.lineTo(-5,4);c.fill();c.restore()}
+   c.restore()
   }
   c.font='700 15px "Space Grotesk Variable",sans-serif';c.textAlign='center'
   c.fillStyle='#04071acc';const label=v.names[i]||heroName[p.h],lw=c.measureText(label).width+14;c.fillRect(p.x-lw/2,p.y-98,lw,20)

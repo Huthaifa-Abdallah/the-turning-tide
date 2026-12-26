@@ -12,15 +12,15 @@ export type Stall={shell:Shell,i:number,name:string,net:boolean,state:()=>S|null
 const svg=(box:string,body:string,cls='')=>'<svg'+(cls?' class="'+cls+'"':'')+' viewBox="'+box+'" aria-hidden="true">'+body+'</svg>'
 const heart=svg('0 0 7 6','<path d="M1 0h2v1h1v-1h2v1h1v2h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1v-2h1z"/><path class="shine" d="M1 1h1v1h-1z"/>','heart')
 const coin='<i class="coin" aria-hidden="true"></i>'
-// One small sign per weapon kind, in the order of `kits`: bow, hammer, staff, wand, harpoon.
+// One small sign per weapon kind, in the order of `kits`: knives, hammer, staff, wand, cutlass.
 const stroke=' fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"'
 const wood=' fill="none" stroke="#c79a62" stroke-width="1.6" stroke-linecap="square"'
 const weapons=[
- '<path d="M5 2Q13 8 5 14"'+stroke+'/><path d="M5 2V14" stroke="#fff5d8" stroke-width=".8"/><path d="M2 8H11"'+wood+'/><path d="M10 6L12.5 8L10 10" fill="currentColor"/>',
+ '<path d="M2 13L5 10"'+wood+'/><path d="M4.5 10.5L12 3L9 9.5Z" fill="currentColor"/><path d="M8 14L10.5 11.5"'+wood+'/><path d="M10 12L15 7.5L13.5 12.5Z" fill="currentColor"/>',
  '<path d="M3.5 13.5L9 8"'+wood+'/><path d="M7 3.5L10.5 1.5L14.5 6L11 8.5Z" fill="currentColor" stroke="#0a0f24" stroke-width=".6"/>',
  '<path d="M3 14L9.5 6.5"'+wood+'/><circle cx="11" cy="5" r="2.6" fill="currentColor"/><path d="M11 .8V1.8M15.2 5H14.2M14 2L13.3 2.7M8 2L8.7 2.7M14 8L13.3 7.3"'+stroke+'/>',
  '<path d="M3 14L8.5 8"'+wood+'/><circle cx="10.8" cy="5.4" r="3"'+stroke+'/><circle cx="9.8" cy="4.4" r=".8" fill="#fff"/><circle cx="14" cy="10" r="1" fill="currentColor"/>',
- '<path d="M2 14L11 5"'+wood+'/><path d="M9 3L14 2L13 7Z" fill="currentColor"/><path d="M8 6.5L6.5 5M9.5 8L11 9.5"'+stroke+'/>']
+ '<path d="M2.5 13.5L5 11"'+wood+'/><path d="M3.5 9.5L6.5 12.5"'+stroke+'/><path d="M5.5 10.5Q8 4 14 2Q13 8.5 6.5 11.5Z" fill="currentColor"/>']
 const rune=svg('0 0 16 16','<path d="M8 2L13 8L8 14L3 8Z" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/>')
 const pic=(id:string,cls='')=>'<img'+(cls?' class="'+cls+'"':'')+' src="/quest/item-'+id+'.png" alt="" draggable="false">'
 const roman=['I','II','III']

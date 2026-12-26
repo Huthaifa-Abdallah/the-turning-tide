@@ -6,16 +6,17 @@ export const cast=['cinder','vulcan','sol','ripple','marina']
 export const heroName=['Cinder','Vulcan','Sol','Ripple','Marina']
 export const heroWho:[number,number][]=[[0,0],[0,1],[0,2],[1,0],[1,1]]
 export const heroTint=['#ff9852','#ff6a4a','#ffd166','#55eeff','#7fb2ff']
-export type Kit={weapon:string,kind:number,dmg:number,cd:number,v:number,hint:string}
-// kind: 0 fire arrow, 1 hammer swing, 2 sun orb, 3 tide bubble, 4 harpoon
+// Every champion fights up close. They differ in speed, reach and weight, not in range.
+// kind: 0 twin knives, 1 hammer, 2 staff, 3 wand, 4 cutlass. reach is how far a blow lands in front; slow is how long a touched foe stays slowed.
+export type Kit={weapon:string,kind:number,dmg:number,cd:number,reach:number,slow?:number,hint:string}
 export const kits:Kit[]=[
- {weapon:'Ember bow',kind:0,dmg:1,cd:14,v:14,hint:'Fast fire arrows.'},
- {weapon:'Forge hammer',kind:1,dmg:3,cd:27,v:0,hint:'Heavy swings up close.'},
- {weapon:'Sun staff',kind:2,dmg:2,cd:30,v:7,hint:'Slow sun orbs that pass through foes.'},
- {weapon:'Tide wand',kind:3,dmg:1,cd:18,v:9,hint:'Bubbles that slow what they hit.'},
- {weapon:'Reef harpoon',kind:4,dmg:2,cd:25,v:16,hint:'Long, strong harpoon throws.'}]
+ {weapon:'Ember knives',kind:0,dmg:1,cd:9,reach:62,hint:'Two quick knives. Short reach, many cuts.'},
+ {weapon:'Forge hammer',kind:1,dmg:3,cd:27,reach:88,hint:'Slow, heavy blows that throw foes back.'},
+ {weapon:'Sun staff',kind:2,dmg:2,cd:20,reach:108,hint:'A long staff. Its flare reaches past a blade.'},
+ {weapon:'Tide wand',kind:3,dmg:1,cd:13,reach:80,slow:110,hint:'Quick taps that slow whatever they touch.'},
+ {weapon:'Reef cutlass',kind:4,dmg:2,cd:17,reach:82,hint:'A corsair’s sword. Steady and sharp.'}]
 
-export const spellName=['','Flame ring','Mending light','Stone ward','Storm of arrows']
+export const spellName=['','Flame ring','Mending light','Stone ward','Blade storm']
 export type Good={id:string,name:string,text:string,cost:number[],spell?:number}
 export const goods:Good[]=[
  {id:'tonic',name:'Heart tonic',text:'Gives back one heart.',cost:[10]},
@@ -24,7 +25,7 @@ export const goods:Good[]=[
  {id:'flame',name:'Flame ring',text:'Spell. A ring of fire burns every foe near you.',cost:[40],spell:1},
  {id:'mend',name:'Mending light',text:'Spell. One heart for you and friends close by.',cost:[50],spell:2},
  {id:'ward',name:'Stone ward',text:'Spell. A shield that stops the next two hits.',cost:[40],spell:3},
- {id:'storm',name:'Storm of arrows',text:'Spell. Arrows rain on the ground ahead of you.',cost:[55],spell:4}]
+ {id:'storm',name:'Blade storm',text:'Spell. Blades spin around you and cut every foe close by.',cost:[55],spell:4}]
 
 export const foeName=['Ren','Ren wisp','Ren brute','Ren howler','Beggle','Gnasher','The traitor','Ren captain','Morrath, the Hollow King','Ren warden','Thornbloom','Cinder imp']
 
@@ -38,6 +39,17 @@ export const stages:Stage[]=[
  {name:'The Deep Cave',theme:'Under the mountain',bg:'forge',tint:'#05040cd0',rock:['#221a26','#b98a5a','#0e0a12'],song:'forge',about:'The only way through is under. Bats, falling stone and fire in the dark.',trial:'Trust no one'},
  {name:'The Long Run',theme:'Storm ledge',bg:'spire',tint:'#12083a80',rock:['#2a2458','#c4a8ff','#141033'],song:'race',about:'The Hollow Tide is behind you from the first step. If it touches anyone, you start again.',trial:'Run'},
  {name:'The Crown of Hollowhorn',theme:'The peak',bg:'sea',tint:'#16041cb0',rock:['#221428','#ff7ab0','#120a16'],song:'forge',about:'Morrath, once the seventh champion, waits at the top with the princess. End it.',trial:'Face the Hollow King'}]
+
+// The eight stations on the road map: a short name and a small sign, drawn on a 24 by 24 grid. Each takes the colour of its stage's ground.
+export const stations:[string,string][]=[
+ ['Road','M12 3V21M12 6H19L21 8.5L19 11H12M12 12H6L4 14.5L6 17H12'],
+ ['Woods','M12 3L5 13H9L6 18H18L15 13H19ZM12 18V22'],
+ ['Mill','M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4M12 4V20M4 12H20M6.3 6.3L17.7 17.7M17.7 6.3L6.3 17.7'],
+ ['Forge','M4 8H17Q20 8 21 6V10Q19 12 15 12V15H18V18H6V15H9V12Q5 12 4 8Z'],
+ ['Bridge','M2 15H22M4 15V9M20 15V9M4 9Q12 16 20 9M8 15V12M12 15V13M16 15V12'],
+ ['Cave','M3 20V12Q3 4 12 4Q21 4 21 12V20M8 20V14Q8 10 12 10Q16 10 16 14V20'],
+ ['Run','M2 16Q6 8 10 14Q13 18 16 10Q18 6 22 9M2 20H22'],
+ ['Crown','M3 18L5 7L9.5 12L12 5L14.5 12L19 7L21 18ZM3 21H21']]
 
 // A line is [speaker, text]. Speakers: a and b are the first and second champions still standing,
 // guide is the champion who was not chosen and walks with the party, the rest are named folk.

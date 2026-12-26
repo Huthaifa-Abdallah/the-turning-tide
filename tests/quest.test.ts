@@ -22,7 +22,7 @@ function bot(s:S,i:number){
  const enc=w.encs[s.enc]
  // On the Long Run there is no time to stand and fight what guards the road.
  if(foe&&(s.act||!w.chase)){
-  const reach=kits[p.h].kind===1?60:250
+  const reach=kits[p.h].reach-24
   // A warden only takes blows from behind its shield.
   if(foe.k===WARDEN&&foe.st!==2&&(p.x-foe.x)*foe.ax>0)go(foe.x-foe.ax*110,20)
   else if(Math.abs(foe.x-p.x)>reach)go(foe.x,reach-20);else face(foe.x)
