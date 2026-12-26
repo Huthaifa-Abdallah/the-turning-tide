@@ -4,14 +4,14 @@ import './menu.css'
 import {wordmark} from './ui/wordmark.ts'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
-import {USE,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
+import {USE,DROP,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
 import {draw,type Ping} from './draw.ts'
 import {champions,champion,chapters,pages,courts,cheers,type Panel,type Say,type Who} from './lore.ts'
 import {loadArt,stage,showcase,type Stage} from './comic.ts'
 import {hero as sprite} from './heroes.ts'
 import * as quest from './quest/client.ts'
 import {setMix,song,playing,sfx,ui,type Sfx} from './audio.ts'
-import {glyph,type Glyph} from './ui/glyphs.ts'
+import {glyph,drawn,type Glyph} from './ui/glyphs.ts'
 import {type Kit} from './ui/touch.ts'
 import {enter,turnIn,pop,burst} from './ui/motion.ts'
 const $=(id:string)=>document.getElementById(id)!
@@ -74,7 +74,9 @@ function toast(str:string,ms=2600){
 }
 let solo=false,online=false,seat=0,state=create(0),ping:Ping|null=null,phase='home',socket:WebSocket|null=null
 let id='',token='',rtt=0,hasCP=false,dialogType='',lastEpoch=0,retries=0
-import {held,taps,release,mask,touch,padBits,presses,using,families,used,watch,share,type Press} from './input.ts'
+import {held,taps,release,mask,touch,padBits,presses,using,families,used,watch,share,SKILL,actions,actionNames,bindings,defaults,rebind,resetBindings,restore,stored,owner,bindable,label,keyFor,setLayout,type Action,type Device,type Family,type Press} from './input.ts'
+// The player's own keys and mouse buttons, kept on this device.
+restore(read('binds'))
 const pad=(n:number)=>String(n).padStart(2,'0')
 // A dialog may register one painter that the frame loop calls while it is open.
 let live:((t:number,dt:number)=>void)|null=null
@@ -126,16 +128,110 @@ function music(){
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('ok','Done'))
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }
  for(const key of ['labels','contrast','motion','stats'] as const){
   $(key).onchange=()=>{prefs[key]=($(key) as HTMLInputElement).checked;save(key,String(prefs[key]));volume()}
  }
+ $('binds').onclick=()=>rebinds(options)
  $('ok').onclick=close
 }
 $('settings').onclick=options
+// Controls: every action's keys and mouse buttons, for both players. A cell holds two slots. Choosing a slot listens
+// for the next key or mouse button. A code that is already in use trades places with the one it replaces.
+const also:Partial<Record<Action,string>>={attack:'Use or shoot',roll:'Dash',spell:'Ward',act:'Drop through ledges',ability:'Story mode'}
+let listening:{p:number,a:Action,s:number}|null=null,bindsBack=()=>{},eat=-1,eatUntil=0,pointerKind='mouse'
+const slotName=(p:number,a:Action)=>actionNames[a]+' (Player '+(p+1)+')'
+const say=(text:string)=>{$('bsay').textContent=text}
+function rebinds(back:()=>void){
+ const row=(a:Action)=>'<tr><th scope="row">'+actionNames[a]+(also[a]?'<i>'+also[a]+'</i>':'')+'</th>'+[0,1].map(p=>'<td><div class="bcell">'+[0,1].map(n=>'<button class="bkey" data-p="'+p+'" data-a="'+a+'" data-s="'+n+'"></button>').join('')+'</div></td>').join('')+'</tr>'
+ bindsBack=back;listening=null
+ modal('controls','<small>Settings</small><h2>Controls</h2><div class="bscroll"><p class="bnote">Choose a key below, then press the key or mouse button you want in its place. Alone or online, both sets work for the one player. Mouse buttons work while the pointer is on the game. Controllers and touch keep their own layout.</p><table class="btable"><thead><tr><th scope="col">Action</th><th scope="col">Player 1</th><th scope="col">Player 2 <i>(same keyboard)</i></th></tr></thead><tbody>'+actions.map(row).join('')+'</tbody></table></div><div class="bbar"><p class="bsay" id="bsay" role="status" aria-live="polite"></p><div class="bfoot" id="bfoot"></div></div>','binds')
+ panel.querySelectorAll<HTMLButtonElement>('.bkey').forEach(b=>b.onclick=()=>{
+  const p=Number(b.dataset.p),a=b.dataset.a as Action
+  listening={p,a,s:Math.min(Number(b.dataset.s),bindings[p][a].length)};bindsFoot(false)
+  say('Press a key or mouse button for '+slotName(p,a)+'. Esc cancels'+(bindings[p][a].length>1?', Backspace removes this key.':'.'))
+ })
+ bindsFoot(false);say('Esc, H, Tab and the F keys stay with the game.')
+ panel.querySelector<HTMLElement>('.bkey')!.focus()
+}
+// The two buttons under the table. Reset asks once more before it changes anything.
+function bindsFoot(asking:boolean){
+ $('bfoot').innerHTML=asking?btn('byes','Yes, reset','action')+btn('bno','Keep my keys'):btn('breset','Reset to defaults','action')+btn('bback','Back')
+ if(asking){
+  say('Put every key and mouse button back to its default?')
+  $('byes').onclick=()=>{resetBindings();bindsSaved();bindsFoot(false);say('Every key is back to its default.');$('bback').focus()}
+  $('bno').onclick=()=>{bindsFoot(false);say('Nothing changed.');$('breset').focus()}
+  $('bno').focus()
+ }else{
+  $('breset').onclick=()=>{listening=null;bindsFoot(true)}
+  $('bback').onclick=()=>bindsBack()
+ }
+ paintBinds()
+}
+function paintBinds(){
+ panel.querySelectorAll<HTMLButtonElement>('.bkey').forEach(b=>{
+  const p=Number(b.dataset.p),a=b.dataset.a as Action,n=Number(b.dataset.s),code=bindings[p][a][n],on=!!listening&&listening.p===p&&listening.a===a&&listening.s===n
+  b.classList.toggle('listening',on);b.classList.toggle('empty',!code&&!on)
+  b.innerHTML=on?'Press a key or mouse button…':!code?'<span aria-hidden="true">+</span>':code.startsWith('Mouse')?cap(code)+esc(label(code)):keycap(code)
+  b.ariaLabel=slotName(p,a)+(on?': press a key or mouse button':code?(n?', second key: ':': ')+(said[code]||label(code))+'. Change':': add a second key')
+ })
+ panel.querySelectorAll('.bcell').forEach(c=>c.classList.toggle('listening',!!c.querySelector('.listening')))
+ const reset=document.getElementById('breset') as HTMLButtonElement|null
+ if(reset)reset.disabled=JSON.stringify(bindings)===JSON.stringify(defaults)
+}
+function bindsSaved(){
+ save('binds',stored())
+ if(phase==='play'||phase==='quest')controls()
+}
+function heard(text:string){listening=null;paintBinds();say(text)}
+// Binds what was pressed to the slot that is listening and says what moved.
+function take(code:string){
+ const {p,a,s:n}=listening!,name=label(code),r=rebind(p,a,n,code),m=r.moved
+ if(!r.ok)return heard(m?name+' is the only key for '+slotName(m.player,m.action)+'. Give that action another key first.':'Nothing changed.')
+ bindsSaved()
+ heard(slotName(p,a)+' is now '+name+'.'+(m?' '+(m.player===p?actionNames[m.action]:slotName(m.player,m.action))+', which used '+name+', '+(m.code?'is now '+label(m.code):'keeps '+label(bindings[m.player][m.action][0]))+'.':''))
+}
+// While a slot listens, the next key or mouse button belongs to it alone: nothing else on the page may act on it.
+const hearing=()=>{
+ if(listening&&(dialogType!=='controls'||!panel.open))listening=null
+ return !!listening
+}
+window.addEventListener('keydown',e=>{
+ if(!hearing())return
+ e.preventDefault();e.stopImmediatePropagation()
+ if(e.repeat)return
+ const {p,a,s:n}=listening!
+ if(e.code==='Escape')heard('Nothing changed.')
+ else if(e.code==='Backspace'||e.code==='Delete'){
+  const r=rebind(p,a,n,'')
+  if(r.ok)bindsSaved()
+  heard(r.ok?slotName(p,a)+' no longer uses '+label(r.from)+'.':r.from?actionNames[a]+' needs at least one key.':'Nothing changed.')
+ }
+ else if(e.ctrlKey||e.altKey||e.metaKey)say('Keys held with Ctrl, Alt or the system key cannot be used. Press another key, or Esc to cancel.')
+ else if(!bindable(e.code))say((label(e.code)||'That key')+' is kept by the game. Press another key, or Esc to cancel.')
+ else take(e.code)
+},true)
+window.addEventListener('pointerdown',e=>{pointerKind=e.pointerType},true)
+window.addEventListener('mousedown',e=>{
+ eat=-1;eatUntil=0
+ if(!hearing())return
+ e.preventDefault();e.stopImmediatePropagation();eat=e.button
+ // A finger is not a mouse button: a tap only stops the listening.
+ if(pointerKind!=='mouse')heard('Nothing changed.')
+ else if(e.button>4)say('That mouse button cannot be used. Press another, or Esc to cancel.')
+ else take('Mouse'+e.button)
+},true)
+// The rest of a captured press (its release, then its click or menu) is swallowed, so it cannot press a button under
+// the pointer. Only that mouse button, and only for a moment after its release: a click made with a key passes.
+for(const type of ['mouseup','click','auxclick','dblclick','contextmenu'] as const)window.addEventListener(type,e=>{
+ if(e.button!==eat||(eatUntil&&performance.now()>eatUntil)||(type!=='mouseup'&&!e.detail&&type!=='contextmenu'))return
+ e.preventDefault();e.stopImmediatePropagation()
+ if(type==='mouseup')eatUntil=performance.now()+150
+},true)
+window.addEventListener('blur',()=>{if(hearing())heard('Nothing changed.')})
 volume()
 document.addEventListener('pointerdown',music)
 document.addEventListener('keydown',music,{once:true})
@@ -185,7 +281,7 @@ function mapDetails(n:number){
 }
 function meta(n:number){
  const m=maps[n],time=best(n)
- if(m.arena)return '<div class="mapinfo"><b>'+objectives[m.arena]+'</b><br>2 min limit · 3 hits per knockout · Hold Use to fire<br>S / Right Shift drops through ledges · F / K dashes</div>'
+ if(m.arena)return '<div class="mapinfo"><b>'+objectives[m.arena]+'</b><br>2 min limit · 3 hits per knockout · Hold Use to fire<br>'+both('act')+' drops through ledges · '+both('roll')+' dashes</div>'
  return '<div class="mapinfo"><b>'+zones[m.zone]+(m.legs?' · '+m.legs.length+' rooms':m.laps?' · '+m.laps+' laps':'')+'</b> &nbsp; · &nbsp; '+(m.gear?tools[m.gear]+(m.gear>unlocked()&&!m.race?' · Practice kit':''):'Base kit')+
  '<br>Diamond '+clock(m.par*60)+' &nbsp; · &nbsp; Gold '+clock(m.par*96)+(time?'<br>Best '+clock(time)+' · '+tier(n,time):'')+(m.race?'':(m.gear>unlocked()?'<br>Clear map '+pad((unlocked()+1)*3)+' to earn '+tools[unlocked()+1]:'<br>Gear earned · '+unlocked()+' / 3'))+'</div>'
 }
@@ -371,7 +467,8 @@ document.querySelectorAll<HTMLButtonElement>('#cast .face').forEach((button,i)=>
 })
 if(prefs.motion)enter([...document.querySelectorAll('#chronicle,.modes,.network>*')],.05)
 function help(){
- modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. Use attacks, Dash rolls through danger, Ward casts the spell you bought, and the drop key (S, Right Shift or LB) trades with Pim and pulls levers. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('ok','Got it'))
+ modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold '+kbd(0,'attack')+' to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p>'+[0,1].map(i=>'<b>'+(i?'Local Water':'Online or Fire')+'</b> &nbsp; '+kbd(i,'left')+' '+kbd(i,'right')+' move · '+kbd(i,'jump')+' jump · '+kbd(i,'attack')+' use').join('<br>')+'<br>Alone or online both sets are yours. Change any key or mouse button in Settings, under Controls.</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · '+both('roll')+' to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · '+both('spell')+' to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with '+both('act',' or ')+'.</p><p>'+(owner('Mouse0')?'':'Click to ping · ')+'<kbd>R</kbd> restart · <kbd>Esc</kbd> leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier, or the ability in Story mode'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. '+both('attack')+' attacks, '+both('roll')+' rolls through danger, '+both('spell')+' casts the spell you bought, and '+both('act')+' (LB on a controller) trades with Pim and pulls levers. Every champion has an ability of their own that takes time to come back: '+both('ability')+', or RB. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('binds','Change controls…','action')+btn('ok','Got it'))
+ $('binds').onclick=()=>rebinds(help)
  $('ok').onclick=close
 }
 $('help').onclick=help
@@ -391,7 +488,7 @@ function localSetup(single:boolean,level=-1){
     <div id="meta" aria-live="polite">${mapDetails(n)}</div>
    </div>
    <div class="duo">${editor(0,hero(0))}${editor(1,hero(1))}</div>
-   <div class="setup-bottom"><span>${single?'<kbd>Tab</kbd> Switch couriers during play':'<kbd>A D</kbd> Fire &nbsp; <kbd>← →</kbd> Water'}</span>
+   <div class="setup-bottom"><span>${single?'<kbd>Tab</kbd> Switch couriers during play':[0,1].map(i=>kbd(i,'left')+' '+kbd(i,'right')+' '+names[i]).join(' &nbsp; ')}</span>
     <button id="go">${start}${icon('back')}</button></div>
   </div>`,'setup')
  const sel=$('level') as HTMLSelectElement
@@ -419,13 +516,12 @@ function begin(){
  const instructions=(i:number)=>{
   const who=solo||online?0:i,device=using[who],f=families[who]
   if(device==='touch')return ''
-  const keys:Glyph[][]=device==='pad'?[[`${f}_move`],[`${f}_a`],[`${f}_x`],[`${f}_b`],[`${f}_y`],[`${f}_lb`]]:i&&!solo?[['left','right'],['up'],['down'],['k'],['l'],['shift']]:[['a','d'],['w'],['e'],['f'],['g'],['s']]
-  const key=(n:number,label:string)=>' &nbsp; '+keys[n].map(k=>glyph(k,spoken(k))).join('')+' '+label
+  const keys=prompts(i&&!solo?1:0,device,f),key=(n:number,label:string)=>' &nbsp; '+keys[n]+' '+label
   return '<span style="color:'+colors[online?seat:i]+'">'+(online?heroes[seat].name:heroes[i].name)+key(0,'Move')+key(1,m.gear>=2?'Jump ×2':'Jump')+key(2,m.arena?'Shoot':'Use')+(m.gear?key(3,'Dash'):'')+(m.gear>=3?key(4,'Ward'):'')+(m.arena?key(5,'Drop'):'')+'</span>'
  }
  controls=()=>{
   const device=using[0],f=families[0]
-  const extra=device==='touch'?'':'<span>'+(device==='pad'?glyph(`${f}_rb`,spoken(`${f}_rb`)):glyph('tab','Tab'))+' Switch · Hold '+(device==='pad'?glyph(`${f}_x`,spoken(`${f}_x`)):glyph('e','E'))+' for both shrines or drums</span>'
+  const extra=device==='touch'?'':'<span>'+(device==='pad'?glyph(`${f}_rb`,spoken(`${f}_rb`)):glyph('tab','Tab'))+' Switch · Hold '+(device==='pad'?glyph(`${f}_x`,spoken(`${f}_x`)):cap(bindings[0].attack[0]))+' for both shrines or drums</span>'
   $('keys').innerHTML=solo?instructions(seat)+extra:instructions(0)+(online?'':instructions(1))
   if(device==='touch'&&phase==='play')showTouch({use:m.arena?'Fire':'Use',dash:m.gear>0,ward:m.gear>=3,drop:!!m.arena,swap:solo,color:colors[online||solo?seat:0]},()=>switchCourier())
   else hideTouch()
@@ -600,7 +696,8 @@ function point(x:number,y:number){
  else ping={x,y,at:performance.now(),seat}
 }
 const canvas=document.querySelector<HTMLCanvasElement>('#game canvas')!
-canvas.onclick=e=>{const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
+// A click on the game points, unless the left button is bound to an action.
+canvas.onclick=e=>{if(owner('Mouse0'))return;const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
 let switchCourier=()=>{},controls=()=>{}
 // The touch overlay and its joystick library load the first time a touch screen is used in play.
 let touchUI:typeof import('./ui/touch.ts')|null=null
@@ -611,37 +708,83 @@ function showTouch(kit:Kit,swap:()=>void){
 }
 // Names read out for a glyph: keys by their letter, controller buttons by their printed label.
 const spoken=(g:Glyph)=>({left:'Left arrow',right:'Right arrow',up:'Up arrow',down:'Down arrow',shift:'Right Shift',tab:'Tab',space:'Space',esc:'Escape',x_move:'Left stick',p_move:'Left stick',x_a:'A',x_b:'B',x_x:'X',x_y:'Y',x_lb:'LB',x_rb:'RB',x_start:'Menu',x_back:'View',p_a:'Cross',p_b:'Circle',p_x:'Square',p_y:'Triangle',p_lb:'L1',p_rb:'R1',p_start:'Options',p_back:'Create'} as Record<string,string>)[g]||g.toUpperCase()
+// A key or mouse button as a prompt: Kenney's drawing when the pack has one, a mouse with the button lit,
+// or a plain keycap that carries the key's name.
+const pics:Record<string,Glyph>={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',ShiftLeft:'shift',ShiftRight:'shift',Space:'space'}
+const said:Record<string,string>={ArrowLeft:'Left arrow',ArrowRight:'Right arrow',ArrowUp:'Up arrow',ArrowDown:'Down arrow'}
+const lit=['M30 10Q20 11 20 24v2h10Z','M28 12h8v13h-8Z','M34 10Q44 11 44 24v2H34Z','M9 31h6v12H9Z','M9 16h6v12H9Z']
+function cap(code:string){
+ const name=label(code),spoke=said[code]||name,pic=pics[code]||(name.length===1?name.toLowerCase():'')
+ if(code.startsWith('Mouse'))return '<svg class="glyph" viewBox="0 0 64 64" role="img" aria-label="'+spoke+'"><path fill="none" stroke="currentColor" stroke-width="4" d="M32 8Q46 8 46 24V40Q46 56 32 56T18 40V24Q18 8 32 8ZM18 28H46M32 8V28"/><path fill="currentColor" d="'+lit[Number(code[5])]+'"/></svg>'
+ return drawn(pic)?glyph(pic,spoke):'<kbd class="cap"><b>'+esc(name)+'</b></kbd>'
+}
+// One row of the key bar: move, jump, attack, roll, spell, trade and the ability, on a controller or on one player's keys.
+const prompts=(set:number,device:Device,f:Family)=>device==='pad'?(['move','a','x','b','y','lb','rb'] as const).map(k=>glyph(`${f}_${k}`,spoken(`${f}_${k}`))):[cap(bindings[set].left[0])+cap(bindings[set].right[0]),...actions.slice(2).map(a=>cap(bindings[set][a][0]))]
+// A key by name on a small keycap. The four arrows are drawn, so they look alike in every font.
+const turns:Record<string,number>={ArrowLeft:0,ArrowUp:90,ArrowRight:180,ArrowDown:270}
+const keycap=(code:string)=>'<kbd>'+(code in turns?icon('back').replace('<svg','<svg style="rotate:'+turns[code]+'deg"')+'<span class="spoken">'+said[code]+'</span>':esc(label(code)))+'</kbd>'
+// Key names in running text: one player's key, or both players' keys for the same action.
+const kbd=(i:number,a:Action)=>keycap(bindings[i][a][0])
+const both=(a:Action,join=' / ')=>kbd(0,a)+join+kbd(1,a)
+// Letters are named as the player's own keyboard prints them, where the browser can tell.
+void (navigator as Navigator&{keyboard?:{getLayoutMap?:()=>Promise<Iterable<[string,string]>>}}).keyboard?.getLayoutMap?.().then(keys=>{
+ setLayout(keys)
+ if(phase==='play'||phase==='quest')controls()
+}).catch(()=>{})
 watch(()=>{
  document.body.classList.toggle('pad',using.includes('pad'))
  if(phase==='play')controls()
 })
 if(matchMedia('(pointer:coarse)').matches)used(0,'touch')
 window.addEventListener('touchstart',()=>used(0,'touch'),{passive:true})
-// One player holding every device: single player and online.
+// One player holding every device: single player and online. The ability bit (128) is Story mode's alone:
+// classic play masks it off before a step or a message to the server.
 const mine=()=>mask(0)|mask(1)|padBits(0)|touch.mask
+const inPlay=()=>(phase==='play'||phase==='quest')&&!panel.open
+// Exactly the bound codes are play keys. The device goes to the player whose binding it is.
+// Shortcuts of the browser (Ctrl or the system key held) are left to the browser.
 window.onkeydown=e=>{
- if(panel.open||(phase!=='play'&&phase!=='quest'))return
+ if(!inPlay())return
+ const who=e.ctrlKey||e.metaKey?null:owner(e.code)
+ const press=()=>{
+  if(!who)return
+  e.preventDefault();held.add(e.code);if(!e.repeat)taps.add(e.code)
+  used(who.player,'keys')
+ }
  if(phase==='quest'){
   if(e.code==='Escape'){e.preventDefault();quest.askLeave()}
   else if(e.code==='KeyH'&&!e.repeat)help()
-  else if(/^(Space|ShiftRight|Key[WEDAFGKLS]|Arrow)/.test(e.code)){e.preventDefault();held.add(e.code);if(!e.repeat)taps.add(e.code);used(/^(Arrow|KeyK|KeyL|ShiftRight)/.test(e.code)?1:0,'keys')}
+  else press()
   return
  }
  if(solo&&e.code==='Tab'){e.preventDefault();if(!e.repeat)switchCourier();return}
  if(e.code==='Escape'){e.preventDefault();$('quit').click();return}
  if(e.code==='KeyH'&&!e.repeat)help()
- if(e.code==='KeyR'&&!e.repeat)reset()
- if(e.code==='KeyQ'&&!e.repeat)point(state.p[seat].x,state.p[seat].y-115)
- if(/^(Space|ShiftRight|Key[WEDAFGKLS]|Arrow)/.test(e.code)){
-  e.preventDefault();held.add(e.code);if(!e.repeat)taps.add(e.code)
-  used(/^(Arrow|KeyK|KeyL|ShiftRight)/.test(e.code)?1:0,'keys')
- }
+ // Classic play has no ability, so the ability's key (Q at first) keeps its old meaning here: point.
+ // R and Q only restart and point while they are not bound to something classic play uses.
+ const free=!e.repeat&&(!who||who.action==='ability')
+ if(e.code==='KeyR'&&free)reset()
+ if(e.code==='KeyQ'&&free)point(state.p[seat].x,state.p[seat].y-115)
+ press()
 }
 window.onkeyup=e=>{held.delete(e.code)}
+// Bound mouse buttons are held keys while the press lands on the game picture. Unbound buttons keep their normal use,
+// and so do the buttons around the picture.
+canvas.addEventListener('mousedown',e=>{
+ const code='Mouse'+e.button,who=owner(code)
+ if(!who||!inPlay()||pointerKind!=='mouse')return
+ e.preventDefault();held.add(code);taps.add(code);used(who.player,'keys')
+})
+window.addEventListener('mouseup',e=>{held.delete('Mouse'+e.button)})
+// A release the page never saw (outside the window, or under a menu) is noticed on the next move.
+window.addEventListener('mousemove',e=>{if(held.size)[1,4,2,8,16].forEach((bit,n)=>{if(!(e.buttons&bit))held.delete('Mouse'+n)})})
+// A bound button gives up what the browser would do with it over the game: the menu, middle-click scrolling, back and forward.
+for(const type of ['contextmenu','auxclick','mouseup'] as const)canvas.addEventListener(type,e=>{if(inPlay()&&e.button&&owner('Mouse'+e.button))e.preventDefault()})
 window.onblur=release
 panel.oncancel=e=>{
  e.preventDefault()
- if(dialogType==='book')shut()
+ if(dialogType==='controls'){if(listening)heard('Nothing changed.');else bindsBack()}
+ else if(dialogType==='book')shut()
  else if(dialogType.startsWith('q')&&dialogType!=='quit'){
   // Story mode screens: the stall and the leave question close, the camp and the ending stay, the rest go home.
   if(dialogType==='qshop'||dialogType==='qquit')close()
@@ -661,6 +804,8 @@ function steer(now:number){
    continue
   }
   if(key==='switch')continue
+  // A slot that listens waits for a key or the mouse. A controller can only call it off.
+  if(hearing()){if(key==='cancel'||key==='back'||key==='start'){ui('back');heard('Nothing changed.')};continue}
   if(key==='start'){if(dialogType==='quit'){ui('back');close()};continue}
   if(key==='cancel'||key==='back'){if(panel.open){ui('back');panel.dispatchEvent(new Event('cancel',{cancelable:true}))};continue}
   // On the main screen the play dock comes first, then the couriers, the Chronicle and the corner tools.
@@ -710,18 +855,18 @@ function animate(now:number){
    acc-=1000/60
    if(online){
     if(pending.length>240){socket?.close();break}
-    const m=mine(),f=[++seq,m]
+    const m=mine()&127,f=[++seq,m]
     batch.push(f);pending.push(f)
     if(batch.length===2||m!==state.p[seat].last){send({type:'input',batch});batch=[]}
     if(!state.dead&&state.epoch===lastEpoch)tick(state,seat?[0,m]:[m,0])
    }else if(!panel.open){
     const prev=muted||!prefs.master||!prefs.effects?null:predictCopy(state)
     if(solo){
-     const input=mine()
+     const input=mine()&127
      const other=device(state,1-seat)
      const assist=other?.k==='swap'||(other?.k==='dial'&&scene(state).puzzle==='sync')?input&USE:0
      tick(state,seat?[assist,input]:[input,assist])
-    }else tick(state,[mask(0)|padBits(0)|touch.mask,mask(1)|padBits(1)])
+    }else tick(state,[(mask(0)|padBits(0)|touch.mask)&127,(mask(1)|padBits(1))&127])
     if(prev)effects(prev,state)
     if(state.finish===30){won();break}
    }
@@ -766,13 +911,13 @@ requestAnimationFrame(animate)
 // Story mode hands the page these few things and runs itself from there.
 const questKeys=(players:number)=>{
  const row=(i:number)=>{
-  const who=players>1?i:0,device=using[who],f=families[who]
+  const who=players>1?i:0,device=using[who]
   if(device==='touch')return ''
-  const keys:Glyph[][]=device==='pad'?[[`${f}_move`],[`${f}_a`],[`${f}_x`],[`${f}_b`],[`${f}_y`],[`${f}_lb`]]:i?[['left','right'],['up'],['down'],['k'],['l'],['shift']]:[['a','d'],['w'],['e'],['f'],['g'],['s']]
-  return '<span>'+['Move','Jump','Attack','Roll','Spell','Trade'].map((label,n)=>' &nbsp; '+keys[n].map(k=>glyph(k,spoken(k))).join('')+' '+label).join('')+'</span>'
+  const keys=prompts(i,device,families[who])
+  return '<span>'+['Move','Jump','Attack','Roll','Spell','Trade','Ability'].map((label,n)=>' &nbsp; '+keys[n]+' '+label).join('')+'</span>'
  }
  $('keys').innerHTML=row(0)+(players>1?row(1):'')
- if(using[0]==='touch'&&players<2)showTouch({use:'Attack',dash:true,ward:true,drop:true,swap:false,color:'#ffd98a'},()=>{})
+ if(using[0]==='touch'&&players<2)showTouch({use:'Attack',dash:true,ward:true,drop:true,swap:false,skill:'Ability',color:'#ffd98a'},()=>{})
  else hideTouch()
 }
 let questPlayers=1
@@ -787,7 +932,8 @@ quest.setup({modal,close,open:()=>panel.open,dialog:()=>dialogType,toast,btn,rea
  },
  stat:text=>{if($('stat').textContent!==text)$('stat').textContent=text},
  home:message=>{document.body.classList.remove('questing');home(message)},
- actKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_lb`):i?'Right Shift':'S'})
+ actKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_lb`):keyFor(i,DROP),
+ skillKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_rb`):keyFor(i,SKILL)})
 const follow=()=>{
  if(phase!=='home'||location.hash.length<2)return
  const code=location.hash.slice(1)

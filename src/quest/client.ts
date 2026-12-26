@@ -1,8 +1,9 @@
 // Story mode on the page: choosing champions, the online lobby, play, the trader's stall, the road map and the ending.
 // The rules live in sim.ts. A local game steps them here; an online game shows what the server sends.
-import {create,tick,advance,buy,blocked,price,pack,unpack,world,threat,EV,HIT,ACT,HEARTS,STAGES,type S} from './sim.ts'
-import {drawQuest,loadQuestArt,type View} from './draw.ts'
-import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,spellName,speaker,lastWords,farewell,bellLines,pimHello,foeTips,causes,type Line} from './story.ts'
+import {create,tick,advance,buy,blocked,price,pack,unpack,world,threat,EV,HIT,ACT,DOME,HEARTS,STAGES,type S} from './sim.ts'
+import {drawQuest,loadQuestArt,heightOf,type View} from './draw.ts'
+import {add,spray,step,weather,room as space} from './fx.ts'
+import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,skills,spellName,speaker,lastWords,farewell,bellLines,pimHello,foeTips,causes,type Line} from './story.ts'
 import {sfx,song,type Sfx} from '../audio.ts'
 import {portrait,stagePortrait} from '../ui/characters.ts'
 import {openStall} from './shop.ts'
@@ -10,7 +11,7 @@ export type Shell={
  modal:(type:string,html:string,cls?:string)=>void,close:()=>void,open:()=>boolean,dialog:()=>string,toast:(text:string)=>void,
  btn:(id:string,label:string,cls?:string)=>string,read:(k:string)=>string|null,save:(k:string,v:string)=>void,
  masks:()=>number[],show:(chapter:string,title:string,players:number)=>void,stat:(text:string)=>void,home:(message?:string)=>void,
- actKey:(i:number)=>string,motion:()=>boolean,canvas:HTMLCanvasElement
+ actKey:(i:number)=>string,skillKey:(i:number)=>string,motion:()=>boolean,canvas:HTMLCanvasElement
 }
 let shell:Shell
 export function setup(v:Shell){shell=v}
@@ -19,17 +20,24 @@ type Seat={name:string,pick:number,ready:boolean,on:boolean}
 type Run={s:S,net:boolean,me:number[],names:string[],seen:number,stage:number,lv:number,said:Line[],prev:number[],
  // stop is a short freeze after a telling blow and held the keys pressed during it. warned are foes already heard winding up,
  // tips how long each kind's advice has been shown, nudge the kind whose guard just turned a blow.
- stop:number,held:number[],warned:Set<number>,beep:number,tips:number[],nudge:{k:number,left:number}}
+ stop:number,held:number[],warned:Set<number>,beep:number,tips:number[],nudge:{k:number,left:number},
+ // known are foes already seen arriving. hopped and skilled turn true once this player has used the second jump and the ability, so their hints stop.
+ known:Set<number>,hopped:boolean,skilled:boolean}
 let run:Run|null=null,socket:WebSocket|null=null,room={id:'',token:'',you:0,seats:[] as Seat[],playing:false},auth:S|null=null,authAt=0,acc=0,sent=-1,sentAt=0,retries=0
-const view:View={sparks:[],line:null,banner:null,hint:'',me:[],names:[],shake:0,flash:0,cy:0,words:[],rings:[],blame:null,sting:{side:0,age:9999},swung:[],recoil:[],tide:false}
+const view:View={sparks:[],line:null,banner:null,hint:'',me:[],names:[],shake:0,flash:0,cy:0,words:[],rings:[],blame:null,sting:{side:0,age:9999},swung:[],recoil:[],tide:false,keys:[],height:0}
+// Where each champion last had their feet down, so the view follows the climb and not every jump.
+let foot:number[]=[]
+const R=Math.random
 export const active=()=>!!run||!!socket
 const cue=(name:string)=>sfx(name as Sfx)
 
 // ---- choosing champions -------------------------------------------------------------------------------------
 const faces=(row:number,chosen:number,taken:number[])=>'<div class="qpick">'+heroName.map((name,h)=>
- '<button class="qhero" data-row="'+row+'" data-h="'+h+'" aria-pressed="'+(chosen===h)+'" '+(taken.includes(h)&&chosen!==h?'disabled':'')+' style="--element:'+heroTint[h]+'">'+stagePortrait(...heroWho[h])+'<b>'+name+'</b><i>'+kits[h].weapon+'</i></button>').join('')+
+ '<button class="qhero" data-row="'+row+'" data-h="'+h+'" aria-pressed="'+(chosen===h)+'" '+(taken.includes(h)&&chosen!==h?'disabled':'')+' title="'+skills[h].name+': '+skills[h].text+'" style="--element:'+heroTint[h]+'">'+stagePortrait(...heroWho[h])+'<b>'+name+'</b><i>'+kits[h].weapon+'</i><i class="qsk">'+skills[h].name+'</i></button>').join('')+
  '<button class="qhero lost" disabled style="--element:#9fb4cc">'+portrait(1,2)+'<b>Glacier</b><i>Taken by the Rens</i></button></div>'
 const pitch='<p class="qlead">The Rens have taken Princess Glacier up Mount Hollowhorn. Climb eight stages, each with its own trial, and bring her home.</p>'
+// What a chosen champion brings besides the weapon: the ability that is theirs alone.
+const gift=(h:number)=>'<p class="qskill" style="--element:'+skills[h].col+'"><b>'+skills[h].name+'</b> '+skills[h].text+' Ready again after '+Math.round(skills[h].cd/60)+' seconds.</p>'
 export function openLocal(players:number){
  const picks=[Number(shell.read('qpick0')??0)%5,Number(shell.read('qpick1')??3)%5].slice(0,players)
  if(players>1&&picks[0]===picks[1])picks[1]=(picks[0]+1)%5
@@ -38,8 +46,8 @@ export function openLocal(players:number){
  const asked=Number(new URLSearchParams(location.search).get('stage')),first=asked>=1&&asked<=STAGES?asked-1:0
  const paint=()=>{
   shell.modal('qlocal','<small>Story mode · '+(players>1?'Same keyboard':'Single player')+'</small><h2>The Road to Hollowhorn</h2>'+pitch+
-   picks.map((h,i)=>'<h3 class="qwho" style="color:'+heroTint[h]+'">'+(players>1?'Player '+(i+1)+' · ':'')+heroName[h]+' <em>'+kits[h].hint+'</em></h3>'+faces(i,h,picks)).join('')+
-   '<p class="qnote">Five hearts each. Coins are shared. '+(players<5?'One champion you leave behind will cross your path.':'')+'</p>'+
+   picks.map((h,i)=>'<h3 class="qwho" style="color:'+heroTint[h]+'">'+(players>1?'Player '+(i+1)+' · ':'')+heroName[h]+' <em>'+kits[h].hint+'</em></h3>'+gift(h)+faces(i,h,picks)).join('')+
+   '<p class="qnote">Five hearts each. Coins are shared. Everyone can jump a second time in the air. '+(players<5?'One champion you leave behind will cross your path.':'')+'</p>'+
    shell.btn('qgo','Begin the climb')+(saved&&saved.lv>0?shell.btn('qresume','Continue from stage '+(saved.lv+1)+' · '+stages[saved.lv].name,'action'):'')+shell.btn('qcancel','Cancel','local'),'wide')
   document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>{picks[Number(b.dataset.row)]=Number(b.dataset.h);paint()})
   $('qcancel').onclick=()=>shell.home()
@@ -91,7 +99,7 @@ function lobby(){
  shell.modal('qlobby','<small>Story mode · party of '+room.seats.length+'</small><h2>Gather your party</h2><p>Up to five can climb. Share this code: <b class="code">'+room.id+'</b></p>'+
   '<button class="edit" id="qlink">Copy invite link</button>'+
   '<ul class="qseats">'+room.seats.map((q,i)=>'<li style="--element:'+(q.pick>=0?heroTint[q.pick]:'#8fa6c2')+'">'+(q.pick>=0?portrait(...heroWho[q.pick]):'<i class="portrait empty"></i>')+'<b>'+esc(q.name)+(i===room.you?' (you)':'')+'</b><span>'+(q.pick>=0?heroName[q.pick]+' · '+kits[q.pick].weapon:'Choosing…')+'</span><em>'+(!q.on?'Away':q.ready?'Ready':'Not ready')+'</em></li>').join('')+'</ul>'+
-  faces(0,me.pick,taken)+
+  (me.pick>=0?gift(me.pick):'')+faces(0,me.pick,taken)+
   '<p class="qnote">More climbers bring more Rens. Coins are shared, so nobody is left poor.'+(room.seats.length<5?' One champion nobody chooses will cross your path.':'')+'</p>'+
   shell.btn('qready',me.ready?'Not ready':'Ready','action'+(me.ready?'':' gold'))+(host?shell.btn('qgo','Begin the climb','action'+(ready?' gold':'')):'<p class="qnote">The host begins the climb when everyone is ready.</p>')+shell.btn('qcancel','Leave party','local'),'wide')
  document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>send({type:'pick',h:Number(b.dataset.h)}))
@@ -104,8 +112,8 @@ const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 // ---- play ---------------------------------------------------------------------------------------------------
 function begin(s:S,net:boolean,me:number[],names:string[]){
  loadQuestArt()
- run={s,net,me,names,seen:net?s.evn:0,stage:-1,lv:-1,said:[],prev:[],stop:0,held:[],warned:new Set(),beep:0,tips:[],nudge:{k:-1,left:0}}
- view.words=[];view.rings=[];view.blame=null;view.sting={side:0,age:9999};view.swung=[];view.recoil=[];view.tide=false;view.sparks=[];view.line=null;view.me=me;view.names=names;acc=0;sent=-1
+ run={s,net,me,names,seen:net?s.evn:0,stage:-1,lv:-1,said:[],prev:[],stop:0,held:[],warned:new Set(),beep:0,tips:[],nudge:{k:-1,left:0},known:new Set(),hopped:false,skilled:false}
+ view.words=[];view.rings=[];view.blame=null;view.sting={side:0,age:9999};view.swung=[];view.recoil=[];view.tide=false;view.sparks=[];view.line=null;view.me=me;view.names=names;foot=[];acc=0;sent=-1
  shell.close();shell.show('Story mode','The Road to Hollowhorn',net?1:me.length)
  // The same ?stage= address used for testing also lets a test look at the running game.
  if(new URLSearchParams(location.search).has('stage'))Object.assign(window,{questState:()=>run?.s,questWorld:()=>run&&world(run.s)})
@@ -129,14 +137,15 @@ function voice(s:S,who:string):[string,string]|null{
  return speaker[who]||null
 }
 const say=(lines:Line[]|undefined)=>{if(run&&lines)run.said.push(...lines)}
+// Fewer fly when the screen is already busy, so a crowd stays readable.
 function burst(x:number,y:number,col:string,count:number,speed=4){
- if(!shell.motion())count=Math.ceil(count/3)
- for(let k=0;k<count;k++){const a=Math.random()*6.28,v=speed*(.3+Math.random());view.sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,t:0,life:26+Math.random()*20,col,r:3+Math.random()*4})}
+ count=Math.ceil(count*space(view)*(shell.motion()?1:.34))
+ for(let k=0;k<count;k++){const a=R()*6.28,v=speed*(.3+R());add(view,{x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,t:0,life:26+R()*20,col,r:3+R()*4})}
 }
 // Sparks thrown one way, like chips from a blow.
 function chips(x:number,y:number,dir:number,col:string,count:number,speed:number){
- if(!shell.motion())count=Math.ceil(count/3)
- for(let k=0;k<count;k++){const a=(Math.random()-.5)*1.7,v=speed*(.4+Math.random());view.sparks.push({x,y,vx:Math.cos(a)*v*(dir||1),vy:Math.sin(a)*v-1.2,t:0,life:14+Math.random()*14,col,r:3+Math.random()*3})}
+ count=Math.ceil(count*space(view)*(shell.motion()?1:.34))
+ for(let k=0;k<count;k++){const a=(R()-.5)*1.7,v=speed*(.4+R());add(view,{x,y,vx:Math.cos(a)*v*(dir||1),vy:Math.sin(a)*v-1.2,t:0,life:14+R()*14,col,r:3+R()*3})}
 }
 // A word over a blow. The same word in the same place is not said twice at once.
 function word(x:number,y:number,text:string,col:string,size=20){
@@ -157,7 +166,7 @@ function events(s:S){
  for(const [n,code,a,b,e=0,g=0] of s.ev){
   if(n<=r.seen)continue
   r.seen=n
-  if(code===EV.coin)cue('coin')
+  if(code===EV.coin){cue('coin');if(a||b)spray(view,a,b,{n:5,col:['#ffd24a','#fff6c8'],v:2.6,life:20,r:3,k:1,g:.03},shell.motion())}
   else if(code===EV.hit){
    // Four kinds of blow, told apart by sound, colour and shape.
    if(e===HIT.broke){cue('weak');cue('heavy');chips(a,b,g,'#ff9ad0',14,7);ring(a,b,74,'#ff9ad0');word(a,b-76,'Interrupted!','#ffb0dc',24);freeze(70)}
@@ -188,11 +197,27 @@ function events(s:S){
   else if(code===EV.shot){cue('shot');if(b)cue('note')}
   else if(code===EV.swing){cue('swing');if(b){view.swung[a]=now;cue('note');view.shake=Math.max(view.shake,3)}}
   else if(code===EV.cast){cue(b===9?'coin':'cast');const p=s.p[a];if(p&&b!==9)burst(p.x,p.y-30,b===1?'#ff8a3a':b===2?'#8dffb0':'#e6dcc0',26,7)}
-  else if(code===EV.gate)cue('gate')
+  else if(code===EV.gate){cue('gate');const g=world(s).gates[a];if(g)spray(view,g.x+20,g.y1-8,{n:18,col:['#c8905a','#ffd98a'],v:3.4,dir:-1.57,wide:2.8,life:34,back:true},shell.motion())}
   else if(code===EV.lit)cue('note')
   else if(code===EV.lever)cue('device')
-  else if(code===EV.block){cue('ward');const p=s.p[a];if(p){ring(p.x,p.y-28,72,'#e6dcc0');word(p.x,p.y-104,'Warded','#e6dcc0')}}
-  else if(code===EV.jump)cue('jump')
+  else if(code===EV.block){cue('ward');const p=s.p[a];if(p){ring(p.x,p.y-28,72,b?'#fff1b8':'#e6dcc0');word(p.x,p.y-104,b?'Shielded':'Warded',b?'#ffd166':'#e6dcc0')}}
+  else if(code===EV.jump){
+   cue('jump');const p=s.p[a]
+   // The second jump kicks off a ring of light in the champion's colour.
+   if(b&&p){ring(p.x,p.y,34,heroTint[p.h]);spray(view,p.x,p.y,{n:10,col:[heroTint[p.h],'#ffffff'],v:3.2,dir:1.57,wide:2.6,life:22,r:3.4,k:1,g:.03,back:true},shell.motion());if(r.me.includes(a))r.hopped=true}
+  }
+  else if(code===EV.skill){
+   const p=s.p[a],sk=skills[b],on=shell.motion()
+   if(r.me.includes(a))r.skilled=true
+   if(!p)continue
+   cue(b===0?'dash':b===2?'ward':'cast');word(p.x,p.y-116,sk.name,sk.col,22)
+   if(b===0)spray(view,p.x,p.y-30,{n:14,col:['#ff8a3a','#ffd24a'],v:5,dir:p.f>0?3.14:0,wide:1.4,life:24,r:5,k:1,g:-.04},on)
+   else if(b===1){view.shake=Math.max(view.shake,9);ring(p.x,p.y,250,'#ff8a5a');ring(p.x,p.y,140,'#ffd98a');spray(view,p.x,p.y,{n:28,col:[stages[s.lv].rock[1],'#c8905a','#ffd98a'],v:7,dir:-1.57,wide:2.6,life:36,r:5},on);freeze(60)}
+   else if(b===2){ring(p.x,p.y-12,DOME,'#fff1b8');spray(view,p.x,p.y-12,{n:18,col:['#fff1b8','#ffd166'],v:5,life:30,r:3,k:1,g:0},on)}
+   else if(b===3){view.flash=Math.max(view.flash,.22);ring(p.x,p.y-30,340,'#9ff6ff');ring(p.x,p.y-30,190,'#dffcff');spray(view,p.x,p.y-30,{n:30,col:['#dffcff','#9ff6ff'],v:8,life:44,r:4,k:3,g:.02},on)}
+   else{ring(p.x,p.y-30,380,'#7fb2ff');ring(p.x+p.f*74,p.y-30,90,'#dfe9ff');spray(view,p.x+p.f*74,p.y-30,{n:26,col:['#7fb2ff','#dfe9ff'],v:7,life:26,r:2.4,k:2,g:0},on)}
+  }
+  else if(code===EV.horde){cue('gate');cue('alert');view.shake=Math.max(view.shake,6);view.banner={top:'Stage '+(s.lv+1)+' · hold your ground',main:'The horde',sub:'They come in a crowd. This is what your ability is for.',age:0}}
   else if(code===EV.roll)cue('dash')
   else if(code===EV.say)say(talk[s.lv].at[a])
   else if(code===EV.free){cue('seal');say(talk[s.lv].free)}
@@ -231,10 +256,15 @@ export function frame(now:number,dt:number){
  }
  const s=r.s
  // The view follows the party up the mountain: it tracks the ground they last stood on, not every jump.
- const up=s.p.filter(p=>!p.dead&&!p.away),high=up.length?Math.max(up.reduce((a,p)=>a+p.sy,0)/up.length-600,Math.max(...up.map(p=>p.sy))-650):view.cy
- view.cy=s.lv!==r.lv?high:view.cy+(high-view.cy)*Math.min(1,dt*.005)
+ const up=s.p.filter(p=>!p.dead&&!p.away)
+ // It follows where feet last touched down, and a long rise or fall once it runs past a jump's worth.
+ s.p.forEach((p,k)=>{if(p.g||foot[k]===undefined||s.lv!==r.lv)foot[k]=p.y;else foot[k]=Math.max(p.y-60,Math.min(p.y+250,foot[k]))})
+ const ys=up.map(p=>foot[s.p.indexOf(p)]),high=ys.length?(Math.min(...ys)+Math.max(...ys))/2-470:view.cy
+ view.cy=s.lv!==r.lv?high:view.cy+(high-view.cy)*Math.min(1,dt*.006)
+ view.keys=r.me.map((_,k)=>shell.skillKey(r.net?0:r.me.length>1?k:0))
+ view.height=heightOf(s.lv,ys.length?ys.reduce((a,y)=>a+y,0)/ys.length:view.cy+470)
  if(s.lv!==r.lv){
-  r.lv=s.lv;r.said=[];view.line=null
+  r.lv=s.lv;r.said=[];view.line=null;r.known=new Set(s.foes.map(f=>f.i));view.sparks=[]
   view.banner={top:'Stage '+(s.lv+1)+' · '+stages[s.lv].trial,main:stages[s.lv].name,sub:stages[s.lv].about,age:0}
   say(talk[s.lv].intro);song(stages[s.lv].song)
   if(shell.dialog()==='qmap')shell.close()
@@ -262,30 +292,53 @@ export function frame(now:number,dt:number){
   if(!threat(f)){r.warned.delete(f.i);continue}
   if(r.warned.has(f.i))continue
   r.warned.add(f.i)
-  if(f.x>s.cam&&f.x<s.cam+1280&&now-r.beep>170){r.beep=now;cue('alert')}
+  if(f.x>s.cam&&f.x<s.cam+1280&&f.y>view.cy-80&&f.y<view.cy+800&&now-r.beep>170){r.beep=now;cue('alert')}
  }
  if(!shell.open())r.nudge.left-=dt
  view.shake=Math.max(0,view.shake-dt*.03);view.flash=Math.max(0,view.flash-dt*.002)
- for(let k=view.sparks.length-1;k>=0;k--){const p=view.sparks[k];p.x+=p.vx;p.y+=p.vy;p.vy+=.2;if(++p.t>p.life)view.sparks.splice(k,1)}
+ step(view,dt)
+ const w=world(s),seen=(x:number,y:number)=>x>s.cam-40&&x<s.cam+1320&&y>view.cy-40&&y<view.cy+760
+ for(const f of s.foes)if(!r.known.has(f.i)){
+  // Each arrival comes out of a puff of shadow.
+  r.known.add(f.i)
+  if(seen(f.x,f.y))spray(view,f.x,f.y,{n:9,col:['#1a1030','#7a5cff'],v:2.2,life:30,r:6,back:true,g:-.03},shell.motion())
+ }
+ if(shell.motion()&&!shell.open()&&!s.stage){
+  // The weather of the stage, thinner while there is a crowd to read, and the small trails that things in motion leave.
+  weather(view,s.lv,s.cam,view.cy,dt,Math.max(.2,1-s.foes.filter(f=>seen(f.x,f.y)).length/9))
+  for(const p of up){
+   if(p.roll>0&&R()<.6)spray(view,p.x-p.f*10,p.y-6,{n:1,col:'#c9d3e6',v:1.2,life:16,r:4,back:true,g:-.02})
+   if(p.h===0&&p.abt>0)spray(view,p.x-p.f*16,p.y-30,{n:3,col:['#ff8a3a','#ffd24a','#ff5a2a'],v:2.4,dir:p.f>0?3.14:0,wide:1.2,life:22,r:5,k:1,g:-.05})
+   if(p.h===2&&p.abt>0&&R()<.4){const a=R()*6.28;add(view,{x:p.x+Math.cos(a)*DOME,y:p.y-12+Math.sin(a)*DOME,vx:0,vy:-.5,t:0,life:40,col:'#fff1b8',r:2.4,k:1,g:0,a:.8})}
+   if(p.whirl>0&&R()<.3){const a=R()*6.28;add(view,{x:p.x+Math.cos(a)*116,y:p.y-30+Math.sin(a)*116,vx:0,vy:0,t:0,life:14,col:'#dfe9ff',r:2.4,k:1,g:0})}
+  }
+  for(const f of s.foes)if(f.z>0&&R()<.2&&seen(f.x,f.y))add(view,{x:f.x+(R()-.5)*56,y:f.y-16+(R()-.5)*56,vx:0,vy:.4,t:0,life:30,col:'#dffcff',r:3,k:3,g:0})
+  if(seen(w.exit,w.exitY)&&R()<.3)add(view,{x:w.exit+(R()-.5)*18,y:w.exitY-24,vx:(R()-.5)*.8,vy:-1.4-R(),t:0,life:50+R()*30,col:R()<.5?'#ff8a3a':'#ffe27a',r:2.2,k:1,g:-.01,back:true})
+  if(w.shop!==-1&&seen(w.shop,w.shopY)&&R()<.07)add(view,{x:w.shop+100,y:w.shopY-120,vx:(R()-.5)*.4,vy:-.5,t:0,life:70,col:'#ffd98a',r:2,k:1,g:0,back:true,a:.8})
+  w.keys.forEach(([kx,ky],j)=>{if(!s.keys[j]&&seen(kx,ky)&&R()<.2)add(view,{x:kx+(R()-.5)*44,y:ky+(R()-.5)*30,vx:0,vy:-.4,t:0,life:26,col:'#fff6c8',r:2.2,k:1,g:0})})
+  w.gems.forEach(([gx,gy],j)=>{if(!s.gems[j]&&seen(gx,gy)&&R()<.1)add(view,{x:gx+(R()-.5)*36,y:gy+(R()-.5)*30,vx:0,vy:-.5,t:0,life:30,col:'#ff9ab0',r:2.2,k:1,g:0})})
+  for(const [fx,fy] of s.fires)if(R()<.3&&seen(fx,fy))add(view,{x:fx+(R()-.5)*40,y:fy-10,vx:(R()-.5)*.8,vy:-1.6-R(),t:0,life:34,col:'#ffb05a',r:2,k:1,g:-.01})
+ }
  // Hints and the stall, for whoever plays on this screen.
- const w=world(s)
  view.hint=''
  r.me.forEach((i,k)=>{
   const p=s.p[i],m=r.net?all[2]:r.me.length>1?all[k]:all[2],edge=m&~(r.prev[k]||0)
   r.prev[k]=m
   if(!p||p.dead||p.away||s.stage)return
   const key=shell.actKey(r.net?0:r.me.length>1?k:0)
-  if(w.shop>0&&Math.abs(p.x-w.shop)<230&&!s.act){
+  // Things on another shelf of the mountain are not near, however close they are from side to side.
+  const by=(x:number,y:number,rx:number,ry=260)=>Math.abs(p.x-x)<rx&&Math.abs(p.y-y)<ry
+  if(w.shop!==-1&&by(w.shop,w.shopY,230,220)&&!s.act){
    view.hint=key?'Press '+key+' to trade with Pim':'Tap Drop to trade with Pim'
    if(edge&ACT&&!shell.open())stall(i)
   }else if(w.levers.some(([lx,ly],j)=>!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70))view.hint=key?'Press '+key+' to pull the lever':'Tap Drop to pull the lever'
-  else if(w.runes.some((g,j)=>s.runes[j].some(v=>v===0)&&Math.abs(p.x-g.stones[0][0])<420&&s.runes[j][0]>=0))view.hint='Hit every stone before its light fades'
-  else if(w.cages.some((cg,j)=>s.cages[j]>0&&Math.abs(p.x-cg.x)<320))view.hint='Break the cage to free him'
-  else if(w.keys.some(([kx],j)=>!s.keys[j]&&Math.abs(p.x-kx)<420))view.hint='The key is at the top. Climb for it'
-  else if(w.plates.length&&w.gates.some((g,j)=>g.need===4&&!s.gates[j]&&p.x>g.x-(280+w.plates.length*320)&&p.x<g.x))view.hint=w.plates.length>1?'Stand on every plate at the same time':'Stand on the plate to open the door'
-  else if(w.targets.some((tg,j)=>!s.targets[j]&&Math.abs(p.x-tg[0])<420))view.hint='Strike every dart board'
+  else if(w.runes.some((g,j)=>s.runes[j].some(v=>v===0)&&by(g.stones[0][0],g.stones[0][1],420,320)&&s.runes[j][0]>=0))view.hint='Hit every stone before its light fades'
+  else if(w.cages.some((cg,j)=>s.cages[j]>0&&by(cg.x,cg.y,320)))view.hint='Break the cage to free him'
+  else if(w.keys.some(([kx,ky],j)=>!s.keys[j]&&by(kx,ky+320,420,420)))view.hint='The key is at the top. Climb for it'
+  else if(w.plates.length&&w.gates.some((g,j)=>g.need===4&&!s.gates[j]&&Math.abs(p.x-g.x)<280+w.plates.length*320&&p.y>g.y0&&p.y<g.y1+40))view.hint=w.plates.length>1?'Stand on every plate at the same time':'Stand on the plate to open the door'
+  else if(w.targets.some((tg,j)=>!s.targets[j]&&by(tg[0],tg[1],420,340)))view.hint='Strike every dart board'
   else if(w.ropes.some(([rx,ry],j)=>!s.ropes[j]&&Math.abs(p.x-rx)<70&&Math.abs(p.y-ry)<70))view.hint=key?'Press '+key+' to throw the rope across':'Tap Drop to throw the rope across'
-  else if(w.ropes.some(([rx],j)=>!s.ropes[j]&&p.x>rx-110&&p.x<rx+130))view.hint='Too wide to jump. Climb to the post'
+  else if(w.ropes.some(([rx,ry],j)=>!s.ropes[j]&&by(rx,ry+150,130,60)))view.hint='Too wide to jump. Climb to the post'
   else if(w.chase&&s.tide<w.tideEnd)view.hint='Run. The Tide is behind you'
   else if(w.crates.some(([cx,cy],j)=>s.crates[j]>0&&Math.abs(p.x-cx)<200&&Math.abs(p.y-cy)<90))view.hint='Break the barricade'
   else if(w.wells.some(([wx,wy])=>Math.abs(p.x-wx)<170&&Math.abs(p.y-wy)<20))view.hint='A well. Drop in to see what lies under the road'
@@ -295,7 +348,11 @@ export function frame(now:number,dt:number){
  if(r.nudge.left>0&&r.nudge.k>=0)view.hint=foeTips[r.nudge.k]
  else if(!view.hint&&own&&!own.dead&&!s.stage){
   const near=s.foes.filter(f=>f.hp>0&&Math.abs(f.x-own.x)<460&&(r.tips[f.k]||0)<9000).sort((x,y)=>Math.abs(x.x-own.x)-Math.abs(y.x-own.x))[0]
-  if(near){view.hint=foeTips[near.k];if(!view.line&&!shell.open())r.tips[near.k]=(r.tips[near.k]||0)+dt}
+  const skill=view.keys[0],fight=s.foes.some(f=>f.hp>0&&Math.abs(f.x-own.x)<300&&Math.abs(f.y-own.y)<260)
+  // The two things every champion can do and a new player may not find: the ability, the first times a foe is close, and the second jump on the first stage.
+  if(!r.skilled&&!own.ab&&fight&&(!near||(r.tips[near.k]||0)>2600))view.hint=(skill?'Press '+skill+' for ':'Tap Ability for ')+skills[own.h].name+': '+skills[own.h].text
+  else if(near){view.hint=foeTips[near.k];if(!view.line&&!shell.open())r.tips[near.k]=(r.tips[near.k]||0)+dt}
+  else if(!r.hopped&&s.lv===0&&s.t>200)view.hint='Jump again in the air to go higher and further'
  }
  const c=shell.canvas.getContext('2d')!
  drawQuest(c,s,view,now)
@@ -344,7 +401,7 @@ function camp(s:S){
  const fallen=s.p.filter(p=>p.dead).map(p=>heroName[p.h])
  if(!r.net){const copy=structuredClone(s);advance(copy);shell.save('quest'+r.me.length,pack(copy))}
  shell.modal('qmap','<small>Camp · stage '+(s.lv+1)+' cleared</small><h2>The Road to Hollowhorn</h2>'+road(next,next,s.p.map(p=>heroTint[p.h]))+
-  '<div class="qsum"><div><small style="color:'+st.rock[1]+'">'+stations[s.lv][0]+' · cleared</small><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd></dl>'+
+  '<div class="qsum"><div><small style="color:'+st.rock[1]+'">'+stations[s.lv][0]+' · cleared</small><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Height</dt><dd>'+heightOf(s.lv,world(s).exitY).toLocaleString('en')+' m up</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd></dl>'+
   '<p>'+(fallen.length?fallen.join(' and ')+' fell here. At camp '+(fallen.length>1?'they stand':'they stand')+' again with three hearts.':'Nobody fell. Everyone rests and gains a heart.')+'</p></div>'+
   '<div><small style="color:'+to.rock[1]+'">Next · '+stations[next][0]+' · '+to.trial+'</small><h3>'+to.name+'</h3><p>'+to.about+'</p><p class="qnote">This camp is your checkpoint.</p></div></div>'+
   (host?shell.btn('qnext','Climb on'):'<p class="qnote">Waiting for the host to climb on.</p>')+shell.btn('qhome',r.net?'Leave party':'Save and leave','local'),'wide')

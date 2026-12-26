@@ -1,15 +1,18 @@
 // Story mode rules. One fixed step moves everything, the same way on the server and on every player's machine.
 // Nothing here touches the page, the clock or Math.random, so a state and its inputs always give the same next state.
-import {kits} from './story.ts'
-import {build,under,moverX,targetY,batX,CRATE,JET,STAGES,REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,KING,WARDEN,BLOOM,IMP,type World} from './world.ts'
+import {kits,skills} from './story.ts'
+import {build,under,along,legAt,moverX,moverY,targetY,batX,CRATE,JET,STAGES,REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,KING,WARDEN,BLOOM,IMP,type World,type Enc} from './world.ts'
 export {STAGES}
-export const LEFT=1,RIGHT=2,JUMP=4,ATK=8,ROLL=16,SPELL=32,ACT=64
+export const LEFT=1,RIGHT=2,JUMP=4,ATK=8,ROLL=16,SPELL=32,ACT=64,SKILL=128
 export const HEARTS=5
 export type P={h:number,x:number,y:number,vx:number,vy:number,f:number,g:boolean,hp:number,inv:number,cd:number,roll:number,rcd:number,
  sp:number,scd:number,pow:number,quick:number,ward:number,dead:number,away:boolean,m:number,pm:number,coins:number,kills:number,
- sx:number,sy:number,sw:number,coy:number,buf:number,pad:number,combo:number,ct:number,on:number,whirl:number}
+ sx:number,sy:number,sw:number,coy:number,buf:number,pad:number,combo:number,ct:number,on:number,whirl:number,
+ // air is the second jump, still unspent. ab counts down to the champion's own ability, abt runs while it lasts. lag counts steps spent too far from the party.
+ air:number,ab:number,abt:number,lag:number}
 // ax and ay hold a foe's chosen direction. a, b and gy are the stretch of ground it keeps to. r marks a road guard, which never locks a gate.
-export type Foe={i:number,k:number,x:number,y:number,vx:number,vy:number,hp:number,max:number,t:number,st:number,hit:number,slow:number,born:number,c:number,e:number,ax:number,ay:number,a:number,b:number,gy:number,r:number}
+// z counts down while it is frozen or dazed: it does nothing at all until then.
+export type Foe={i:number,k:number,x:number,y:number,vx:number,vy:number,hp:number,max:number,t:number,st:number,hit:number,slow:number,born:number,c:number,e:number,ax:number,ay:number,a:number,b:number,gy:number,r:number,z:number}
 // Champions fight up close and throw nothing. Shot kinds 10 to 14 belong to foes: bolt, burr, thorn, ground wave, coal bomb.
 export type Shot={k:number,x:number,y:number,vx:number,vy:number,o:number,d:number,t:number,p:number,h:number,big:number}
 export type Coin={x:number,y:number,vy:number,t:number}
@@ -18,7 +21,7 @@ export type S={lv:number,n:number,tr:number,seed:number,t:number,total:number,ca
  keys:number[],targets:number[],ropes:number[],crumb:number[],posted:number[],fires:number[][],tide:number,said:number,
  stage:number,st:number,ev:number[][],evn:number,fid:number,saved:number,falls:number,got:number,slain:number,cp:string}
 // Events let the screen play sounds, lines and effects. Each is [serial, code, a, b].
-export const EV={coin:1,hit:2,kill:3,hurt:4,fall:5,shot:6,cast:7,gate:8,say:9,free:10,wave:11,clear:12,block:13,bell:14,shield:15,jump:16,roll:17,lit:18,lever:19,done:20,fail:21,won:22,boss:23,swing:24,stun:25,crash:26,gem:27,spring:28,warn:29,key:30,steal:31,caught:32,clank:33}
+export const EV={coin:1,hit:2,kill:3,hurt:4,fall:5,shot:6,cast:7,gate:8,say:9,free:10,wave:11,clear:12,block:13,bell:14,shield:15,jump:16,roll:17,lit:18,lever:19,done:20,fail:21,won:22,boss:23,swing:24,stun:25,crash:26,gem:27,spring:28,warn:29,key:30,steal:31,caught:32,clank:33,skill:34,horde:35,dome:36}
 // What took a heart. 0 to 11 are the foes' own bodies, by kind; 20 and up add 20 to a shot's kind; the rest are the road's own dangers.
 export const WHY={shot:20,pit:40,spikes:41,jet:42,blade:43,bat:44,fire:45,stone:46}
 // How a blow landed, sent with a hit: plain, the heavy third blow, on a weak moment, or heavy enough to break an attack before it came.
@@ -27,7 +30,7 @@ export type Threat={p:number,how:'dash'|'shot'|'slam'}
 const ramp=(t:number,from:number,to:number)=>t>=from&&t<to?(t-from+1)/(to-from):0
 // The warning before an attack, from just above 0 to 1 at the moment it comes, or null. The screen draws it and nothing hurts without one.
 export function threat(f:Foe):Threat|null{
- if(f.born>0||f.hp<=0)return null
+ if(f.born>0||f.hp<=0||f.z>0)return null
  const as=(p:number,how:Threat['how']):Threat|null=>p>0?{p:Math.min(1,p),how}:null
  if(f.k===REN)return f.st===1?as(f.t/24,'dash'):null
  if(f.k===WISP)return f.st===1?as(f.t/20,'dash'):null
@@ -48,6 +51,7 @@ export function threat(f:Foe):Threat|null{
 // The moment after an attack when a foe has nothing left to guard with. Blows land half as hard again.
 export function open(f:Foe){
  if(f.born>0||f.hp<=0)return false
+ if(f.z>0)return f.k!==KING
  if(f.k===REN||f.k===BRUTE||f.k===CAPTAIN||f.k===GNASH||f.k===TRAITOR)return f.st===3
  if(f.k===WARDEN||f.k===BLOOM||f.k===KING)return f.st===2
  if(f.k===HOWL)return f.t>80&&f.t%104>80
@@ -63,7 +67,7 @@ function emit(s:S,code:number,a=0,b=0,c=0,d=0){s.ev.push([++s.evn,code,a,b,c,d])
 function rnd(s:S){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296}
 export const world=(s:S)=>build(s.lv,s.n,s.tr)
 const keep=(p:P)=>[p.h,p.hp,p.coins,p.kills,p.sp,p.pow,p.quick]
-function player(h:number):P{return {h,x:0,y:0,vx:0,vy:0,f:1,g:false,hp:HEARTS,inv:0,cd:0,roll:0,rcd:0,sp:0,scd:0,pow:0,quick:0,ward:0,dead:0,away:false,m:0,pm:0,coins:0,kills:0,sx:0,sy:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0,whirl:0}}
+function player(h:number):P{return {h,x:0,y:0,vx:0,vy:0,f:1,g:false,hp:HEARTS,inv:0,cd:0,roll:0,rcd:0,sp:0,scd:0,pow:0,quick:0,ward:0,dead:0,away:false,m:0,pm:0,coins:0,kills:0,sx:0,sy:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0,whirl:0,air:1,ab:0,abt:0,lag:0}}
 // picks holds one hero number per player. With fewer than five, one champion nobody chose turns traitor.
 export function create(picks:number[],seed:number,lv=0):S{
  const free=[0,1,2,3,4].filter(h=>!picks.includes(h))
@@ -75,13 +79,13 @@ export function create(picks:number[],seed:number,lv=0):S{
 // Places everyone at the start of the current stage and resets what belongs to it.
 function enter(s:S){
  const w=world(s),zero=(list:unknown[])=>list.map(()=>0)
- s.t=0;s.cam=0;s.foes=[];s.shots=[];s.fires=[];s.enc=s.act=s.wave=s.said=s.stage=s.st=0
+ s.t=0;s.cam=Math.max(w.x0,Math.min(w.w-1280,w.spawn[0]-570));s.foes=[];s.shots=[];s.fires=[];s.enc=s.act=s.wave=s.said=s.stage=s.st=0
  s.coins=w.coins.map(([x,y])=>({x,y,vy:0,t:-1}))
  s.gates=zero(w.gates);s.runes=w.runes.map(r=>zero(r.stones));s.levers=zero(w.levers);s.cages=w.cages.map(c=>c.hp)
  s.crates=w.crates.map(c=>c[2]);s.drops=zero(w.drops);s.gems=zero(w.gems);s.keys=zero(w.keys);s.targets=zero(w.targets);s.ropes=zero(w.ropes);s.crumb=zero(w.crumbles);s.posted=zero(w.posts)
  s.tide=w.chase?-420:-1e6
  s.p.forEach((p,j)=>{
-  Object.assign(p,{x:w.spawn[0]+j*46,y:w.spawn[1],vx:0,vy:0,f:1,g:true,inv:90,cd:0,roll:0,rcd:0,scd:0,ward:0,dead:0,m:0,pm:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0,whirl:0})
+  Object.assign(p,{x:w.spawn[0]+j*46,y:w.spawn[1],vx:0,vy:0,f:1,g:true,inv:90,cd:0,roll:0,rcd:0,scd:0,ward:0,dead:0,m:0,pm:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0,whirl:0,air:1,ab:0,abt:0,lag:0})
   p.sx=p.x;p.sy=p.y
  })
  s.cp=JSON.stringify(s.p.map(keep))
@@ -103,7 +107,7 @@ export const price=(p:P,g:{id:string,cost:number[]})=>g.id==='edge'?g.cost[p.pow
 export function blocked(s:S,i:number,g:{id:string,cost:number[],spell?:number}){
  const p=s.p[i],w=world(s)
  if(!p||p.dead||p.away)return 'You have fallen.'
- if(w.shop<0||Math.abs(p.x-w.shop)>230)return 'Come to the stall.'
+ if(w.shop<0||Math.abs(p.x-w.shop)>230||Math.abs(p.y-w.shopY)>220)return 'Come to the stall.'
  if(g.id==='tonic'&&p.hp>=HEARTS)return 'Hearts are full.'
  if(g.id==='edge'&&p.pow>=3)return 'As sharp as it gets.'
  if(g.id==='quick'&&p.quick)return 'Already yours.'
@@ -124,8 +128,13 @@ const alive=(p:P)=>!p.dead&&!p.away
 function hurt(s:S,i:number,from:number,why:number){
  const p=s.p[i]
  if(p.inv>0||p.roll>0||!alive(p)||s.stage)return
+ if(why!==WHY.pit){
+  // Cinder cannot be touched while she dashes, and nothing gets through Sol's dome to anyone inside it.
+  if(p.h===0&&p.abt>0)return
+  if(s.p.some(q=>alive(q)&&q.h===2&&q.abt>0&&dist(q.x,q.y,p.x,p.y)<DOME)){p.inv=30;emit(s,EV.block,i,1);return}
+ }
  if(p.ward>0){p.ward--;p.inv=45;emit(s,EV.block,i);return}
- p.hp--;p.inv=80;p.vx=p.x<from?-7:7;p.vy=-6;p.g=false;p.combo=0;p.on=0
+ p.hp--;p.inv=80;p.vx=p.x<from?-7:7;p.vy=-6;p.g=false;p.combo=0;p.on=0;p.abt=0
  if(p.hp>0){emit(s,EV.hurt,i,why,from<p.x?-1:from>p.x?1:0);return}
  p.dead=1;s.falls++
  // The nearest champion still standing answers the last words.
@@ -136,7 +145,7 @@ function hurt(s:S,i:number,from:number,why:number){
 const isBoss=(k:number)=>k===TRAITOR||k===CAPTAIN||k===KING
 function spawn(s:S,k:number,x:number,y:number,a:number,b:number,gy:number,c=-1,r=0){
  const hp=Math.ceil(stats[k][0]*(1+(isBoss(k)?.65:.4)*(s.n-1)))
- s.foes.push({i:++s.fid,k,x,y,vx:0,vy:0,hp,max:hp,t:Math.floor(rnd(s)*60),st:0,hit:0,slow:0,born:isBoss(k)?70:40,c:c<0?stats[k][3]:c,e:rnd(s)*6.28,ax:1,ay:0,a,b,gy,r})
+ s.foes.push({i:++s.fid,k,x,y,vx:0,vy:0,hp,max:hp,t:Math.floor(rnd(s)*60),st:0,hit:0,slow:0,born:isBoss(k)?70:40,c:c<0?stats[k][3]:c,e:rnd(s)*6.28,ax:1,ay:0,a,b,gy,r,z:0})
 }
 // Where a kind first appears: flyers overhead, walkers on the ground, the rest drifting just above it.
 const startY=(s:S,k:number,gy:number)=>k===BEG||k===KING?gy-300-rnd(s)*60:k===TRAITOR||k===IMP?gy:k===BLOOM?gy-40:k===GNASH?gy-28:gy-34-rnd(s)*30
@@ -147,17 +156,18 @@ function wave(s:S,w:World){
    let x=e.x0+140+rnd(s)*(e.x1-e.x0-280)
    // Keep new foes away from where the party stands.
    for(let tries=0;tries<6&&s.p.some(p=>alive(p)&&Math.abs(p.x-x)<230);tries++)x=e.x0+140+rnd(s)*(e.x1-e.x0-280)
-   spawn(s,k,isBoss(k)?(e.x0+e.x1)/2+180:x,startY(s,k,e.gy),e.x0,e.x1,e.gy,j<paid?-1:0)
+   spawn(s,k,isBoss(k)?(e.x0+e.x1)/2+e.dir*180:x,startY(s,k,e.gy),e.x0,e.x1,e.gy,j<paid?-1:0)
   }
  }
- emit(s,e.boss?EV.boss:EV.wave,s.enc,s.wave)
+ emit(s,e.boss?EV.boss:e.horde&&!s.wave?EV.horde:EV.wave,s.enc,s.wave)
 }
 // from is where the blow came from. NaN means the blow has no side, like a spell, and gets past shields and shells.
 // Answers 0 when there was nothing to hit, 1 for a hit and 2 for a blow that was turned aside.
 function damage(s:S,f:Foe,d:number,by:number,from:number,big=0){
  if(f.born>0||f.hp<=0)return 0
  const sided=from===from
- if((f.k===KING&&f.st===1)||(sided&&((f.k===WARDEN&&f.st!==2&&(from-f.x)*f.ax>0)||(f.k===GNASH&&f.st===2)||(f.k===BLOOM&&f.st===0)))){
+ // A frozen or dazed foe cannot hold its guard.
+ if((f.k===KING&&f.st===1)||(sided&&f.z<=0&&((f.k===WARDEN&&f.st!==2&&(from-f.x)*f.ax>0)||(f.k===GNASH&&f.st===2)||(f.k===BLOOM&&f.st===0)))){
   emit(s,EV.clank,Math.round(f.k===KING||!sided?f.x:f.x+Math.sign(from-f.x)*radius(f.k)),Math.round(f.y),f.k,by);return 2
  }
  // A Warden has no armour on its back.
@@ -218,7 +228,11 @@ export function bladeAt(b:number[],t:number){const a=.95*Math.sin((t+b[3])/34);r
 // How far a loosened stone has fallen.
 export const dropY=(d:number[],t:number)=>d[1]+(t>26?.3*(t-26)*(t-26):0)
 // A ledge that falls away is gone between these two counts, then grows back.
-export const CRUMBLE=[34,230]
+export const CRUMBLE=[38,170]
+// How wide Sol's dome is, and how far down a fall has to go before it counts as a long one.
+// A shelf that the road turns up to is always further above the one below than that, and no cliff on the road is as high.
+export const DOME=150,FALL=520
+const inside=(e:Enc,x:number,y:number)=>x>=e.x0&&x<=e.x1&&y>e.top-20&&y<e.gy+90
 export function tick(s:S,masks:number[]){
  const w=world(s)
  if(s.stage){
@@ -228,18 +242,17 @@ export function tick(s:S,masks:number[]){
  }
  s.t++;s.total++
  const solids=w.solids.slice()
- s.gates.forEach((open,j)=>{if(!open)solids.push([w.gates[j].x,-4000,40,8000]);else if(open<60)s.gates[j]++})
+ s.gates.forEach((open,j)=>{const gt=w.gates[j];if(!open)solids.push([gt.x,gt.y0,40,gt.y1-gt.y0+2]);else if(open<60)s.gates[j]++})
  w.crates.forEach(([cx,cy],j)=>{if(s.crates[j]>0)solids.push([cx-CRATE[0]/2,cy-CRATE[1],CRATE[0],CRATE[1]])})
  // Everything that can be stood on from above this step: [x, y, width, island number, falling-ledge number].
  const plats=w.ledges.map(l=>[l[0],l[1],l[2],0,0])
- w.movers.forEach((m,j)=>plats.push([moverX(m,s.t),m[1],m[2],j+1,0]))
+ w.movers.forEach((m,j)=>plats.push([moverX(m,s.t),moverY(m,s.t),m[2],j+1,0]))
  w.crumbles.forEach((c,j)=>{if(s.crumb[j]<=CRUMBLE[0])plats.push([c[0],c[1],c[2],0,j+1])})
  w.ropes.forEach((r,j)=>{if(s.ropes[j])plats.push([r[2],r[4],r[3]-r[2],0,0])})
  const enc=w.encs[s.enc],fighting=s.act===1
- const wall=fighting?enc.x0+12:0,hi=Math.min(s.cam+1264,w.w-20)
- // Whoever is furthest along. A player left behind, off the screen or outside a fight that has begun, is brought to where that one last stood.
- let lead:P|undefined
- for(const p of s.p)if(alive(p)&&(!lead||p.x>lead.x))lead=p
+ // Whoever is furthest along the road. A player left far behind, or outside a fight that has begun, is brought to where that one last stood.
+ let lead:P|undefined,far=-1
+ for(const p of s.p)if(alive(p)){const u=along(w,p.x,p.y);if(u>far){far=u;lead=p}}
  s.p.forEach((p,i)=>{
   p.pm=p.m;p.m=masks[i]|0
   if(p.away)return
@@ -255,20 +268,32 @@ export function tick(s:S,masks:number[]){
   // Blade storm: blades turn around the champion and cut whatever is close, eight times.
   if(p.whirl>0&&--p.whirl%12===0)for(const f of s.foes)if(dist(f.x,f.y,p.x,p.y-30)<130+radius(f.k))damage(s,f,1.5+p.pow*.5,i,NaN)
   // Standing on an island carries you with it.
-  if(p.on){const mv=w.movers[p.on-1];p.x+=moverX(mv,s.t)-moverX(mv,s.t-1)}
+  if(p.on){const mv=w.movers[p.on-1];p.x+=moverX(mv,s.t)-moverX(mv,s.t-1);p.y+=moverY(mv,s.t)-moverY(mv,s.t-1)}
   const dir=(m&RIGHT?1:0)-(m&LEFT?1:0)
-  if(edge&ROLL&&!p.rcd){p.roll=14;p.rcd=52;if(dir)p.f=dir;emit(s,EV.roll,i)}
-  if(p.roll>0){p.roll--;p.vx=p.f*8.6}
+  if(p.ab>0)p.ab--
+  if(p.abt>0)p.abt--
+  // Cinder's dash: straight ahead, on the ground or in the air, cutting whatever it passes.
+  const dashing=p.h===0&&p.abt>0
+  if(dashing)for(const f of s.foes)if(!f.hit&&dist(f.x,f.y,p.x,p.y-30)<46+radius(f.k))damage(s,f,2+p.pow,i,NaN)
+  if(edge&ROLL&&!p.rcd&&!dashing){p.roll=14;p.rcd=52;if(dir)p.f=dir;emit(s,EV.roll,i)}
+  if(dashing){p.vx=p.f*12.5;p.vy=0}
+  else if(p.roll>0){p.roll--;p.vx=p.f*8.6}
   else{p.vx+=(dir*4.3-p.vx)*(p.g?.4:.22);if(dir)p.f=dir}
-  if(edge&JUMP)p.buf=7;else if(p.buf>0)p.buf--
-  if(p.g)p.coy=6;else if(p.coy>0)p.coy--
+  // One jump from the ground, or just after leaving it, and one more in the air. A press with neither left is kept for the landing.
+  if(edge&JUMP){if(!p.g&&!p.coy&&p.air>0&&!dashing){p.vy=-11.6;p.air=0;emit(s,EV.jump,i,1)}else p.buf=7}else if(p.buf>0)p.buf--
+  if(p.g){p.coy=6;p.air=1}else if(p.coy>0)p.coy--
   if(p.buf&&p.coy){p.vy=-12.9;p.buf=p.coy=0;p.g=false;emit(s,EV.jump,i)}
   if(!(m&JUMP)&&p.vy<-7.5&&!p.pad)p.vy+=1.2
-  p.vy=Math.min(p.vy+.62,15)
-  if(lead&&lead!==p&&p.x<Math.max(wall,s.cam-30)-1){p.x=lead.sx;p.y=lead.sy;p.vx=p.vy=0;p.sx=p.x;p.sy=p.y;p.inv=Math.max(p.inv,50)}
-  // Sideways first, then up or down, so a wall never steals a landing.
-  let nx=Math.min(hi,p.x+p.vx)
-  if(p.x>=wall)nx=Math.max(wall,nx)
+  if(!dashing)p.vy=Math.min(p.vy+.62,15)
+  if(lead&&lead!==p){
+   const behind=far-along(w,p.x,p.y)
+   const out=fighting?!inside(enc,p.x,p.y):behind>1500||(behind>260&&(Math.abs(p.x-lead.x)>1150||Math.abs(p.y-lead.y)>700))
+   p.lag=out?p.lag+1:0
+   if(p.lag>(fighting?2:45)){p.x=lead.sx;p.y=lead.sy;p.vx=p.vy=0;p.sx=p.x;p.sy=p.y;p.lag=0;p.inv=Math.max(p.inv,50)}
+  }
+  // Sideways first, then up or down, so a wall never steals a landing. A fight that has begun holds whoever is in it.
+  let nx=Math.max(w.x0+14,Math.min(w.w-14,p.x+p.vx))
+  if(fighting&&inside(enc,p.x,p.y))nx=Math.max(enc.x0+12,Math.min(enc.x1-12,nx))
   for(const [rx,ry,rw,rh] of solids)if(nx+13>rx&&nx-13<rx+rw&&p.y>ry+.5&&p.y-54<ry+rh){nx=p.x<=rx?rx-13:rx+rw+13;p.vx=0}
   p.x=nx
   let ny=p.y+p.vy;p.g=false;p.on=0
@@ -280,12 +305,18 @@ export function tick(s:S,masks:number[]){
    }
   }else for(const [rx,ry,rw,rh] of solids)if(p.x+13>rx&&p.x-13<rx+rw&&p.y-54>=ry+rh-.5&&ny-54<ry+rh){ny=ry+rh+54;p.vy=0}   // a roof overhead
   p.y=ny
-  // The last safe place to stand is solid rock, never an island or a ledge that falls.
-  if(p.g&&!p.on&&s.t%8===0&&under(w,p.x,p.y-4)<p.y+3){p.sx=p.x;p.sy=p.y}
-  if(p.y>p.sy+460){
-   // Fell into a pit: lose a heart and stand back where the ground was last safe.
+  // The last safe place to stand is solid rock with room on both sides: never an island, a ledge that falls, a brink or a trap.
+  if(p.g&&!p.on&&s.t%2===0){
+   const top=under(w,p.x,p.y-4)
+   if(top<p.y+3&&under(w,p.x-64,p.y-4)===top&&under(w,p.x+64,p.y-4)===top&&!w.spikes.some(k=>Math.abs(p.x-k[0]-k[2]/2)<k[2]/2+34&&Math.abs(p.y-k[1])<30)
+    &&!w.jets.some(k=>Math.abs(p.x-k[0])<64&&Math.abs(p.y-k[1])<30)&&!s.fires.some(k=>Math.abs(p.x-k[0])<90&&Math.abs(p.y-k[1])<30)){p.sx=p.x;p.sy=p.y}
+  }
+  if(p.y>p.sy+FALL){
+   // A long fall: lose a heart and stand back on that safe ground, well away from the edge.
    const was=p.inv;p.inv=0;p.roll=0;hurt(s,i,p.x,WHY.pit);p.inv=Math.max(was,120)
-   p.x=p.sx;p.y=p.sy;p.vx=p.vy=0
+   p.x=p.sx;p.y=p.sy;p.vx=p.vy=0;p.air=1
+   // A fall never hands anyone to the Tide: it gives back a little ground.
+   if(w.chase)s.tide=Math.min(s.tide,p.sx-300)
   }
   // Traps and things lying on the road.
   const cy=p.y-27
@@ -334,6 +365,31 @@ export function tick(s:S,masks:number[]){
    if(p.sp===3){p.scd=780;p.ward=2}
    if(p.sp===4){p.scd=660;p.whirl=96}
   }
+  // The champion's own ability. Each one is different; all of them come back on a timer.
+  if(edge&SKILL&&!p.ab&&!p.roll){
+   p.ab=skills[p.h].cd;emit(s,EV.skill,i,p.h)
+   const near=(f:Foe,r:number)=>f.hp>0&&f.born<=0&&dist(f.x,f.y,p.x,p.y-30)<r+radius(f.k)
+   const daze=(f:Foe,z:number)=>{if(f.k!==KING)f.z=Math.max(f.z,isBoss(f.k)?Math.round(z/3):z)}
+   const hush=(r:number)=>{for(let j=s.shots.length-1;j>=0;j--)if(s.shots[j].o<0&&dist(s.shots[j].x,s.shots[j].y,p.x,p.y-30)<r)s.shots.splice(j,1)}
+   if(p.h===0){p.abt=16;if(dir)p.f=dir}
+   else if(p.h===1){
+    // Forge quake: thrown, dazed and open, and anything on the road that a blow can break feels it too.
+    for(const f of s.foes)if(near(f,250)){damage(s,f,4+p.pow*1.5,i,NaN,1);daze(f,100);if(!isBoss(f.k)&&f.k!==BLOOM)f.vx+=(f.x<p.x?-7:7)}
+    hush(250);strike(s,w,p.x,p.y-30,210,6);emit(s,EV.crash,Math.round(p.x),Math.round(p.y))
+   }
+   else if(p.h===2)p.abt=300
+   else if(p.h===3){for(const f of s.foes)if(near(f,340)){daze(f,180);f.slow=Math.max(f.slow,330)}hush(340)}
+   else{
+    // Riptide: everything that is not rooted or a lord is dragged to just in front of her.
+    const tx=p.x+p.f*74
+    for(const f of s.foes)if(near(f,380)){
+     damage(s,f,2+p.pow,i,NaN);daze(f,60)
+     if(isBoss(f.k)||f.k===BLOOM)continue
+     f.vx=(tx-f.x)/7.1
+     if(f.k===REN||f.k===WISP||f.k===HOWL||f.k===BEG)f.y+=(p.y-34-f.y)*.7
+    }
+   }
+  }
   if(edge&ACT){
    w.levers.forEach(([lx,ly],j)=>{if(!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70){s.levers[j]=1;emit(s,EV.lever,j)}})
    w.ropes.forEach(([rx,ry],j)=>{if(!s.ropes[j]&&Math.abs(p.x-rx)<64&&Math.abs(p.y-ry)<70){s.ropes[j]=1;emit(s,EV.lever,j)}})
@@ -349,10 +405,11 @@ export function tick(s:S,masks:number[]){
  for(let j=s.fires.length-1;j>=0;j--)if(--s.fires[j][2]<=0)s.fires.splice(j,1)
  const party=s.p.filter(alive)
  if(party.length){
-  const mid=party.reduce((a,p)=>a+p.x,0)/party.length
-  let to=Math.max(0,Math.min(w.w-1280,mid-560))
-  if(fighting)to=Math.max(enc.x0-60,Math.min(enc.x1+86-1280,to)),to=Math.max(0,to)
-  s.cam+=(to-s.cam)*.08
+  // The view sits between the first and last of the party and looks a little the way the road runs.
+  const xs=party.map(p=>p.x),way=lead?w.legs[legAt(w,lead.x,lead.y)].dir:1
+  let to=(Math.min(...xs)+Math.max(...xs))/2-640+way*70
+  if(fighting)to=Math.max(enc.x0-60,Math.min(enc.x1+86-1280,to))
+  s.cam+=(Math.max(w.x0,Math.min(w.w-1280,to))-s.cam)*.08
  }
  // The Hollow Tide: slower than a clear run, quicker when the party is far ahead, and it never tires. If it reaches anyone, the stage starts again.
  if(w.chase&&lead){
@@ -361,29 +418,31 @@ export function tick(s:S,masks:number[]){
   if(s.tide<w.tideEnd&&party.some(p=>p.x<s.tide+34)){s.stage=2;s.st=0;emit(s,EV.caught);return}
  }
  // Guards wake when the party comes near.
- w.posts.forEach(([px,py,k],j)=>{
-  if(s.posted[j]||!party.some(p=>Math.abs(p.x-px)<760))return
+ w.posts.forEach(([px,py,k,near,tx],j)=>{
+  if(s.posted[j]||!party.some(p=>Math.abs(p.x-tx)<near&&Math.abs(p.y-py)<300))return
   s.posted[j]=1;spawn(s,k,px,startY(s,k,py),px-430,px+430,py,-1,1)
  })
  // Fights: walk in, the way back closes, clear every wave and the gate ahead opens.
- if(enc&&!s.act&&party.some(p=>p.x>enc.x0+150)){s.act=1;s.wave=0;wave(s,w)}
- if(s.act===1&&!s.foes.some(f=>!f.r)){
-  if(++s.wave<enc.waves.length)wave(s,w)
-  else if(enc.cage<0||!s.cages[enc.cage]){
+ if(enc&&!s.act&&party.some(p=>inside(enc,p.x,p.y)&&(p.x-(enc.dir>0?enc.x0:enc.x1))*enc.dir>150)){s.act=1;s.wave=0;wave(s,w)}
+ if(s.act===1){
+  // A horde does not wait for the last of a wave to fall before it sends the next.
+  const left=s.foes.filter(f=>!f.r).length,more=s.wave<enc.waves.length-1
+  if(more&&left<=(enc.horde?2:0)){s.wave++;wave(s,w)}
+  else if(!more&&!left&&(enc.cage<0||!s.cages[enc.cage])){
    s.act=0;emit(s,EV.clear,s.enc);s.enc++
    if(enc.boss&&s.lv===STAGES-1){s.stage=3;s.st=0;emit(s,EV.won)}
-  }else s.wave=enc.waves.length-1
+  }
  }
  const pressed=(pl:number[])=>party.some(p=>p.g&&Math.abs(p.x-pl[0])<42&&Math.abs(p.y-pl[1])<3)
  w.gates.forEach((g,j)=>{
   if(s.gates[j])return
   const open=g.need===0?s.enc>g.ref:g.need===1?s.runes[g.ref].every(v=>v!==0):g.need===2?!!s.levers[g.ref]:
-   g.need===3?!!s.keys[g.ref]&&party.some(p=>Math.abs(p.x-g.x)<150):g.need===4?w.plates.every(pl=>pl[2]!==j||pressed(pl)):w.targets.every((tg,k)=>tg[5]!==j||s.targets[k])
+   g.need===3?!!s.keys[g.ref]&&party.some(p=>Math.abs(p.x-g.x)<150&&p.y>g.y0&&p.y<g.y1+40):g.need===4?w.plates.every(pl=>pl[2]!==j||pressed(pl)):w.targets.every((tg,k)=>tg[5]!==j||s.targets[k])
   if(open){s.gates[j]=1;emit(s,EV.gate,j);if(g.need===1)s.runes[g.ref]=s.runes[g.ref].map(()=>-1)}
  })
  for(const group of s.runes)for(let k=0;k<group.length;k++)if(group[k]>0)group[k]--
  // Words tied to places on the road.
- while(s.said<w.says.length&&party.some(p=>p.x>w.says[s.said][0])){emit(s,EV.say,w.says[s.said][1]);s.said++}
+ while(s.said<w.says.length&&far>w.says[s.said][0]){emit(s,EV.say,w.says[s.said][1]);s.said++}
  foes(s,party)
  shots(s,w,solids)
  for(let j=s.coins.length-1;j>=0;j--){
@@ -395,14 +454,14 @@ export function tick(s:S,masks:number[]){
    if(best<44){
     // A coin picked up by anyone goes into every purse, so the party never has to fight over gold.
     for(const p of s.p)if(!p.away)p.coins++
-    s.got++;s.coins.splice(j,1);emit(s,EV.coin);continue
+    s.got++;s.coins.splice(j,1);emit(s,EV.coin,Math.round(c.x),Math.round(c.y));continue
    }
    c.x+=(near.x-c.x)*.12;c.y+=(near.y-28-c.y)*.12
   }
   if(c.t>1500)s.coins.splice(j,1)
  }
  if(!party.length&&s.p.some(p=>!p.away)){s.stage=2;s.st=0;emit(s,EV.fail)}
- else if(!s.act&&s.enc>=w.encs.length&&party.length&&party.every(p=>p.x>w.exit-70)&&s.lv<STAGES-1){s.stage=1;s.st=0;emit(s,EV.done)}
+ else if(!s.act&&s.enc>=w.encs.length&&party.length&&party.every(p=>along(w,p.x,p.y)>w.exitU-70)&&s.lv<STAGES-1){s.stage=1;s.st=0;emit(s,EV.done)}
 }
 function foes(s:S,party:P[]){
  for(let j=s.foes.length-1;j>=0;j--){
@@ -410,9 +469,12 @@ function foes(s:S,party:P[]){
   if(f.hp<=0){s.foes.splice(j,1);continue}
   if(f.hit>0)f.hit--
   if(f.born>0){f.born--;continue}
+  // Frozen or dazed: it drifts where it was pushed and does nothing else.
+  if(f.z>0){f.z--;if(f.slow>0)f.slow--;f.x=Math.max(f.a+10,Math.min(f.b-10,f.x+f.vx));f.vx*=.86;continue}
   f.t++
+  // A road guard only goes for those on its own shelf of the mountain.
   let to:P|undefined,best=f.r?820:1e9
-  for(const p of party){const d=dist(p.x,p.y-28,f.x,f.y);if(d<best){best=d;to=p}}
+  for(const p of party){if(f.r&&Math.abs(p.y-f.gy)>380)continue;const d=dist(p.x,p.y-28,f.x,f.y);if(d<best){best=d;to=p}}
   const speed=stats[f.k][1]*(f.slow>0?.45:1)
   if(f.slow>0)f.slow--
   f.x+=f.vx;f.vx*=.86
@@ -529,6 +591,8 @@ function foes(s:S,party:P[]){
    }
   }else if(f.k===KING)king(s,f,to)
   if(f.k!==KING)f.x=Math.max(f.a+10,Math.min(f.b-10,f.x))
+  // Nothing that flies goes down through the ground it guards.
+  if(f.k===REN||f.k===WISP||f.k===HOWL||f.k===BEG)f.y=Math.min(f.y,gy-radius(f.k)*.6)
   const touch=f.k===TRAITOR||f.k===IMP?dist(tx,ty,f.x,f.y-30):d
   if(bites&&!(f.k===KING&&f.st===2)&&touch<radius(f.k)*(f.k===KING?.8:1)+17&&ix>=0)hurt(s,ix,f.x,f.k)
  }
@@ -578,6 +642,9 @@ function shots(s:S,w:World,solids:number[][]){
     gone=true;break
    }
    if(!gone&&strike(s,w,b.x,b.y,r,b.d)&&b.k!==2)gone=true
+  }else if(!gone&&s.p.some(q=>alive(q)&&q.h===2&&q.abt>0&&dist(q.x,q.y-28,b.x,b.y)<DOME)){
+   // Sol's dome: whatever is thrown at it goes out on its skin.
+   emit(s,EV.clank,Math.round(b.x),Math.round(b.y),-1,-1);s.shots.splice(j,1);continue
   }else if(!gone){
    for(let i=0;i<s.p.length;i++){
     const p=s.p[i]
