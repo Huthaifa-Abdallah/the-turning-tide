@@ -194,7 +194,7 @@ try{
  assert.ok(await phone.locator('#swapper').isVisible())
  assert.ok(await phone.locator('#keys').evaluate(e=>getComputedStyle(e).visibility==='hidden'),'key hints give way to touch buttons')
  const thumb=await phone.locator('.thumb.jump').boundingBox(),stage=await phone.locator('.stage').boundingBox()
- assert.ok(thumb.x>=stage.x+stage.width,'the jump button sits beside the level on a phone held sideways')
+ assert.ok(thumb.x>=stage.x&&thumb.x+thumb.width<=stage.x+stage.width,'the jump button is within the visible game on a phone held sideways')
  await phone.dispatchEvent('.thumb.jump','pointerdown',{pointerId:7,isPrimary:true,pointerType:'touch'})
  assert.ok(await phone.locator('.thumb.jump.down').count(),'a held button shows as pressed')
  await phone.dispatchEvent('.thumb.jump','pointerup',{pointerId:7,isPrimary:true,pointerType:'touch'})

@@ -24,13 +24,6 @@ body[data-mode=story]{--mode:#ffe29a}
 .qhero .lineup-art{min-height:88px;border-radius:6px}
 .hero-art .lineup-art{align-self:stretch}
 #panel.wide:has(.qpick){width:min(960px,96vw)}
-@media (orientation:landscape) and (max-height:550px){
- body.playing:has(#touch:not([hidden])) .stage{
-  inset:auto;height:auto;
-  width:min(calc(100vw - 330px),calc((100dvh - 100px)*16/9));
-  transform:none;
- }
-}
 #sky{
  background:#0c0938 url(/crossing.png) center / cover no-repeat;
 }
@@ -188,7 +181,7 @@ body:not(.playing) header .tool{width:clamp(40px,3.35vw,54px)}
  #cast div{margin-top:0}
  #cast .face{width:36px}
 }
-dialog:not(.book,.setup){
+dialog:not(.book,.setup,.shop){
  width:min(540px,95vw);
  max-height:calc(100dvh - 24px);
  margin:auto;
@@ -198,6 +191,14 @@ dialog:not(.book,.setup){
  border:1px solid #7e87bf;
  box-shadow:0 18px 70px #030218b0,inset 0 2px #ffffff0f;
  color:var(--paper);
+}
+dialog.shop{
+ width:min(1000px,calc(100vw - 32px));
+ max-width:calc(100vw - 32px);
+ max-height:calc(100dvh - 24px);
+ margin:auto;
+ overflow-x:hidden;
+ overflow-y:auto;
 }
 dialog:not(.book)::backdrop{background:#03041ac9;backdrop-filter:blur(10px)}
 dialog:not(.book) h2{font:800 clamp(26px,3.5vh,40px) 'Outfit Variable',sans-serif;letter-spacing:-.025em;color:white}
