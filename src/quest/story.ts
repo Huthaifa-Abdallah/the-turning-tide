@@ -16,6 +16,14 @@ export const kits:Kit[]=[
  {weapon:'Tide wand',kind:3,dmg:1,cd:13,reach:80,slow:110,hint:'Quick taps that slow whatever they touch.'},
  {weapon:'Reef cutlass',kind:4,dmg:2,cd:17,reach:82,hint:'A corsair’s sword. Steady and sharp.'}]
 
+// Every champion is born with one ability of their own. It costs nothing and comes back on a timer. cd is that timer, in steps of the game clock (60 a second).
+export type Skill={name:string,text:string,cd:number,col:string}
+export const skills:Skill[]=[
+ {name:'Cinder dash',text:'A burning dash, on the ground or in the air. Nothing can touch her and everything in the way is cut.',cd:480,col:'#ff9852'},
+ {name:'Forge quake',text:'The hammer comes down. Foes near him are thrown, dazed and left open, shields and shells too.',cd:840,col:'#ff6a4a'},
+ {name:'Sun shield',text:'A dome of light around him for five seconds. Nothing hurts Sol or any friend inside it.',cd:1200,col:'#ffd166'},
+ {name:'Still water',text:'Every foe near her freezes where it is for three seconds, and their shots fall out of the air.',cd:960,col:'#55eeff'},
+ {name:'Riptide',text:'A pull of the sea. Foes near her are dragged to her blade and left dazed.',cd:780,col:'#7fb2ff'}]
 export const spellName=['','Flame ring','Mending light','Stone ward','Blade storm']
 export type Good={id:string,name:string,text:string,cost:number[],spell?:number}
 export const goods:Good[]=[
@@ -52,7 +60,7 @@ export const causes:Record<number,[string,string]>={
  9:['Warden shield rush','It plants its feet first. Roll through to its back.'],
  30:['Shadow bolt','Roll through it or step off its line.'],31:['Falling burr','Leave the red mark on the ground.'],
  32:['Thorn','They fly in threes. Roll through, or stand well back.'],33:['Ground wave','Jump over it.'],34:['Hot coal','Move from where it will land.'],
- 40:['A long fall','You are back on the last safe ground.'],41:['Spikes','Jump over them.'],42:['Fire vent','Sparks come first. Wait, then cross.'],
+ 40:['A long fall','You are back on safe ground, away from the edge.'],41:['Spikes','Jump over them.'],42:['Fire vent','Sparks come first. Wait, then cross.'],
  43:['Swinging blade','Go just after it passes.'],44:['Cave bat','They keep the same path. Time your step.'],
  45:['Burning ground','Wait for it to burn out, or jump it.'],46:['Falling stone','It shakes before it drops. Keep moving.']}
 

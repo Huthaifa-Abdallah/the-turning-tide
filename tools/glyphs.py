@@ -30,6 +30,7 @@ head="""// Button and key glyphs from Kenney's Input Prompts 1.5A (CC0, www.kenn
 """
 tail="""
 export type Glyph=keyof typeof art
+export const drawn=(k:string):k is Glyph=>Object.hasOwn(art,k)
 export const glyph=(k:Glyph,label:string)=>'<svg class="glyph" viewBox="0 0 64 64" role="img" aria-label="'+label+'">'+art[k]+'</svg>'
 """
 io.open(out,'w',encoding='utf-8',newline='\n').write(head+'const art={\n'+'\n'.join(rows)+'\n}'+tail)

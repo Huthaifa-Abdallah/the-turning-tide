@@ -1,9 +1,9 @@
 // Paints a Story stage: backdrop, road, things on it, foes, champions, shots and the heads-up display.
 // Champions use the game's own sprites. Foes, the trader and the props are drawn here in code.
 import {hero} from '../heroes.ts'
-import {stages,heroWho,heroTint,heroName,kits,spellName,foeName} from './story.ts'
-import {world,radius,threat,open as isOpen,bladeAt,dropY,CRUMBLE,HEARTS,STAGES,type S,type Foe,type Shot} from './sim.ts'
-import {TRAITOR,CAPTAIN,KING,BRUTE,HOWL,BEG,GNASH,BLOOM,IMP,WISP,REN,WARDEN,CRATE,JET,under,moverX,targetY,batX} from './world.ts'
+import {stages,heroWho,heroTint,heroName,kits,skills,spellName,foeName} from './story.ts'
+import {world,radius,threat,open as isOpen,bladeAt,dropY,CRUMBLE,DOME,HEARTS,STAGES,type S,type Foe,type Shot} from './sim.ts'
+import {TRAITOR,CAPTAIN,KING,BRUTE,HOWL,BEG,GNASH,BLOOM,IMP,WISP,REN,WARDEN,CRATE,JET,build,under,moverX,moverY,targetY,batX} from './world.ts'
 type Ctx=CanvasRenderingContext2D
 const files:Record<string,[string,number,number]>={temple:['/temple.png',0,1],valley:['/moon.png',0,1],sea:['/eclipse.png',0,1],belfry:['/belfry.png',0,1],forge:['/realms.png',0,.5],spire:['/realms.png',.5,.5]}
 const art:Record<string,HTMLImageElement>={}
@@ -37,12 +37,18 @@ function put(c:Ctx,name:string,x:number,y:number,h:number,flip=1,alpha=1){
  return true
 }
 const pi=Math.PI
-export type Spark={x:number,y:number,vx:number,vy:number,t:number,life:number,col:string,r:number}
+// A particle. k is its shape: 0 a square chip, 1 a soft mote, 2 a streak along its path, 3 a flake that sways as it falls.
+// g is its own gravity, back puts it behind the champions and foes, a is how solid it is.
+export type Spark={x:number,y:number,vx:number,vy:number,t:number,life:number,col:string,r:number,k?:number,g?:number,back?:boolean,a?:number}
+// The most particles ever on the screen. Past this, weather gives way to the fight.
+export const SPARKS=300
 export type View={sparks:Spark[],line:null|{name:string,col:string,text:string,age:number},banner:null|{top:string,main:string,sub:string,age:number},hint:string,me:number[],names:string[],shake:number,flash:number,cy:number,
  // Combat feedback. words float up from a blow, rings open around it, blame says what took the last heart, sting is the red edge on the side it came from.
  // swung and recoil hold the moment of each player's last heavy blow and last blocked one. tide is set when the Tide, not a foe, ended the stage.
  words:{x:number,y:number,text:string,col:string,age:number,size:number}[],rings:{x:number,y:number,r:number,col:string,age:number}[],
- blame:null|{title:string,tip:string,age:number},sting:{side:number,age:number},swung:number[],recoil:number[],tide:boolean}
+ blame:null|{title:string,tip:string,age:number},sting:{side:number,age:number},swung:number[],recoil:number[],tide:boolean,
+ // keys holds the name of the ability key for each player on this screen. height is how far up the mountain the party is, in metres.
+ keys:string[],height:number}
 function glow(c:Ctx,x:number,y:number,r:number,col:string){
  const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
 }
@@ -192,7 +198,7 @@ function dizzy(c:Ctx,x:number,y:number,t:number){
 }
 // The Warden's guard as a plate of light on the side that stops blows. It is faint on the walk, bright once raised, and gone while it stands open.
 function guardArc(c:Ctx,f:Foe,t:number){
- if(f.k!==WARDEN||f.st===2||f.born>0)return
+ if(f.k!==WARDEN||f.st===2||f.born>0||f.z>0)return
  const up=f.st===3?Math.min(1,f.t/14):f.st===1?1:0,r=radius(WARDEN)+20+up*6,wide=.8+up*.4
  c.save();c.translate(f.x,f.y-8);c.scale(f.ax<0?-1:1,1);c.lineCap='round'
  for(const [w,col,al] of [[13,'#0a1428',.7],[7,'#bfe0ff',.55+up*.45],[2,'#ffffff',up]] as [number,string,number][]){c.globalAlpha=al;c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(0,0,r,-wide,wide);c.stroke()}
@@ -253,6 +259,8 @@ function foe(c:Ctx,s:S,f:Foe,t:number){
  }
 {
   const top=f.y-lift[f.k]-tall[f.k]/2-14
+  // Frozen or dazed: a ring of pale light holds it where it is.
+  if(f.z>0){glow(c,f.x,f.y,r*2,'#9ff6ff44');c.save();c.globalAlpha=.6+.3*Math.sin(t*9);c.strokeStyle='#dffcff';c.lineWidth=3;c.setLineDash([8,7]);c.beginPath();c.arc(f.x,f.y-lift[f.k]*.4,r+13,t,t+2*pi);c.stroke();c.restore()}
   guardArc(c,f,t)
   // Diving Beggles and empty-handed casters are open too, but only the dazed ones see stars.
   if(isOpen(f)&&f.k!==BEG&&f.k!==HOWL&&f.k!==IMP)dizzy(c,f.x,top,t)
@@ -318,10 +326,13 @@ function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
  const slab=(x:number,y:number,wd:number,lip:string)=>{c.fillStyle=rock[2];c.fillRect(x+4,y+6,wd-8,12);c.fillStyle=rock[0];c.fillRect(x,y,wd,12);c.fillStyle=lip;c.fillRect(x,y,wd,5)}
  // Islands that slide, with the rail they run on, and ledges that fall away.
  for(const m of w.movers){
-  const x=moverX(m,s.t)
+  const x=moverX(m,s.t),y=moverY(m,s.t)
   if(!see(x))continue
-  c.fillStyle='#8fd0ff33';c.fillRect(m[0]+m[2]/2,m[1]+14,m[3],3)
-  slab(x,m[1],m[2],'#8fd0ff');glow(c,x+m[2]/2,m[1]+10,46,'#8fd0ff33')
+  // The rail it runs on: along the ground for an island, up the rock for a lift.
+  c.fillStyle='#8fd0ff33'
+  if(m[6]){c.fillRect(m[0]+m[2]/2-2,m[1]-m[6],4,m[6]+14);for(let yy=m[1]-m[6];yy<m[1];yy+=46)c.fillRect(m[0]+m[2]/2-9,yy,18,3)}
+  else c.fillRect(m[0]+m[2]/2,m[1]+14,m[3],3)
+  slab(x,y,m[2],'#8fd0ff');glow(c,x+m[2]/2,y+10,46,'#8fd0ff33')
  }
  w.crumbles.forEach((cr,j)=>{
   const v=s.crumb[j]
@@ -422,7 +433,7 @@ function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
   if(!put(c,'heart',x,y+24+bob,48))heart(c,x,y+bob,true)
  })
 }
-function props(c:Ctx,s:S,t:number,rock:string[],cy:number){
+function props(c:Ctx,s:S,t:number,rock:string[]){
  const w=world(s),lo=s.cam-200,hi=s.cam+1480
  traps(c,s,t,lo,hi,rock)
  // The camp at the end: a fire and a banner.
@@ -464,25 +475,27 @@ function props(c:Ctx,s:S,t:number,rock:string[],cy:number){
  })
  w.gates.forEach((g,j)=>{
   if(g.x<lo||g.x>hi||s.gates[j]>=60)return
-  const up=s.gates[j]/60,base=600
+  // A door stands from the ground to the rock above it. It sinks out of sight as it opens.
+  const up=s.gates[j]/60,tall=g.y1-g.y0
+  c.save();c.beginPath();c.rect(g.x-40,g.y0,120,tall+2);c.clip()
   if(g.need){
    // A stone door with the mark of what opens it: stones, lever, key, plates or dart boards.
-   c.save();c.globalAlpha=1-up;c.translate(g.x,cy-up*200)
-   c.fillStyle=rock[0];c.fillRect(-6,-60,52,860);c.fillStyle=rock[2];c.fillRect(-6,-60,5,860);c.fillRect(41,-60,5,860)
-   c.fillStyle='#ffd98a';for(let yy=40;yy<760;yy+=120)c.fillRect(-6,yy,52,6)
-   glow(c,20,430,80,'#ffd98a33');c.fillStyle='#0a0f24';c.beginPath();c.arc(20,430,22,0,2*pi);c.fill();c.strokeStyle='#ffd98a';c.lineWidth=3;c.stroke()
-   c.fillStyle='#ffd98a';c.font='900 22px "Space Grotesk Variable",sans-serif';c.textAlign='center';c.fillText(['','✦','⇅','⚷','▣','◎'][g.need],20,438)
+   c.globalAlpha=1-up*.5;c.translate(g.x,g.y0+up*tall)
+   c.fillStyle=rock[0];c.fillRect(-6,0,52,tall);c.fillStyle=rock[2];c.fillRect(-6,0,5,tall);c.fillRect(41,0,5,tall)
+   c.fillStyle='#ffd98a';for(let yy=tall-70;yy>0;yy-=120)c.fillRect(-6,yy,52,6)
+   glow(c,20,tall-170,80,'#ffd98a33');c.fillStyle='#0a0f24';c.beginPath();c.arc(20,tall-170,22,0,2*pi);c.fill();c.strokeStyle='#ffd98a';c.lineWidth=3;c.stroke()
+   c.fillStyle='#ffd98a';c.font='900 22px "Space Grotesk Variable",sans-serif';c.textAlign='center';c.fillText(['','✦','⇅','⚷','▣','◎'][g.need],20,tall-162)
    c.restore();return
   }
-  c.save();c.globalAlpha=1-up;c.translate(g.x+20,cy-up*120)
-  glow(c,0,360,120,'#7a5cff33')
+  c.globalAlpha=1-up*.5;c.translate(g.x+20,g.y0+up*tall)
+  glow(c,0,tall-240,120,'#7a5cff33')
   c.fillStyle='#0a0612';c.strokeStyle='#7a5cff';c.lineWidth=2.5
-  c.beginPath();c.moveTo(-20,-40)
-  for(let yy=-40;yy<base+140;yy+=44){c.lineTo(-30+Math.sin(yy+t*2)*3,yy+22);c.lineTo(-18,yy+44)}
-  c.lineTo(18,base+140)
-  for(let yy=base+140;yy>-40;yy-=44){c.lineTo(30+Math.sin(yy+t*2)*3,yy-22);c.lineTo(18,yy-44)}
+  c.beginPath();c.moveTo(-20,-4)
+  for(let yy=-4;yy<tall;yy+=44){c.lineTo(-30+Math.sin(yy+t*2)*3,yy+22);c.lineTo(-18,yy+44)}
+  c.lineTo(18,tall+40)
+  for(let yy=tall+40;yy>-4;yy-=44){c.lineTo(30+Math.sin(yy+t*2)*3,yy-22);c.lineTo(18,yy-44)}
   c.closePath();c.fill();c.stroke()
-  c.fillStyle='#efe8ff';for(let yy=90;yy<base;yy+=150){c.beginPath();c.ellipse(-6,yy,3,6,0,0,2*pi);c.ellipse(7,yy,3,6,0,0,2*pi);c.fill()}
+  c.fillStyle='#efe8ff';for(let yy=tall-110;yy>20;yy-=150){c.beginPath();c.ellipse(-6,yy,3,6,0,0,2*pi);c.ellipse(7,yy,3,6,0,0,2*pi);c.fill()}
   c.restore()
  })
 }
@@ -497,7 +510,37 @@ function wrap(c:Ctx,text:string,max:number){
 }
 // A few grey motes kicked up from the ground.
 function puff(v:View,x:number,y:number,count:number){
- for(let k=0;k<count;k++)v.sparks.push({x:x+(Math.random()-.5)*18,y:y-2,vx:(Math.random()-.5)*2.6,vy:-Math.random()*1.4,t:0,life:14+Math.random()*10,col:'#c9d3e6',r:3+Math.random()*3})
+ if(v.sparks.length>SPARKS-40)count=Math.ceil(count/3)
+ for(let k=0;k<count;k++)v.sparks.push({x:x+(Math.random()-.5)*18,y:y-2,vx:(Math.random()-.5)*2.6,vy:-Math.random()*1.4,t:0,life:14+Math.random()*10,col:'#c9d3e6',r:3+Math.random()*3,back:true})
+}
+// Particles are drawn in two passes: weather and dust behind the champions, sparks from blows in front.
+function motes(c:Ctx,v:View,back:boolean,t:number){
+ c.lineCap='round'
+ for(const k of v.sparks){
+  if(!!k.back!==back)continue
+  const u=k.t/k.life
+  c.globalAlpha=Math.max(0,Math.min(1,k.k?Math.min(u*8,(1-u)*3):1-u))*(k.a??1)
+  c.fillStyle=k.col
+  if(k.k===1){c.beginPath();c.arc(k.x,k.y,k.r,0,2*pi);c.fill();c.globalAlpha*=.26;c.beginPath();c.arc(k.x,k.y,k.r*2.8,0,2*pi);c.fill()}
+  else if(k.k===2){c.strokeStyle=k.col;c.lineWidth=k.r;c.beginPath();c.moveTo(k.x,k.y);c.lineTo(k.x-k.vx*2.6,k.y-k.vy*2.6);c.stroke()}
+  else if(k.k===3){const sway=Math.sin(t*2.2+k.life)*6;c.fillRect(k.x+sway-k.r/2,k.y-k.r/2,k.r,k.r*.7)}
+  else c.fillRect(k.x-k.r/2,k.y-k.r/2,k.r,k.r)
+ }
+ c.globalAlpha=1
+}
+// How high and how low the road of a stage goes, for the height gauge.
+const spans=new WeakMap<object,[number,number]>()
+function span(s:S){
+ const w=world(s),hit=spans.get(w)
+ if(hit)return hit
+ const ys=[w.spawn[1],w.exitY,w.shopY,...w.encs.map(e=>e.gy),...w.gates.map(g=>g.y1)],out:[number,number]=[Math.min(...ys),Math.max(...ys)]
+ spans.set(w,out);return out
+}
+// Metres climbed before each stage begins, so the height shown keeps growing all the way up the mountain.
+let climbed:number[]|null=null
+export function heightOf(lv:number,y:number){
+ if(!climbed){climbed=[0];for(let k=0;k<STAGES-1;k++){const w=build(k,1,0);climbed.push(climbed[k]+(w.spawn[1]-w.exitY)/4)}}
+ return Math.max(0,Math.round(climbed[lv]+(600-y)/4))
 }
 // Tile only the visible section so long Story levels stay inexpensive to draw.
 function stone(c:Ctx,x:number,y:number,width:number,height:number,rock:string[],cam:number,cy:number){
@@ -542,7 +585,7 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   const sh=im.naturalHeight*part
   const scale=Math.max(1640/im.naturalWidth,800/sh)
   const dw=im.naturalWidth*scale,dh=sh*scale,room=dw-1280
-  const offset=Math.min(1,Math.max(0,cam/Math.max(1,w.w-1280)))
+  const offset=Math.min(1,Math.max(0,(cam-w.x0)/Math.max(1,w.w-w.x0-1280)))
   const backgroundY=(720-dh)/2-Math.max(-24,Math.min(24,cy*.04))
   c.drawImage(im,0,im.naturalHeight*top,im.naturalWidth,sh,-room*offset,backgroundY,dw,dh)
  }
@@ -553,13 +596,31 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
  c.translate(-cam,-cy)
  // Under a roof it is dark: caves and tunnels are shaded before the rock is drawn around them.
  for(const [x0,x1,y] of w.roofs)if(x1>cam&&x0<cam+1280){c.fillStyle='#03061aa8';c.fillRect(x0,y,x1-x0,under(w,(x0+x1)/2,y+20)-y)}
+ // The face of the mountain behind every raised shelf, so the road is seen to wind up one wall of rock.
+ for(const [x0,y,wd] of w.faces){
+  const l=Math.max(x0,cam-8),r=Math.min(x0+wd,cam+1288),top=Math.max(y,cy-8)
+  if(l>=r||top>=cy+728)continue
+  // It is rock in shadow, not a blank wall: the painting behind still shows through, darkly, and courses of stone run across it.
+  c.globalAlpha=w.cave?.94:.8;c.fillStyle=st.rock[2];c.fillRect(l,top,r-l,cy+728-top);c.globalAlpha=1
+  c.fillStyle='#00000044';c.fillRect(l,top,r-l,Math.min(30,cy+728-top))
+  for(let yy=Math.ceil((top-y)/72)*72+y;yy<cy+728;yy+=72){
+   const odd=Math.round((yy-y)/72)%2
+   c.fillStyle='#00000030';c.fillRect(l,yy,r-l,3)
+   for(let xx=Math.floor(l/180)*180+(odd?90:0);xx<r;xx+=180){
+    if(xx>=l)c.fillRect(xx,yy,3,72)
+    const a=Math.max(l,xx+14),b=Math.min(r,xx+14+((xx*7+yy)%3?70:118))
+    if(b>a){c.fillStyle=st.rock[1]+'14';c.fillRect(a,yy+8,b-a,3);c.fillStyle='#00000030'}
+   }
+  }
+ }
  for(const [x0,y,wd,ht] of w.solids){
   stone(c,x0,y,wd,ht,st.rock,cam,cy)
  }
  for(const [x,y,wd] of w.ledges){
   stone(c,x,y,wd,18,st.rock,cam,cy)
  }
- props(c,s,t,st.rock,cy)
+ props(c,s,t,st.rock)
+ motes(c,v,true,t)
  for(const coin of s.coins){
   if(coin.x<cam-20||coin.x>cam+1300)continue
   const spin=Math.abs(Math.cos(t*4+coin.x*.02))
@@ -580,6 +641,17 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   }
   const blink=p.inv>0&&Math.floor(p.inv/5)%2===0
   if(p.ward>0){c.strokeStyle='#e6dcc0';c.lineWidth=3;c.beginPath();c.arc(p.x,p.y-28,40,0,2*pi);c.stroke();if(p.ward>1){c.beginPath();c.arc(p.x,p.y-28,46,0,2*pi);c.stroke()}}
+  if(p.h===2&&p.abt>0){
+   // Sun shield: a dome of light around Sol. It opens fast and flickers in its last second.
+   const grow=Math.min(1,(300-p.abt)/9),a=p.abt<60?.4+.3*Math.sin(now/36):.85,R=DOME*grow
+   c.save();c.translate(p.x,p.y-12);c.globalAlpha=a
+   const g=c.createRadialGradient(0,0,R*.5,0,0,R);g.addColorStop(0,'#ffd16600');g.addColorStop(.86,'#ffd16626');g.addColorStop(1,'#fff1b8a0')
+   c.fillStyle=g;c.beginPath();c.arc(0,0,R,0,2*pi);c.fill()
+   c.strokeStyle='#fff6c8';c.lineWidth=3;c.beginPath();c.arc(0,0,R,0,2*pi);c.stroke()
+   c.lineWidth=6;c.globalAlpha=a*.5;for(let k=0;k<5;k++){const q=now/620+k*1.257;c.beginPath();c.arc(0,0,R,q,q+.4);c.stroke()}
+   c.restore()
+  }
+  const dashing=p.h===0&&p.abt>0
   // The pose comes from what the champion is doing right now.
   // A lost heart is seen by comparing with the last frame, so the flinch plays for a hit and not for the safe moments after a restart.
   if(p.hp<(hearts[i]??p.hp))struck[i]=now
@@ -596,9 +668,14 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   // The roll is drawn tucked and turning, with two fading copies behind it.
   if(rolling)for(const k of [2,1]){c.globalAlpha=.16*k;c.save();c.translate(-k*16,0);hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{ground:true,spin:(1-(p.roll+k*2)/14)*6.283,sx:.86,sy:.86});c.restore();c.globalAlpha=blink?.45:1}
   // White for an instant when a heart goes, so the hit is seen even in a crowd.
+  // Cinder's dash: a streak of fire with three burning copies behind her.
+  if(dashing){
+   for(const k of [3,2,1]){c.globalAlpha=.14*(4-k);c.save();c.translate(-k*24,0);c.filter='brightness(1.7) saturate(2.2)';hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{dx:1,lean:.5,sx:1.12,sy:.9});c.restore()}
+   c.globalAlpha=1;const fl=c.createLinearGradient(-150,0,10,0);fl.addColorStop(0,'#ff6a2a00');fl.addColorStop(1,'#ffd98acc');c.fillStyle=fl;c.fillRect(-150,-46,160,34)
+  }
   if(flinch>.7)c.filter='brightness(2.4) saturate(.4)'
-  hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{dx:running?1:0,ground:p.g,v:p.vy,
-   lean:strike*(heavy?.36:.2)-flinch*.42-bounce*.3,push:strike*(heavy?13:7)-flinch*6-bounce*7,spin:rolling?(1-p.roll/14)*6.283:0,
+  hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{dx:running||dashing?1:0,ground:p.g,v:dashing?0:p.vy,
+   lean:(dashing?.5:0)+strike*(heavy?.36:.2)-flinch*.42-bounce*.3,push:strike*(heavy?13:7)-flinch*6-bounce*7,spin:rolling?(1-p.roll/14)*6.283:0,
    sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.1)})
   c.filter='none'
   if(!rolling)weapon(c,kits[p.h].kind,blow,t+i,col)
@@ -643,7 +720,7 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   }
  }
  for(const k of v.rings){const u=k.age/260;c.globalAlpha=Math.max(0,1-u);c.strokeStyle=k.col;c.lineWidth=5*(1-u)+1;c.beginPath();c.arc(k.x,k.y,k.r*(.35+.65*Math.sqrt(u)),0,2*pi);c.stroke()}
- for(const k of v.sparks){c.globalAlpha=Math.max(0,1-k.t/k.life);c.fillStyle=k.col;c.fillRect(k.x-k.r/2,k.y-k.r/2,k.r,k.r)}
+ c.globalAlpha=1;motes(c,v,false,t)
  c.textAlign='center';c.lineJoin='round'
  for(const k of v.words){
   const u=k.age/800;c.globalAlpha=Math.min(1,(1-u)*2.5)
@@ -668,7 +745,7 @@ function hud(c:Ctx,s:S,v:View,now:number){
  c.textBaseline='alphabetic'
  s.p.forEach((p,i)=>{
   const y=16+i*46,col=heroTint[p.h],mine=v.me.includes(i)
-  c.fillStyle=mine?'#081226e6':'#081226b0';c.beginPath();c.roundRect(14,y,326,40,8);c.fill()
+  c.fillStyle=mine?'#081226e6':'#081226b0';c.beginPath();c.roundRect(14,y,p.sp?372:344,40,8);c.fill()
   c.strokeStyle=mine?col:col+'66';c.lineWidth=mine?2:1;c.stroke()
   c.fillStyle=col;c.font='800 16px "Space Grotesk Variable",sans-serif';c.textAlign='left'
   c.fillText((v.names[i]||heroName[p.h]).slice(0,10),26,y+26)
@@ -682,9 +759,18 @@ function hud(c:Ctx,s:S,v:View,now:number){
    c.restore()
   }
   c.fillStyle='#ffd24a';c.beginPath();c.arc(256,y+20,8,0,2*pi);c.fill();c.fillStyle='#fff1cb';c.font='800 16px "Space Grotesk Variable",sans-serif';c.fillText(String(p.coins),270,y+26)
+  {
+   // The champion's own ability: bright with its key when ready, a filling dial and the seconds left while it comes back.
+   const sk=skills[p.h],ready=!p.ab,cx=320,key=v.keys[v.me.indexOf(i)]||''
+   c.fillStyle=ready?sk.col:'#24344e';c.beginPath();c.arc(cx,y+20,14,0,2*pi);c.fill()
+   if(!ready){c.fillStyle=sk.col+'88';c.beginPath();c.moveTo(cx,y+20);c.arc(cx,y+20,14,-pi/2,-pi/2+2*pi*(1-p.ab/sk.cd));c.fill()}
+   else if(mine){c.strokeStyle='#ffffff';c.globalAlpha=.45+.45*Math.sin(now/190);c.lineWidth=2;c.beginPath();c.arc(cx,y+20,16.5,0,2*pi);c.stroke();c.globalAlpha=1}
+   c.fillStyle=ready?'#061126':'#eef4ff';c.font='900 13px "Space Grotesk Variable",sans-serif';c.textAlign='center'
+   c.fillText(ready?(key&&key.length<3?key:sk.name[0]):String(Math.ceil(p.ab/60)),cx,y+25);c.textAlign='left'
+  }
   if(p.sp){
    // The spell button fills up again as its cooldown runs out.
-   const ready=!p.scd,cx=322,total=[0,600,900,780,660][p.sp]
+   const ready=!p.scd,cx=354,total=[0,600,900,780,660][p.sp]
    c.fillStyle=ready?'#9bf7f3':'#24344e';c.beginPath();c.arc(cx,y+20,11,0,2*pi);c.fill()
    if(!ready){c.fillStyle='#9bf7f3';c.beginPath();c.moveTo(cx,y+20);c.arc(cx,y+20,11,-pi/2,-pi/2+2*pi*(1-p.scd/total));c.fill()}
    c.fillStyle='#061126';c.font='900 13px "Space Grotesk Variable",sans-serif';c.textAlign='center';c.fillText(spellName[p.sp][0],cx,y+25)
@@ -704,6 +790,15 @@ function hud(c:Ctx,s:S,v:View,now:number){
  }
  c.textAlign='right';c.font='700 16px "Space Grotesk Variable",sans-serif';c.fillStyle='#fff1cbcc'
  c.fillText('Stage '+(s.lv+1)+' of '+STAGES+'  ·  '+st.name,1264,30)
+ {
+  // The height gauge: the road of this stage from its lowest ground to the camp, with the party on it.
+  const [hi,lo]=span(s),x=1254,y0=70,y1=236,at=(y:number)=>y1-(y1-y0)*Math.max(0,Math.min(1,(lo-y)/Math.max(1,lo-hi)))
+  c.fillStyle='#fff1cb99';c.font='700 14px "Space Grotesk Variable",sans-serif';c.fillText(v.height.toLocaleString('en')+' m',1264,52)
+  c.fillStyle='#04071a99';c.beginPath();c.roundRect(x-7,y0-12,14,y1-y0+24,7);c.fill()
+  c.fillStyle='#5a6a8a';c.fillRect(x-1,y0,2,y1-y0)
+  c.fillStyle='#ffd98a';c.beginPath();c.moveTo(x-1,y0-8);c.lineTo(x-12,y0-4);c.lineTo(x-1,y0);c.fill();c.fillRect(x-1,y0-8,2,10)
+  s.p.forEach(p=>{if(p.dead||p.away)return;c.fillStyle='#04071a';c.beginPath();c.arc(x,at(p.y),5.5,0,2*pi);c.fill();c.fillStyle=heroTint[p.h];c.beginPath();c.arc(x,at(p.y),4,0,2*pi);c.fill()})
+ }
  const boss=s.foes.find(f=>f.k===TRAITOR||f.k===CAPTAIN||f.k===KING)
  if(boss){
   const name=boss.k===TRAITOR?heroName[s.tr]+', the traitor':foeName[boss.k]

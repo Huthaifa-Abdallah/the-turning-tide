@@ -536,3 +536,68 @@ dialog.shop #qback{justify-self:stretch;height:42px}
 .qmap .far .disc{opacity:.6}.qmap .far .sign{opacity:.75}.qmap .far .nm{fill:#a8bcd8}
 .qmap .here .nm{fill:#9bf7f3}
 dialog .qsum small{display:block;margin-bottom:2px}
+
+/* ==== Controls: rebinding keys and mouse buttons ================================================================
+   A row for each action and a column for each player; a cell holds two slots. On a short screen the table scrolls
+   inside the dialog while the heading, the status line and the two buttons stay in view. */
+#panel.binds{width:min(820px,96vw);text-align:left}
+#panel.binds[open]{display:flex;flex-direction:column;overflow:hidden}
+#panel.binds h2{text-align:center;flex:none}
+.bscroll{min-height:0;overflow-y:auto;margin:0 -8px;padding:0 8px 2px;scrollbar-color:#8a744a #0b1223;overscroll-behavior:contain}
+#panel.binds .bnote{margin:0 0 6px;font-size:14.5px;line-height:1.45;color:#c9d6ec}
+.btable{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 6px}
+.btable thead th{position:sticky;top:0;z-index:1;padding:6px 8px;text-align:left;font-size:12.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--tide);background:#0a0f26;box-shadow:0 1px 0 #8fa3c838}
+.btable thead th:first-child{width:25%;border-radius:5px 0 0 5px}
+.btable thead th:last-child{border-radius:0 5px 5px 0}
+.btable thead i{font-style:normal;font-weight:600;letter-spacing:.03em;text-transform:none;color:#9fb0cc}
+.btable tbody th{padding:0 8px;text-align:left;font-size:16px;font-weight:700;line-height:1.15;color:#f4ecd8}
+.btable tbody th i{display:block;margin-top:2px;font-style:normal;font-size:12.5px;font-weight:600;color:#9fb0cc}
+.btable td{padding:0 4px}
+.bcell{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.bkey{min-width:0;height:42px;padding:0 8px;gap:6px;border-radius:5px;border:1px solid var(--night);color:#e4eaf6;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;background:linear-gradient(#0a1020,#141d33);box-shadow:inset 0 2px 5px #000b,inset 0 0 0 1px #3d4c6e,0 1px 0 #8fa3c838;transition:box-shadow .15s}
+.bkey:focus-visible,body.pad .bkey:focus{outline-offset:1px}
+.bkey:enabled:hover,.bkey:enabled:active{transform:none;filter:none}
+.bkey:enabled:hover,.bkey:focus-visible{color:var(--rim2);box-shadow:inset 0 2px 5px #000b,inset 0 0 0 1px var(--rim),0 0 16px #ffb3473d}
+.bkey kbd{min-width:32px;padding:4px 9px;font:800 15px 'Outfit Variable',sans-serif;text-align:center}
+kbd svg{width:1em;height:1em;vertical-align:-.14em;stroke-width:3}
+.spoken{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bkey .glyph{width:26px;height:26px;margin:0;color:var(--rim2)}
+.bkey.empty{color:#7f8fab;font-size:19px;background:#ffffff05;box-shadow:inset 0 0 0 1px #2a3654}
+#panel .bkey.listening{grid-column:1/-1;color:#2a1606;border-color:#4a2f0c;font-size:13.5px;line-height:1.1;white-space:normal;background:linear-gradient(#fff2c0,#eeb555);box-shadow:inset 0 0 0 1px #fff3cf,0 0 22px #ffb3478c;animation:bwait 1.2s ease-in-out infinite}
+.bcell.listening .bkey:not(.listening){display:none}
+@keyframes bwait{50%{box-shadow:inset 0 0 0 1px #fff3cf,0 0 5px #ffb34740}}
+.bbar{flex:none}
+#panel.binds .bsay{min-height:1.4em;margin:8px 0 0;font-size:14.5px;line-height:1.4;font-weight:600;color:var(--rim2);text-align:center}
+.bfoot{display:flex;gap:12px;margin-top:8px}
+#panel.binds .bfoot .action{flex:1;margin:0;height:44px;min-height:44px;font-size:16px}
+.still .bkey{transition:none}.still .bkey.listening{animation:none}
+@media(prefers-reduced-motion:reduce){.bkey{transition:none}.bkey.listening{animation:none}}
+/* A phone on its side: less around the table, more of the table */
+@media(max-height:560px){
+#panel.binds{padding:8px 16px 10px}
+#panel.binds>small{display:none}
+#panel.binds h2{font-size:19px;margin:0 0 3px;padding-bottom:9px}
+#panel.binds .bnote{font-size:13px;margin-bottom:2px}
+.btable{border-spacing:0 4px}.btable thead th{padding:4px 8px}
+.btable tbody th{font-size:15px}.btable tbody th i{display:none}
+.bkey{height:34px}.bkey kbd{padding:2px 8px;font-size:14px}
+.bbar{display:flex;align-items:center;gap:12px;margin-top:5px}
+#panel.binds .bsay{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.25;text-align:left}
+.bfoot{flex:none;margin:0;gap:8px}
+#panel.binds .bfoot .action{flex:none;width:auto;padding:0 24px;height:36px;min-height:36px;font-size:14px;white-space:nowrap}
+}
+/* A phone held upright: the two slots of a cell stack */
+@media(max-width:640px){
+.bbar{display:block}#panel.binds .bsay{text-align:center;margin-top:5px}.bfoot{margin-top:5px}#panel.binds .bfoot .action{flex:1;padding:0 6px}
+.bcell{grid-template-columns:minmax(0,1fr)}
+.btable thead th{letter-spacing:.06em;padding:5px 4px}.btable thead th:first-child{width:28%}.btable thead i{display:none}
+.btable tbody th{padding:0 4px;font-size:14.5px}.btable td{padding:0 2px}
+.bkey{height:34px;padding:0 4px}.bkey kbd{padding:2px 6px;font-size:13.5px}
+}
+/* A keycap that carries the key's name, for keys the prompt pack has no drawing of. Like the drawings, it takes its player's colour. */
+kbd.cap{display:inline-grid;place-items:center;min-width:1.7em;height:1.7em;padding:0 .42em;margin:0 .12em;border:0;border-radius:.3em;background:currentColor;box-shadow:none;color:inherit;font:800 .86em/1 'Outfit Variable',sans-serif;vertical-align:.04em;white-space:nowrap}
+kbd.cap b{color:#091426}
+/* Story mode: each champion's own ability, shown where they are chosen. */
+.qskill{margin:0 0 8px;padding:7px 10px;text-align:left;font-size:14px;line-height:1.35;color:#d6e2f4;border-left:3px solid var(--element);background:color-mix(in srgb,var(--element) 9%,#101a2e);border-radius:0 5px 5px 0}
+.qskill b{color:var(--element);font-family:'Space Grotesk Variable',sans-serif;margin-right:6px}
+.qhero i.qsk{min-height:0;font-size:11.5px;color:var(--element);opacity:.9}

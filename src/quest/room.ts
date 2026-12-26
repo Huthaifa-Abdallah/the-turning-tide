@@ -89,7 +89,7 @@ wss.on('connection',ws=>{
    }
    return
   }
-  if(msg.type==='in'&&Number.isInteger(msg.m)&&msg.m>=0&&msg.m<128)q.mask=msg.m
+  if(msg.type==='in'&&Number.isInteger(msg.m)&&msg.m>=0&&msg.m<256)q.mask=msg.m
   else if(msg.type==='buy'&&Number.isInteger(msg.k)&&goods[msg.k]){buy(r.s,i,goods[msg.k]);snapshot(r)}
   else if(msg.type==='next'&&i===0&&r.s.stage===1){advance(r.s);snapshot(r)}
  })

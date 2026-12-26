@@ -44,8 +44,11 @@ Choose **Adventure → Single player**. Press Tab to switch couriers. Both use A
 | Dash with Gale sash | F | K |
 | Jump again with Sky greaves | Press jump in midair | Press jump in midair |
 | Protect with Prism ward | G | L |
+| Champion's ability (Story mode) | Q | J |
 
 Hold jump for more height. Both couriers can use platforms from below. Hold use on different shrines to exchange powers. Your controls and codename stay with your character. Click to ping, H opens the controls, R requests a fresh run and Escape opens the leave prompt. Both players must press R within five seconds online. A menu pauses same-keyboard play. Online play continues during menus.
+
+These are the defaults. **Settings → Controls** (also reachable from the help screen, H) lets each player change every key. Choose a slot, then press the key or mouse button you want there. Each action holds up to two. A key already in use swaps places with the one it replaces, and the screen says so. Left, middle, right and the two side mouse buttons can be bound and work while the pointer is on the game. Escape, H, Tab and the F keys stay with the game. Bindings are kept on this device, and every key shown in the game follows them. Alone or online, both players' sets work for the one player.
 
 ## Story mode: The Road to Hollowhorn
 
@@ -60,30 +63,34 @@ Choose **Story** on the main screen, then one of the four buttons.
 | Single player | One champion on this device. |
 | Same keyboard | Two champions on one keyboard, or keyboard and controllers. |
 
-Each player picks one of Cinder, Vulcan, Sol, Ripple and Marina. Glacier cannot be picked. Every champion fights up close, and none of them throws anything. They differ in speed, reach and weight.
+Each player picks one of Cinder, Vulcan, Sol, Ripple and Marina. Glacier cannot be picked. Every champion fights up close, and none of them throws anything. They differ in speed, reach and weight, and each has one ability of their own. The ability costs nothing and comes back on a timer, shown as a dial beside the champion's hearts. Its key is Q (J for the second player, RB or LT on a controller).
 
-| Champion | Weapon | How it fights |
-|---|---|---|
-| Cinder | Ember knives | Very fast, short reach, light cuts. |
-| Vulcan | Forge hammer | Slow, heavy blows that throw foes back. |
-| Sol | Sun staff | The longest reach: its flare lands past a blade. |
-| Ripple | Tide wand | Quick taps that slow whatever they touch. |
-| Marina | Reef cutlass | A steady sword, medium speed and reach. |
+| Champion | Weapon | How it fights | Ability | Ready again after |
+|---|---|---|---|---|
+| Cinder | Ember knives | Very fast, short reach, light cuts. | **Cinder dash.** A burning dash, on the ground or in the air. Nothing can touch her and everything in the way is cut. | 8 s |
+| Vulcan | Forge hammer | Slow, heavy blows that throw foes back. | **Forge quake.** Foes near him are thrown, dazed and left open, shields and shells too. It also strikes stones, dart boards and barricades near him. | 14 s |
+| Sol | Sun staff | The longest reach: its flare lands past a blade. | **Sun shield.** A dome of light for five seconds. Nothing hurts Sol or a friend inside it, and shots go out on its skin. | 20 s |
+| Ripple | Tide wand | Quick taps that slow whatever they touch. | **Still water.** Every foe near her freezes for three seconds and their shots fall out of the air. | 16 s |
+| Marina | Reef cutlass | A steady sword, medium speed and reach. | **Riptide.** Foes near her are dragged to her blade and left dazed. | 13 s |
+
+Bosses are dazed for a third as long, and Morrath not at all. A fall still costs a heart inside Sol's dome.
 
 ### The eight stages
 
-Each stage opens with road to cross before any Ren appears, and each is built around a different trial.
+The road climbs a mountain, and each stage is a different shape of climb. Some are one long slope. Some turn back on themselves: the road reaches a shaft, climbs it on ledges or a lift, and leaves from the top the other way, on a shelf above the one you just walked. Every champion can jump a second time in the air, and the climbs are built for it: ledges are more than one jump apart.
 
-| Stage | Trial |
-|---|---|
-| 1 The Quiet Road | Ruins to climb, spikes, a barricade, a first cliff, ledges that fall away. |
-| 2 Lantern Woods | Sliding islands, then a hard climb past a blade for the key to a locked door. |
-| 3 The Weeping Mill | A plate on a pillar for each player (up to three). The door opens only while every plate is stood on. Old Tobin is freed here: he is the only one the party saves. |
-| 4 Brass Foothills | Dart boards that slide on rails. Strike every one to open the door. |
-| 5 The Broken Bridge | Gaps too wide to jump: climb to a post and throw a rope across. A lever at the top of a falling climb. |
-| 6 The Deep Cave | The one stage under the mountain: a low roof, bats, falling stones, crystals to light, and a friend who turns. |
-| 7 The Long Run | The Hollow Tide follows from the first step. It is slower than a clear run and never stops. If it reaches anyone, the stage starts again. |
-| 8 The Crown of Hollowhorn | A last hard climb, then Morrath. |
+| Stage | Shape | Trial |
+|---|---|---|
+| 1 The Quiet Road | One rising slope | Ruins, steps, spikes, a first bluff to learn the second jump on, a barricade, a cliff, ledges that fall away. |
+| 2 Lantern Woods | Doubles back once | Below: sliding islands, a well and an ambush. Above: a hard climb past a blade for the key to a locked door. |
+| 3 The Weeping Mill | Three floors, one above the other | A plate on a pillar for each player (up to three). A lift to the second floor, a shaft with a bat to the third. Old Tobin is freed at the top: he is the only one the party saves. |
+| 4 Brass Foothills | One long stair of rock | Dart boards that slide on rails, the high ones a second jump up. A lift up the last face. |
+| 5 The Broken Bridge | Across the gorge and up its far side | Gaps too wide for any jump: climb to a post and throw a rope across. A lever at the top of a falling climb. |
+| 6 The Deep Cave | Down, then up through three galleries | The one stage under the mountain: a low roof, bats, falling stones, crystals to light, and a friend who turns. |
+| 7 The Long Run | One long rising road | The Hollow Tide follows from the first step. It is slower than a clear run and never stops. If it reaches anyone, the stage starts again. A fall never hands you to it: it gives back a little ground. |
+| 8 The Crown of Hollowhorn | Winds round the peak three times | A hard climb, Morrath's last guard at the second turn, then Morrath at the top. |
+
+Foes hold the road all the way up, not only inside the locked fights: guards on a stretch of road, and ambushes that rise on both sides once you are among them. Every stage except the Deep Cave and the Long Run also has one **horde**: wide ground with two ledges to fight from and a heart on one of them, where the waves come in a crowd and the next one arrives before the last is quite beaten. The height the party has reached is shown in metres at the top right, with a gauge of the stage.
 
 ### Creatures
 
@@ -113,7 +120,9 @@ Some creatures guard a stretch of road without locking the party in. Every third
 
 ### Rules
 
-- **Hearts.** Each champion has five. A hit, a trap or a fall into a pit costs one. At zero the champion falls, says a last line and a friend answers. At the next camp the fallen stand again with three hearts and everyone else gains one. If all fall, the party wakes at the last camp.
+- **Jumping.** One jump from the ground and one more in the air. Hold jump for more height.
+- **Long falls.** Falling a long way costs a heart and sets the champion back on the last safe ground they stood on. Safe ground is solid rock with room on both sides: never the brink of a pit, a ledge, an island or the edge of a trap.
+- **Hearts.** Each champion has five. A hit, a trap or a long fall costs one. At zero the champion falls, says a last line and a friend answers. At the next camp the fallen stand again with three hearts and everyone else gains one. If all fall, the party wakes at the last camp.
 - **Coins.** A coin picked up by anyone goes into every purse. The foes that more players add carry no coins, so a party of five earns about what a solo player does.
 - **Pim the Peddler.** His stall looks the same on every stage. Press the drop key next to it (S, Right Shift or LB) to open his wares: a heart tonic, a sharper weapon, faster attacks or one of four spells (Flame ring, Mending light, Stone ward and Blade storm, all cast at close range). A champion holds one spell at a time and casts it with Ward.
 - **More players, harder road.** Each extra player adds about a third more foes, 40% more health on every foe and 65% more on the bosses. The Weeping Mill needs a plate held for each player.
@@ -242,8 +251,8 @@ Stop both foreground processes with Ctrl+C. For longer hosting use one always-on
 
 ## Project structure
 
-- src/main.ts coordinates menus, game sessions and the animation loop. src/input.ts turns keys, controllers and touch into the same action bits.
-- src/quest holds Story mode: story.ts the champions' weapons, the trader's goods, the eight stages and every line; world.ts builds a stage; sim.ts is the rules; draw.ts paints it; client.ts runs the screens; room.ts is the server room for up to five.
+- src/main.ts coordinates menus, game sessions and the animation loop. src/input.ts turns keys, mouse buttons, controllers and touch into the same action bits, and holds the key bindings players can change.
+- src/quest holds Story mode: story.ts the champions' weapons and abilities, the trader's goods, the eight stages and every line; world.ts builds a stage as one or more legs of road stacked up the mountain; sim.ts is the rules; draw.ts paints it; fx.ts is the weather and other particles; client.ts runs the screens; room.ts is the server room for up to five.
 - src/audio.ts holds the mix: music cross-fades through Howler, effects are built from code with ZzFX and menu sounds are short clips.
 - src/ui/glyphs.ts holds the key and button drawings, src/ui/touch.ts the on-screen controls and src/ui/motion.ts the menu motion and results confetti.
 - vite.config.ts makes the build installable and able to load offline. tools/ holds the scripts that rebuild the glyphs, menu sounds, portrait frame and app icons from their sources.
