@@ -233,7 +233,7 @@ Stop both foreground processes with Ctrl+C. For longer hosting use one always-on
 ## Project structure
 
 - src/main.ts coordinates menus, game sessions and the animation loop. src/input.ts turns keys, controllers and touch into the same action bits.
-- src/quest holds Story mode: story.ts the champions' weapons, the trader's goods, the twelve stages and every line; world.ts builds a stage; sim.ts is the rules; draw.ts paints it; client.ts runs the screens; room.ts is the server room for up to five.
+- src/quest holds Story mode: story.ts the champions' weapons, the trader's goods, the eight stages and every line; world.ts builds a stage; sim.ts is the rules; draw.ts paints it; client.ts runs the screens; room.ts is the server room for up to five.
 - src/audio.ts holds the mix: music cross-fades through Howler, effects are built from code with ZzFX and menu sounds are short clips.
 - src/ui/glyphs.ts holds the key and button drawings, src/ui/touch.ts the on-screen controls and src/ui/motion.ts the menu motion and results confetti.
 - vite.config.ts makes the build installable and able to load offline. tools/ holds the scripts that rebuild the glyphs, menu sounds, portrait frame and app icons from their sources.
