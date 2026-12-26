@@ -2,7 +2,8 @@
 // element they carry, so a courier stays recognisable after trading powers at a shrine.
 import {colors} from './sim.ts'
 type Ctx=CanvasRenderingContext2D
-export type Pose={dx?:number,ground?:boolean,v?:number,dash?:number,ward?:number,glory?:number}
+// lean tilts the body, sx and sy squash or stretch it, spin turns it head over heels and push shifts it forward: the caller's own motion on top of the built-in run, jump and breathing.
+export type Pose={dx?:number,ground?:boolean,v?:number,dash?:number,ward?:number,glory?:number,lean?:number,sx?:number,sy?:number,spin?:number,push?:number}
 const INK='#0a0f24',CREAM='#fff3d2',SHADE='#f0cc98',GOLD='#ffe298',BRASS='#c98a2e',RICH='#ffcf4a',NIGHT='#071226',WHITE='#ffffff'
 // [element][skin] → base, shadow, light
 const palettes=[
@@ -328,7 +329,7 @@ export function hero(ctx:Ctx,seat:number,skin:number,el:number,t:number,p:Pose={
  c=ctx;T=t
  ;[A,B,L]=palettes[el][skin];M=colors[el]
  air=p.ground===false;moving=!!p.dx
- stride=moving&&!air?Math.round(Math.sin(t*21)*5):0
+ stride=moving&&!air?Math.round(Math.sin(t*21)*6):0
  lift=air?Math.max(-1,Math.min(1,(p.v||0)/9)):0
  const paint=bodies[seat][skin] as (seat:number)=>void,aura=auras[seat][skin]
  glow(0,-28,50,M+'58')
@@ -347,7 +348,15 @@ export function hero(ctx:Ctx,seat:number,skin:number,el:number,t:number,p:Pose={
  if(!air){c.fillStyle='#02071894';c.fillRect(-15,-3,30,4)}
  aura(false)
  c.save()
- c.translate(0,air?0:Math.round(Math.sin(t*4+seat)*1.5))
+ // The body is one drawing, so it is brought to life by how it is held: a breath at rest, a lean and a bounce on the run,
+ // a stretch on the way up and down, and whatever the caller adds (a landing squash, a roll, a blow, a flinch).
+ const rest=!moving&&!air,speed=Math.abs(p.v||0)
+ const stretch=air?Math.min(.13,speed*.011):rest?Math.sin(t*2.3+seat)*.016:Math.abs(Math.sin(t*21))*.03
+ const sy=(1+stretch)*(p.sy??1),sx=(1-stretch*.8)*(p.sx??1)
+ c.translate(p.push||0,air?0:Math.round(Math.sin(t*(moving?21:4)+seat)*(moving?1:1.5)))
+ if(p.spin){c.translate(0,-28);c.rotate(p.spin);c.translate(0,28)}
+ c.rotate((moving&&!air?.075:air?Math.max(-.12,Math.min(.12,(p.v||0)*-.012)):0)+(p.lean||0))
+ c.scale(sx,sy)
  ink=true;paint(seat);ink=false;paint(seat)
  c.restore()
  aura(true)

@@ -1,13 +1,13 @@
 // Paints Chronicle panels and champion showcases from the game's own sprites and backdrops.
 import {hero} from './heroes.ts'
 import {colors} from './sim.ts'
-import {whoIs,type Panel,type Who} from './lore.ts'
+import {whoIs,painted,type Panel,type Who} from './lore.ts'
 type Ctx=CanvasRenderingContext2D
-const files:Record<string,string>={garden:'/temple.png',realms:'/realms.png',valley:'/moon.png',sea:'/eclipse.png'}
+const files:Record<string,string>={garden:'/temple.png',realms:'/realms.png',valley:'/moon.png',sea:'/eclipse.png',seventh:'/quest/seventh.png',morrath:'/quest/morrath.png'}
 const art:Record<string,HTMLImageElement>={}
 let loading:Promise<void>|undefined
 export function loadArt(){
- return loading??=Promise.all(Object.entries(files).map(([key,src])=>new Promise<void>(done=>{
+ return loading??=Promise.all([...Object.entries(files),...Object.entries(painted).map(([id,src])=>['paint-'+id,src])].map(([key,src])=>new Promise<void>(done=>{
   const im=new Image();im.onload=im.onerror=()=>done();im.src=src;art[key]=im
  }))).then(()=>{})
 }
@@ -132,6 +132,22 @@ function weather(c:Ctx,name:string,w:number,h:number,g:number){
  if(name==='mailout'){trail(c,w*.42,g-96,w*.97,g-176,26);envelope(c,w*.78,g-160,1.6,-.35)}
  if(name==='mailin'){trail(c,w*.02,g-168,w*.5,g-104,22);envelope(c,w*.36,g-140,1.6,.3)}
 }
+// The 'rens' fx. Rens bob, so they are painted every frame over the still backdrop, behind the cast.
+function rens(c:Ctx,w:number,g:number,t:number){
+ for(let k=0;k<6;k++){
+  const s=1.15+rnd(k+4)*.75,x=w*(.08+k*.168)+(rnd(k+9)-.5)*22,y=g-48-rnd(k+21)*60+Math.sin(t*1.4+k*1.9)*5
+  c.save();c.translate(x,y);c.scale(s,s);c.globalAlpha=.86
+  blob(c,0,-4,40,'#9fb0ff33')
+  c.beginPath();c.arc(0,-14,15,pi,0)
+  for(let j=0;j<7;j++)c.lineTo(15-j*5,(j%2?12:19)+Math.sin(t*3+j+k)*2)
+  c.closePath();c.fillStyle='#05040c';c.fill();c.strokeStyle='#aab6ff55';c.lineWidth=1.5;c.stroke()
+  for(const d of [-6,6]){
+   c.beginPath();c.ellipse(d,-13,3.4,4.6,0,0,2*pi);c.fillStyle='#e6efff';c.fill()
+   c.beginPath();c.ellipse(d,-12,1.6,2.6,0,0,2*pi);c.fillStyle='#05040c';c.fill()
+  }
+  c.restore()
+ }
+}
 const FRONT=new Set(['barrel','pillar'])
 function prop(c:Ctx,name:string,x:number,g:number,h:number){
  if(name==='lantern'||name==='deadlantern'){
@@ -217,6 +233,12 @@ export function stage(cv:HTMLCanvasElement,p:Panel):Stage{
    self.ready=true
   }
   c.setTransform(1,0,0,1,0,0);c.drawImage(back,0,0);c.setTransform(k,0,0,k,0,0)
+  if(p.fx?.includes('rens'))rens(c,w,g,t)
+  // Morrath as he was and as he is: painted figures, not sprites, so they stand in the panel on their own.
+  for(const key of ['seventh','morrath'])if(p.fx?.includes(key)){
+   const im=art[key]
+   if(im?.naturalWidth){const tall=g*(key==='morrath'?.98:.8),wide=tall*im.naturalWidth/im.naturalHeight;c.imageSmoothingEnabled=true;c.drawImage(im,w/2-wide/2,g-tall+(key==='morrath'?6:0)+Math.sin(t*1.4)*3,wide,tall);c.imageSmoothingEnabled=false}
+  }
   // In a crowded or narrow frame the cast shrinks until neighbours stand clear of each other.
   const xs=(p.cast||[]).map(a=>a.x).sort((u,v)=>u-v)
   const fit=xs.length>1?Math.min(...xs.slice(1).map((x,n)=>x-xs[n]))*w/46:9
@@ -248,7 +270,12 @@ export function showcase(cv:HTMLCanvasElement,id:string,who:Who,t:number,size:nu
  c.beginPath();c.ellipse(w/2,y+size*2,size*30,size*5,0,0,2*pi);c.fillStyle='#03071acc';c.fill()
  c.beginPath();c.ellipse(w/2,y+size*2,size*30,size*5,0,0,2*pi);c.strokeStyle=col;c.lineWidth=Math.max(1.5,size*.6);c.stroke()
  c.beginPath();c.ellipse(w/2,y+size*2,size*22,size*3.4,0,0,2*pi);c.strokeStyle='#ffe29866';c.lineWidth=1;c.stroke()
- c.save();c.translate(Math.round(w/2),Math.round(y));c.scale(size,size);hero(c,who[0],who[1],el,t,{glory:1});c.restore()
+ // A painted cut-out from lore.ts stands on the pedestal when there is one. Otherwise the sprite drawn in code does.
+ const im=art['paint-'+id]
+ if(im?.naturalWidth){
+  const tall=Math.min(h*.8,size*120),wide=tall*im.naturalWidth/im.naturalHeight
+  c.imageSmoothingEnabled=true;c.drawImage(im,w/2-wide/2,y+size*3-tall+Math.sin(t*1.6)*size*.8,wide,tall)
+ }else{c.save();c.translate(Math.round(w/2),Math.round(y));c.scale(size,size);hero(c,who[0],who[1],el,t,{glory:1});c.restore()}
  const shade=c.createLinearGradient(0,h*.6,0,h)
  shade.addColorStop(0,'#03061800');shade.addColorStop(1,'#030618aa');c.fillStyle=shade;c.fillRect(0,0,w,h)
 }

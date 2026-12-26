@@ -1,4 +1,3 @@
-import confetti from 'canvas-confetti'
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import './menu.css'
@@ -7,10 +6,30 @@ import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
 import {USE,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
 import {draw,type Ping} from './draw.ts'
-import {champions,champion,chapters,pages,courts,cheers,painted,type Panel,type Say,type Who} from './lore.ts'
+import {champions,champion,chapters,pages,courts,cheers,type Panel,type Say,type Who} from './lore.ts'
 import {loadArt,stage,showcase,type Stage} from './comic.ts'
+import {hero as sprite} from './heroes.ts'
+import * as quest from './quest/client.ts'
+import {setMix,song,playing,sfx,ui,type Sfx} from './audio.ts'
+import {glyph,type Glyph} from './ui/glyphs.ts'
+import {type Kit} from './ui/touch.ts'
+import {enter,turnIn,pop,burst} from './ui/motion.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
+function paintLineup(now:number){
+ if(!panel.open)return
+ for(const canvas of panel.querySelectorAll<HTMLCanvasElement>('.lineup-sprite')){
+  if(!prefs.motion&&canvas.dataset.drawn)continue
+  const c=canvas.getContext('2d')!
+  const i=Number(canvas.dataset.side),j=Number(canvas.dataset.skin)
+  c.setTransform(1,0,0,1,0,0)
+  c.clearRect(0,0,canvas.width,canvas.height)
+  c.translate(canvas.width/2,canvas.height-10)
+  c.scale(i?-2.4:2.4,2.4)
+  sprite(c,i,j,i,prefs.motion?now/1000+j:1.3)
+  canvas.dataset.drawn='true'
+ }
+}
 $('wordmark').innerHTML=wordmark
 const icons:Record<string,string>={
  compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
@@ -40,24 +59,13 @@ for(let j=0;j<42;j++){
 }
 const read=(key:string)=>{try{return localStorage.getItem('tide-'+key)}catch{return null}}
 function save(k:string,v:string){try{localStorage.setItem('tide-'+k,v)}catch{}}
-let muted=read('mute')==='true',audio:AudioContext|undefined
+let muted=read('mute')==='true'
 function soundUI(){
  $('sound').innerHTML=icon(muted?'mute':'sound')
  $('sound').ariaLabel=muted?'Enable audio':'Mute audio'
 }
 soundUI()
-document.addEventListener('pointerdown',()=>{
- if(!muted&&window.AudioContext){audio??=new AudioContext();void audio.resume()}
-})
-// Short nonmusical cues. Envelope ends at zero after each effect.
-function fx(start:number,end:number,duration=.12,kind:OscillatorType='sine'){
- if(!audio||muted||!prefs.master||!prefs.effects)return
- const o=audio.createOscillator(),g=audio.createGain(),n=audio.currentTime
- o.type=kind;o.frequency.setValueAtTime(start,n);o.frequency.exponentialRampToValueAtTime(end,n+duration)
- g.gain.setValueAtTime(.08*prefs.effects*prefs.master/10000,n);g.gain.exponentialRampToValueAtTime(.0001,n+duration)
- o.connect(g);g.connect(audio.destination);o.start();o.stop(n+duration)
-}
-$('sound').onclick=()=>{muted=!muted;save('mute',String(muted));soundUI();music();fx(460,740)}
+$('sound').onclick=()=>{muted=!muted;save('mute',String(muted));soundUI();music()}
 $('screen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Fullscreen unavailable in this browser.')}}
 let toastTimer=0
 function toast(str:string,ms=2600){
@@ -66,15 +74,24 @@ function toast(str:string,ms=2600){
 }
 let solo=false,online=false,seat=0,state=create(0),ping:Ping|null=null,phase='home',socket:WebSocket|null=null
 let id='',token='',rtt=0,hasCP=false,dialogType='',lastEpoch=0,retries=0
-import {held,taps,release,mask} from './input.ts'
+import {held,taps,release,mask,touch,padBits,presses,using,families,used,watch,share,type Press} from './input.ts'
 const pad=(n:number)=>String(n).padStart(2,'0')
 // A dialog may register one painter that the frame loop calls while it is open.
 let live:((t:number,dt:number)=>void)|null=null
 function modal(type:string,html:string,cls=''){
+ const fresh=!panel.open||dialogType!==type
  release();dialogType=type;live=null;panel.className=cls;panel.innerHTML=html
  if(!panel.open)panel.showModal()
+ if(fresh){opened=performance.now();cue('open');if(prefs.motion&&!cls)enter([...panel.children])}
 }
 function close(){panel.close();dialogType='';live=null;release()}
+let hush=0,opened=0
+function cue(name:Parameters<typeof ui>[0]){hush=performance.now();ui(name)}
+document.addEventListener('click',e=>{
+ const el=(e.target as Element).closest?.('button,label.hero,label.check,select')
+ if(!el||el.closest('#touch')||performance.now()-hush<80)return
+ ui(el.matches('#cancel,#quit,#exit,#end,#rclose,#stay')?'back':el.matches('.gold,#pick,#go,#host')?'confirm':el.matches('.modes button,#story,label,.rtab,#sound,.face')?'toggle':'press')
+})
 const btn=(id:string,label:string,cls='action gold')=>'<button class="'+cls+'" id="'+id+'">'+label+'</button>'
 const cancel=btn('cancel','Back','local')
 function remember(str:string){try{if(str)sessionStorage.setItem('tide-room',str);else sessionStorage.removeItem('tide-room')}catch{}}
@@ -83,11 +100,11 @@ function home(message=''){
  socket?.close();socket=null;ping=null;authoritative=null;retries=0
  history.replaceState(null,'',location.pathname)
  document.body.classList.remove('playing');$('home').hidden=false;$('game').hidden=true
- close();music()
- if(message)toast(message,4700)
+ close();music();hideTouch();share(true)
+ if(message){toast(message,4700);ui('error')}
 }
 const hero=(i:number)=>profile(i,{name:read('name'+i)||'',skin:Number(read('skin'+i))})
-let heroes=[hero(0),hero(1)],modeName:Mode='coop',inviteOrigin=location.origin
+let heroes=[hero(0),hero(1)],modeName:Mode='coop',inviteOrigin=location.origin,party=false
 const fresh=(n:number)=>create(n,1,0,crypto.getRandomValues(new Uint16Array(1))[0])
 const numberOf=(n:number)=>pad(groups[modeOf(n)].indexOf(n)+1)
 const modeTitles={coop:'Adventure',race:'Race',arena:'Laser arena'}
@@ -95,24 +112,21 @@ const objectives={duel:'First to 5 knockouts',rush:'First to 7 shards',crown:'Co
 const score=(s:State,i:number)=>scene(s).arena==='crown'?(s.flags['score'+i]/60).toFixed(1)+'s':String(s.flags['score'+i])
 const option=(k:string,d:number)=>Math.max(0,Math.min(100,Number(read(k)??d)))
 const prefs={stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
-const track=new Audio()
-track.loop=true
-let current=''
 function volume(){
- track.volume=muted?0:prefs.master*prefs.music/10000*(current==='forge'?.66:1)
+ setMix({master:prefs.master,music:prefs.music,effects:prefs.effects,muted})
  document.body.classList.toggle('still',!prefs.motion)
  document.body.classList.toggle('clear',prefs.contrast)
 }
+// Tracks cross-fade when the zone or mode changes.
 function music(){
- const level=maps[state.level],song=phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName!=='coop'?'race':'cistern'
- if(song!==current){current=song;track.src='/'+song+'.mp3'}
+ const level=maps[state.level]
  volume()
- if(!muted&&track.paused)void track.play().catch(()=>{})
+ song(phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName!=='coop'?'race':'cistern')
 }
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[current]||'Lantern Waltz')+'</p>'+btn('ok','Done'))
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[playing()||'cistern'])+'</p>'+btn('ok','Done'))
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }
@@ -130,12 +144,22 @@ function mode(value:Mode){
  document.body.dataset.mode=value
  $('modeInfo').textContent={coop:'Solve puzzles together or play both heroes solo.',race:'Dodge traps and beat a friend to the finish.',arena:'Duel, capture the crown or collect shards.'}[value]
  $('solo').hidden=value!=='coop'
+ storyTab=false;$('story').setAttribute('aria-pressed','false');$('join').innerHTML=icon('key')+'Join room'
  for(const id of ['coop','race','arena'])$(id).setAttribute('aria-pressed',String(id===value))
  document.body.classList.toggle('versus',value==='arena')
  $('host').innerHTML=icon('plus')+({coop:'Create room',race:'Create race',arena:'Create arena'}[value])
  music()
 }
 for(const key of ['coop','race','arena'] as const)$(key).onclick=()=>mode(key)
+// Story is the fourth tab. The same four buttons below it start a party, join one, or play on this device.
+let storyTab=false
+$('story').onclick=()=>{
+ mode('coop');storyTab=true
+ document.body.dataset.mode='story'
+ $('modeInfo').textContent='Climb Mount Hollowhorn and rescue Princess Glacier.'
+ for(const id of ['story','coop'])$(id).setAttribute('aria-pressed',String(id==='story'))
+ $('host').innerHTML=icon('plus')+'Create party';$('join').innerHTML=icon('key')+'Join party'
+}
 function unlocked(){
  let n=0
  while(n<3&&read('earned'+(n+1)))n++
@@ -185,7 +209,7 @@ function editEvents(i:number,reopen:()=>void){
  $('story'+i).onclick=()=>{
   const j=picked(i)
   document.querySelectorAll<HTMLInputElement>('.name').forEach(n=>saveHero(Number(n.id.slice(-1))))
-  book(pages.findIndex(p=>p.id===champion(i,j).id),reopen)
+  book('tale',champion(i,j).id,reopen)
  }
 }
 function saveHero(i:number){
@@ -203,6 +227,9 @@ const seen=new Set<string>()
 try{for(const v of JSON.parse(read('seen')||'[]'))seen.add(String(v))}catch{}
 function mark(id:string){if(!seen.has(id)){seen.add(id);save('seen',JSON.stringify([...seen]))}}
 let leaf=0,shown=0,typing=-1,typed=0,stages:(Stage&{still?:boolean})[]=[],after:(()=>void)|null=null,cardWho:Who|null=null
+// The reader holds one shelf at a time: the valley's story, the six champion cards, or one champion's back story.
+type Shelf='story'|'cast'|'tale'
+let shelf=pages,shelfKind:Shelf='story'
 const sayHTML=(v:Say)=>{
  const ch=everyone.find(c=>c.id===v.who)!
  return '<p class="say '+(v.tail===1?'tr':v.tail===-1?'tl':'quote')+'" style="'+(v.tail===1?'right:'+(100-v.x):'left:'+v.x)+'%;top:'+v.y+'%;--who:'+inks[ch.who[0]]+'"><b>'+ch.name+'</b>'+esc(plain(v.text))+'</p>'
@@ -215,12 +242,12 @@ function cardHTML([i,j]:Who){
   const o=everyone.find(c=>c.name===name)!
   return '<dd class="bond">'+portrait(o.who[0],o.who[1])+'<span><b>'+name+'</b> '+esc(text)+'</span></dd>'
  }).join('')
- return '<article class="card" style="--element:'+colors[i]+'"><div class="cardart"><canvas id="show" width="600" height="760" aria-hidden="true"></canvas>'+(painted[ch.id]?'<img class="paint" src="'+painted[ch.id]+'" alt="">':'')+portrait(i,j)+'</div><div class="cardtext"><small>'+courts[i]+' · '+ch.role+'</small><h3>'+ch.name+' <em>'+ch.title+'</em></h3><blockquote>“'+esc(ch.motto)+'”</blockquote>'+chips(ch.traits)+'<dl class="facts">'+fact('Nature',ch.nature)+fact('Attire',ch.attire)+fact('Aura',ch.aura)+fact('Keepsake',ch.keepsake)+fact('Home',ch.home)+'<div><dt>Bonds</dt>'+bonds+'</div></dl>'+btn('pick','Play as '+ch.name,'action')+'</div></article>'
+ return '<article class="card" style="--element:'+colors[i]+'"><div class="cardart"><canvas id="show" width="600" height="760" aria-hidden="true"></canvas>'+portrait(i,j)+'</div><div class="cardtext"><small>'+courts[i]+' · '+ch.role+'</small><h3>'+ch.name+' <em>'+ch.title+'</em></h3><blockquote>“'+esc(ch.motto)+'”</blockquote>'+chips(ch.traits)+'<dl class="facts">'+fact('Nature',ch.nature)+fact('Attire',ch.attire)+fact('Aura',ch.aura)+fact('Keepsake',ch.keepsake)+fact('Home',ch.home)+'<div><dt>Bonds</dt>'+bonds+'</div></dl>'+'<div class="cardacts">'+btn('tale','Back story')+btn('pick','Play as '+ch.name,'action')+'</div></div></article>'
 }
 // Shows the first n characters of a panel's captions. The unseen rest still takes up its space,
 // so lines never jump while the text types out. Returns true once everything is visible.
 function captions(k:number,n:number){
- const p=pages[leaf].panels[k]
+ const p=shelf[leaf].panels[k]
  let left=n
  $('page').children[k].querySelectorAll('.cap').forEach((el,q)=>{
   const full=plain(q?p.text2!:p.text),m=Math.max(0,Math.min(full.length,left))
@@ -229,7 +256,7 @@ function captions(k:number,n:number){
  return left>=0
 }
 function settle(k:number){
- captions(k,1e9);$('page').children[k].classList.add('in','done');mark(pages[leaf].panels[k].id)
+ captions(k,1e9);$('page').children[k].classList.add('in','done');mark(shelf[leaf].panels[k].id)
  if(typing===k)typing=-1
 }
 function reveal(k:number,instant:boolean){
@@ -241,26 +268,31 @@ function reveal(k:number,instant:boolean){
  if(matchMedia('(max-width:820px),(max-aspect-ratio:1/1)').matches)fig.scrollIntoView({behavior:prefs.motion?'smooth':'auto',block:'nearest'})
 }
 function marks(){
- const pg=pages[leaf]
- document.querySelectorAll<HTMLElement>('.rtab').forEach((b,n)=>{
+ const pg=shelf[leaf]
+ document.querySelectorAll<HTMLElement>('.rtab').forEach(b=>{
+  const n=Number(b.dataset.n)
   b.setAttribute('aria-current',String(n===pg.chapter))
-  b.classList.toggle('done',pages.filter(q=>q.chapter===n).every(q=>q.card?seen.has(q.id):q.panels.every(v=>seen.has(v.id))))
+  b.classList.toggle('done',shelf.filter(q=>q.chapter===n).every(q=>q.card?seen.has(q.id):q.panels.every(v=>seen.has(v.id))))
  })
- $('rcount').textContent='Page '+(leaf+1)+' of '+pages.length
+ $('rcount').textContent=shelfKind==='tale'?'Back story':(shelfKind==='cast'?'Champion ':'Page ')+(leaf+1)+' of '+shelf.length
  ;($('rprev') as HTMLButtonElement).disabled=!leaf
- $('rnext').textContent=leaf===pages.length-1&&typing<0&&shown>=pg.panels.length?'Close book':'Next  ▸'
+ $('rnext').textContent=leaf===shelf.length-1&&typing<0&&shown>=pg.panels.length?(shelfKind==='tale'?'Back to the card':shelfKind==='cast'?'Close':'Close book'):'Next  ▸'
 }
 function turn(n:number,whole=false){
- leaf=Math.max(0,Math.min(pages.length-1,n))
- const pg=pages[leaf],ch=chapters[pg.chapter],el=$('page')
- save('page',pg.id)
+ const from=leaf
+ leaf=Math.max(0,Math.min(shelf.length-1,n))
+ const pg=shelf[leaf],ch=chapters[pg.chapter],el=$('page')
+ if(leaf!==from){cue('page');if(prefs.motion)turnIn(el,leaf>from?1:-1)}
+ if(shelfKind==='story')save('page',pg.id)
  el.parentElement!.style.setProperty('--accent',ch.who?colors[ch.who[0]]:'#ffe298')
- $('rkicker').textContent='Chronicle · '+ch.kicker
+ $('rkicker').textContent=shelfKind==='cast'?'Champions · '+courts[pg.card![0]]:shelfKind==='tale'?'Back story · '+ch.kicker:'Chronicle · '+ch.kicker
  $('rname').textContent=pg.card?champion(pg.card[0],pg.card[1]).name+', '+champion(pg.card[0],pg.card[1]).title:ch.title
  typing=-1;shown=0;stages=[];cardWho=pg.card||null
  if(pg.card){
   el.className='page profile';el.innerHTML=cardHTML(pg.card);mark(pg.id)
   $('pick').onclick=()=>adopt(pg.card!)
+  // The back story opens on its own shelf and closing it comes back to this card.
+  $('tale').onclick=()=>{const back=after;book('tale',ch.id,()=>book('cast',ch.id+'-card',back))}
  }else{
   el.className='page story n'+pg.panels.length
   el.innerHTML=pg.panels.map(panelHTML).join('')
@@ -273,10 +305,10 @@ function turn(n:number,whole=false){
  marks()
 }
 function advance(){
- const pg=pages[leaf]
+ const pg=shelf[leaf]
  if(typing>=0)settle(typing)
- else if(shown<pg.panels.length)reveal(shown,false)
- else if(leaf===pages.length-1)return shut()
+ else if(shown<pg.panels.length){reveal(shown,false);cue('move')}
+ else if(leaf===shelf.length-1)return shut()
  else turn(leaf+1)
  marks()
 }
@@ -291,13 +323,16 @@ function adopt([i,j]:Who){
  if(!online)heroes[i]=hero(i)
  toast(champion(i,j).name+' is now your '+names[i]+' courier.')
 }
-function book(start=-1,back:(()=>void)|null=null){
+function book(kind:Shelf='story',id='',back:(()=>void)|null=null){
  void loadArt().then(()=>artReady='+')
- const tabs=chapters.map((ch,n)=>'<button class="rtab" data-n="'+n+'" title="'+ch.kicker+' · '+ch.title+'" aria-label="'+ch.kicker+': '+ch.title+'">'+(ch.who?portrait(ch.who[0],ch.who[1]):'<span aria-hidden="true">'+(n?'✦':'☾')+'</span>')+'</button>').join('')
+ shelfKind=kind
+ shelf=kind==='cast'?pages.filter(q=>q.card):kind==='tale'?pages.filter(q=>q.id===id):pages.filter(q=>!chapters[q.chapter].who)
+ const start=kind==='tale'?0:shelf.findIndex(q=>q.id===(id||read('page')))
+ const tabs=kind==='tale'?'':chapters.map((ch,n)=>!ch.who===(kind==='cast')?'':'<button class="rtab" data-n="'+n+'" title="'+ch.kicker+' · '+ch.title+'" aria-label="'+ch.kicker+': '+ch.title+'">'+(ch.who?portrait(ch.who[0],ch.who[1]):'<span aria-hidden="true">'+(ch.id==='rens'?'☠':n?'✦':'☾')+'</span>')+'</button>').join('')
  modal('book','<div class="reader"><div class="rhead"><button class="tool" id="rclose" aria-label="Close the Chronicle" title="Close (Esc)">'+icon('back')+'</button><div class="rtitle"><small id="rkicker"></small><strong id="rname"></strong></div><nav class="rtabs" aria-label="Chapters">'+tabs+'</nav></div><div class="page" id="page"></div><div class="rfoot">'+btn('rprev','◂  Back','action')+'<span id="rcount"></span>'+btn('rnext','Next')+'<small class="rhint">→ or Space to continue · Esc to close</small></div></div>','book')
  after=back
  $('rclose').onclick=shut;$('rnext').onclick=advance;$('rprev').onclick=retreat
- document.querySelectorAll<HTMLElement>('.rtab').forEach(b=>b.onclick=()=>turn(pages.findIndex(q=>q.chapter===Number(b.dataset.n))))
+ document.querySelectorAll<HTMLElement>('.rtab').forEach(b=>b.onclick=()=>turn(shelf.findIndex(q=>q.chapter===Number(b.dataset.n))))
  const page=$('page')
  let from=0
  page.onclick=e=>{if(!(e.target as HTMLElement).closest('button,.cardtext'))advance()}
@@ -306,7 +341,7 @@ function book(start=-1,back:(()=>void)|null=null){
   const dx=e.changedTouches[0].clientX-from
   if(Math.abs(dx)>60){e.preventDefault();if(dx<0)advance();else retreat()}
  }
- turn(start>=0?start:Math.max(0,pages.findIndex(q=>q.id===read('page'))))
+ leaf=Math.max(0,start);turn(leaf,kind==='cast')
  live=(t,dt)=>{
   if(typing>=0){
    typed+=dt*.075
@@ -330,16 +365,19 @@ panel.addEventListener('keydown',e=>{
 })
 window.addEventListener('resize',()=>{for(const v of stages)v.still=false})
 $('chronicle').onclick=()=>book()
-$('cast').innerHTML='<small>Meet the couriers</small><div>'+everyone.map(ch=>'<button class="face" data-id="'+ch.id+'" title="'+ch.name+', '+ch.title+'" aria-label="'+ch.name+', '+ch.title+'">'+portrait(ch.who[0],ch.who[1])+'</button>').join('')+'</div>'
-document.querySelectorAll<HTMLElement>('.face').forEach(b=>b.onclick=()=>book(pages.findIndex(q=>q.id===b.dataset.id+'-card')))
+$('cast').innerHTML='<small>Meet the couriers</small><div>'+everyone.map(ch=>'<button class="face" title="'+ch.name+'" aria-label="'+ch.name+'">'+portrait(...ch.who)+'</button>').join('')+'</div>'
+document.querySelectorAll<HTMLButtonElement>('#cast .face').forEach((button,i)=>{
+ button.onclick=()=>book('cast',everyone[i].id+'-card')
+})
+if(prefs.motion)enter([...document.querySelectorAll('#chronicle,.modes,.network>*')],.05)
 function help(){
- modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Controller</b> · Stick or D-pad to move · A jump · X use · B dash · Y ward · D-pad down drops.</p><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Chronicle</b> · Meet the six couriers and read how the Turning began, from the main menu.</p></div>'+btn('ok','Got it'))
+ modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. Use attacks, Dash rolls through danger, Ward casts the spell you bought, and the drop key (S, Right Shift or LB) trades with Pim and pulls levers. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('ok','Got it'))
  $('ok').onclick=close
 }
 $('help').onclick=help
 $('guide').onclick=help
-$('local').onclick=()=>localSetup(false)
-$('solo').onclick=()=>localSetup(true)
+$('local').onclick=()=>storyTab?quest.openLocal(2):localSetup(false)
+$('solo').onclick=()=>storyTab?quest.openLocal(1):localSetup(true)
 function localSetup(single:boolean,level=-1){
  const last=Number(read('last2')),n=groups[modeName].includes(level)?level:groups[modeName].includes(last)?last:groups[modeName][0]
  const start=modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber'
@@ -376,11 +414,22 @@ function begin(){
  document.body.classList.add('playing');$('home').hidden=true;$('game').hidden=false
  $('chapter').textContent=zones[m.zone]+'  /  '+numberOf(state.level)+' of '+groups[modeOf(state.level)].length
  $('title').textContent=m.name
+ share(solo||online)
+ if(!solo&&!online&&using[1]==='touch')using[1]='keys'
  const instructions=(i:number)=>{
-  const keys=i&&!solo?['← →','↑','↓','K','L']:['A D','W','E','F','G']
-  return '<span style="color:'+colors[online?seat:i]+'">'+(online?heroes[seat].name:heroes[i].name)+' &nbsp; <kbd>'+keys[0]+'</kbd> Move &nbsp; <kbd>'+keys[1]+'</kbd> '+(m.gear>=2?'Jump ×2':'Jump')+' &nbsp; <kbd>'+keys[2]+'</kbd> '+(m.arena?'Shoot':'Use')+(m.gear? ' &nbsp; <kbd>'+keys[3]+'</kbd> Dash':'')+(m.gear>=3?' &nbsp; <kbd>'+keys[4]+'</kbd> Ward':'')+(m.arena?' &nbsp; <kbd>'+(i?'R Shift':'S')+'</kbd> Drop':'')+'</span>'
+  const who=solo||online?0:i,device=using[who],f=families[who]
+  if(device==='touch')return ''
+  const keys:Glyph[][]=device==='pad'?[[`${f}_move`],[`${f}_a`],[`${f}_x`],[`${f}_b`],[`${f}_y`],[`${f}_lb`]]:i&&!solo?[['left','right'],['up'],['down'],['k'],['l'],['shift']]:[['a','d'],['w'],['e'],['f'],['g'],['s']]
+  const key=(n:number,label:string)=>' &nbsp; '+keys[n].map(k=>glyph(k,spoken(k))).join('')+' '+label
+  return '<span style="color:'+colors[online?seat:i]+'">'+(online?heroes[seat].name:heroes[i].name)+key(0,'Move')+key(1,m.gear>=2?'Jump ×2':'Jump')+key(2,m.arena?'Shoot':'Use')+(m.gear?key(3,'Dash'):'')+(m.gear>=3?key(4,'Ward'):'')+(m.arena?key(5,'Drop'):'')+'</span>'
  }
- const controls=()=>{$('keys').innerHTML=solo?instructions(seat)+'<span><kbd>Tab</kbd> Switch · Hold <kbd>E</kbd> for both shrines or drums</span>':instructions(0)+(online?'':instructions(1))}
+ controls=()=>{
+  const device=using[0],f=families[0]
+  const extra=device==='touch'?'':'<span>'+(device==='pad'?glyph(`${f}_rb`,spoken(`${f}_rb`)):glyph('tab','Tab'))+' Switch · Hold '+(device==='pad'?glyph(`${f}_x`,spoken(`${f}_x`)):glyph('e','E'))+' for both shrines or drums</span>'
+  $('keys').innerHTML=solo?instructions(seat)+extra:instructions(0)+(online?'':instructions(1))
+  if(device==='touch'&&phase==='play')showTouch({use:m.arena?'Fire':'Use',dash:m.gear>0,ward:m.gear>=3,drop:!!m.arena,swap:solo,color:colors[online||solo?seat:0]},()=>switchCourier())
+  else hideTouch()
+ }
  controls()
  switchCourier=()=>{seat=1-seat;release();controls()}
  if(!m.race&&!m.arena)save('last2',String(state.level))
@@ -393,6 +442,7 @@ function reset(){
 }
 $('reset').onclick=reset
 $('quit').onclick=()=>{
+ if(phase==='quest'){quest.askLeave();return}
  modal('quit','<h2>Leave map?</h2><p>Your best times and gear are saved on this device.</p>'+btn('stay','Keep playing')+btn('exit','Leave game','local'))
  $('stay').onclick=close;$('exit').onclick=()=>home()
 }
@@ -401,8 +451,7 @@ function won(ready:boolean[]=[]){
  const good=!m.race||!online||drawn||seat===state.winner
  let unlock=''
  if(phase!=='won'){
-  fx(430,1430,.45)
-  if(prefs.motion)void confetti({particleCount:70,spread:75,origin:{y:.65},colors:['#55eeff','#ff9852','#ffe298'],disableForReducedMotion:true})
+  sfx('win');party=good
   if(!m.arena&&good&&(m.race||unlocked()>=m.gear)&&(!best(n)||best(n)>state.t))save('best2-'+n,String(state.t))
   if(!m.race&&!m.arena){
    if(unlocked()<m.gear)unlock='Practice · gear on loan'
@@ -423,6 +472,11 @@ function won(ready:boolean[]=[]){
  const reward=$('reward')?.textContent
  modal('won',body)
  if(reward)$('reward').textContent=reward
+ if(party&&prefs.motion){
+  pop(panel.querySelector<HTMLElement>('.rank')!)
+  void burst(panel,drawn?['#ffe298','#fff6d9']:['#ffe298','#fff6d9',colors[0],colors[1]],rank==='Diamond'||!!m.arena)
+ }
+ party=false
  $('next').onclick=()=>{if(online)send({type:'ready'});else{state=fresh(next);begin()}}
  if($('again'))$('again').onclick=()=>{if(online)send({type:'select',level:n});else{state=fresh(n);begin()}}
  $('end').onclick=()=>home()
@@ -434,8 +488,8 @@ function join(value=''){
  $('cancel').onclick=()=>home()
  $('form').onsubmit=e=>{e.preventDefault();id=field.value.toUpperCase().replace(/[^A-Z0-9]/g,'');connect('join')}
 }
-$('join').onclick=()=>join()
-$('host').onclick=()=>connect('create')
+$('join').onclick=()=>storyTab?quest.openOnline('join'):join()
+$('host').onclick=()=>storyTab?quest.openOnline('create'):connect('create')
 function lobby(ready:boolean[]){
  phase='lobby'
  if(dialogType==='hero'||dialogType==='book')return
@@ -532,66 +586,142 @@ function connect(type:string){
 }
 setInterval(()=>{if(online&&token&&phase!=='link')send({type:'time',at:performance.now()})},2000)
 function effects(previous:State,s:State){
- if((s.dead&&!previous.dead)||s.p.some((p,i)=>p.down&&!previous.p[i].down))fx(260,42,.4,'triangle')
- else if(previous.p[0].el!==s.p[0].el)fx(130,1060,.4)
- else if(s.p.some((p,i)=>p.dash&&!previous.p[i].dash))fx(590,110,.14,'triangle')
- else if(s.p.some((p,i)=>p.ward&&!previous.p[i].ward))fx(260,810,.24)
- else if(seals(s)>seals(previous))fx(1210,1760,.18)
- else if(s.p.some((p,i)=>p.v<0&&previous.p[i].ground&&!p.ground))fx(240,610,.16,'triangle')
- else if(Object.keys(s.flags).some(k=>s.flags[k]&&!previous.flags[k]))fx(710,225,.1,'triangle')
+ const cue:Sfx|''=(s.dead&&!previous.dead)||s.p.some((p,i)=>p.down&&!previous.p[i].down)?'hurt'
+ :previous.p[0].el!==s.p[0].el?'swap'
+ :s.p.some((p,i)=>p.dash&&!previous.p[i].dash)?'dash'
+ :s.p.some((p,i)=>p.ward&&!previous.p[i].ward)?'ward'
+ :seals(s)>seals(previous)?'seal'
+ :s.p.some((p,i)=>p.v<0&&previous.p[i].ground&&!p.ground)?'jump'
+ :Object.keys(s.flags).some(k=>s.flags[k]&&!previous.flags[k])?'device':''
+ if(cue)sfx(cue)
 }
 function point(x:number,y:number){
  if(online)send({type:'ping',x,y})
  else ping={x,y,at:performance.now(),seat}
 }
-const canvas=document.querySelector('canvas')!
+const canvas=document.querySelector<HTMLCanvasElement>('#game canvas')!
 canvas.onclick=e=>{const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
-let switchCourier=()=>{}
+let switchCourier=()=>{},controls=()=>{}
+// The touch overlay and its joystick library load the first time a touch screen is used in play.
+let touchUI:typeof import('./ui/touch.ts')|null=null
+function hideTouch(){touchUI?.hideTouch()}
+function showTouch(kit:Kit,swap:()=>void){
+ if(touchUI)touchUI.showTouch(kit,swap)
+ else void import('./ui/touch.ts').then(m=>{touchUI=m;if(phase==='play'&&using[0]==='touch')controls()})
+}
+// Names read out for a glyph: keys by their letter, controller buttons by their printed label.
+const spoken=(g:Glyph)=>({left:'Left arrow',right:'Right arrow',up:'Up arrow',down:'Down arrow',shift:'Right Shift',tab:'Tab',space:'Space',esc:'Escape',x_move:'Left stick',p_move:'Left stick',x_a:'A',x_b:'B',x_x:'X',x_y:'Y',x_lb:'LB',x_rb:'RB',x_start:'Menu',x_back:'View',p_a:'Cross',p_b:'Circle',p_x:'Square',p_y:'Triangle',p_lb:'L1',p_rb:'R1',p_start:'Options',p_back:'Create'} as Record<string,string>)[g]||g.toUpperCase()
+watch(()=>{
+ document.body.classList.toggle('pad',using.includes('pad'))
+ if(phase==='play')controls()
+})
+if(matchMedia('(pointer:coarse)').matches)used(0,'touch')
+window.addEventListener('touchstart',()=>used(0,'touch'),{passive:true})
+// One player holding every device: single player and online.
+const mine=()=>mask(0)|mask(1)|padBits(0)|touch.mask
 window.onkeydown=e=>{
- if(panel.open||phase!=='play')return
+ if(panel.open||(phase!=='play'&&phase!=='quest'))return
+ if(phase==='quest'){
+  if(e.code==='Escape'){e.preventDefault();quest.askLeave()}
+  else if(e.code==='KeyH'&&!e.repeat)help()
+  else if(/^(Space|ShiftRight|Key[WEDAFGKLS]|Arrow)/.test(e.code)){e.preventDefault();held.add(e.code);if(!e.repeat)taps.add(e.code);used(/^(Arrow|KeyK|KeyL|ShiftRight)/.test(e.code)?1:0,'keys')}
+  return
+ }
  if(solo&&e.code==='Tab'){e.preventDefault();if(!e.repeat)switchCourier();return}
- if(e.code==='Escape'){ $('quit').click();return }
+ if(e.code==='Escape'){e.preventDefault();$('quit').click();return}
  if(e.code==='KeyH'&&!e.repeat)help()
  if(e.code==='KeyR'&&!e.repeat)reset()
  if(e.code==='KeyQ'&&!e.repeat)point(state.p[seat].x,state.p[seat].y-115)
  if(/^(Space|ShiftRight|Key[WEDAFGKLS]|Arrow)/.test(e.code)){
   e.preventDefault();held.add(e.code);if(!e.repeat)taps.add(e.code)
+  used(/^(Arrow|KeyK|KeyL|ShiftRight)/.test(e.code)?1:0,'keys')
  }
 }
-window.onkeyup=e=>held.delete(e.code)
+window.onkeyup=e=>{held.delete(e.code)}
 window.onblur=release
 panel.oncancel=e=>{
  e.preventDefault()
  if(dialogType==='book')shut()
+ else if(dialogType.startsWith('q')&&dialogType!=='quit'){
+  // Story mode screens: the stall and the leave question close, the camp and the ending stay, the rest go home.
+  if(dialogType==='qshop'||dialogType==='qquit')close()
+  else if(dialogType!=='qmap'&&dialogType!=='qend')quest.leave()
+ }
  else if(dialogType==='quit'||dialogType==='help'||dialogType==='settings'||dialogType==='hero')close()
  else if(dialogType!=='won')home()
+}
+// Controller presses outside play: walk the focusable controls in order, confirm, cancel and turn pages.
+function steer(now:number){
+ for(const key of presses(now)){
+  if((phase==='play'||phase==='quest')&&!panel.open){
+   if(key==='start')$('quit').click()
+   else if(phase==='quest')continue
+   else if(key==='back')reset()
+   else if(key==='switch'&&solo)switchCourier()
+   continue
+  }
+  if(key==='switch')continue
+  if(key==='start'){if(dialogType==='quit'){ui('back');close()};continue}
+  if(key==='cancel'||key==='back'){if(panel.open){ui('back');panel.dispatchEvent(new Event('cancel',{cancelable:true}))};continue}
+  // On the main screen the play dock comes first, then the couriers, the Chronicle and the corner tools.
+  const items=(panel.open?[panel]:[document.querySelector<HTMLElement>('.play-options')!,$('cast'),$('chronicle'),document.querySelector('header')!]).flatMap(zone=>zone.matches('button')?[zone]:[...zone.querySelectorAll<HTMLElement>('button,select,input,a[href]')]).filter(e=>e.tabIndex>=0&&!e.closest('[hidden]')&&!(e as HTMLButtonElement).disabled&&e.getClientRects().length>0)
+  const at=items.indexOf(document.activeElement as HTMLElement),el=items[at]
+  // A jump press that lands just as a dialog opens must not press its first button.
+  if(key==='ok'&&now-opened<450)continue
+  if(key==='ok'){
+   if(dialogType==='book'&&!el)advance()
+   else if(el)el.click()
+   else items[0]?.focus()
+   continue
+  }
+  const side=key==='left'?-1:key==='right'?1:0
+  if(side&&dialogType==='book'){if(side>0)advance();else retreat();continue}
+  if(side&&el instanceof HTMLInputElement&&el.type==='range'){
+   el.value=String(Number(el.value)+side*5);el.dispatchEvent(new Event('input',{bubbles:true}));continue
+  }
+  if(side&&el instanceof HTMLSelectElement){
+   const choices=[...el.options],next=choices[choices.indexOf(el.selectedOptions[0])+side]
+   if(next){el.value=next.value;el.dispatchEvent(new Event('change',{bubbles:true}));ui('move')}
+   continue
+  }
+  if(!items.length)continue
+  const step=key==='up'||key==='left'?-1:1
+  items[at<0?(step>0?0:items.length-1):(at+step+items.length)%items.length].focus({focusVisible:true} as FocusOptions)
+  ui('move')
+ }
 }
 let lastTime=performance.now(),acc=0,frameStart=0,frames=0,fps=0
 function animate(now:number){
  const delta=Math.max(0,now-lastTime)
  acc=Math.min(100,acc+delta);lastTime=now
  if(live&&panel.open)live(prefs.motion?now/1000:1.3,delta)
+ paintLineup(now)
+ steer(now)
  if(prefs.stats){
   frames++
   if(now-frameStart>=1000){fps=Math.round(frames*1000/(now-frameStart));frames=0;frameStart=now}
  }
- if(phase==='play'){
+ if(phase==='quest'){
+  quest.frame(now,delta);taps.clear()
+  $('fps').hidden=!prefs.stats
+  if(prefs.stats)$('fps').textContent=fps?fps+' FPS':'Measuring FPS'
+ }else if(phase==='play'){
   while(acc>=1000/60){
    acc-=1000/60
    if(online){
     if(pending.length>240){socket?.close();break}
-    const m=mask(0)|mask(1),f=[++seq,m]
+    const m=mine(),f=[++seq,m]
     batch.push(f);pending.push(f)
     if(batch.length===2||m!==state.p[seat].last){send({type:'input',batch});batch=[]}
     if(!state.dead&&state.epoch===lastEpoch)tick(state,seat?[0,m]:[m,0])
    }else if(!panel.open){
-    const prev=muted||!audio||!prefs.master||!prefs.effects?null:predictCopy(state)
+    const prev=muted||!prefs.master||!prefs.effects?null:predictCopy(state)
     if(solo){
-     const input=mask(0)|mask(1)
+     const input=mine()
      const other=device(state,1-seat)
      const assist=other?.k==='swap'||(other?.k==='dial'&&scene(state).puzzle==='sync')?input&USE:0
      tick(state,seat?[assist,input]:[input,assist])
-    }else tick(state,[mask(0),mask(1)])
+    }else tick(state,[mask(0)|padBits(0)|touch.mask,mask(1)|padBits(1)])
     if(prev)effects(prev,state)
     if(state.finish===30){won();break}
    }
@@ -633,8 +763,38 @@ function animate(now:number){
  requestAnimationFrame(animate)
 }
 requestAnimationFrame(animate)
-window.addEventListener('hashchange',()=>{if(phase==='home'&&location.hash.length>1)join(location.hash.slice(1))})
-if(location.hash.length>1)join(location.hash.slice(1))
+// Story mode hands the page these few things and runs itself from there.
+const questKeys=(players:number)=>{
+ const row=(i:number)=>{
+  const who=players>1?i:0,device=using[who],f=families[who]
+  if(device==='touch')return ''
+  const keys:Glyph[][]=device==='pad'?[[`${f}_move`],[`${f}_a`],[`${f}_x`],[`${f}_b`],[`${f}_y`],[`${f}_lb`]]:i?[['left','right'],['up'],['down'],['k'],['l'],['shift']]:[['a','d'],['w'],['e'],['f'],['g'],['s']]
+  return '<span>'+['Move','Jump','Attack','Roll','Spell','Trade'].map((label,n)=>' &nbsp; '+keys[n].map(k=>glyph(k,spoken(k))).join('')+' '+label).join('')+'</span>'
+ }
+ $('keys').innerHTML=row(0)+(players>1?row(1):'')
+ if(using[0]==='touch'&&players<2)showTouch({use:'Attack',dash:true,ward:true,drop:true,swap:false,color:'#ffd98a'},()=>{})
+ else hideTouch()
+}
+let questPlayers=1
+quest.setup({modal,close,open:()=>panel.open,dialog:()=>dialogType,toast,btn,read,save,canvas:document.querySelector<HTMLCanvasElement>('#game canvas')!,motion:()=>prefs.motion,
+ masks:()=>[mask(0)|padBits(0)|touch.mask,mask(1)|padBits(1),mine()],
+ show:(chapter,title,players)=>{
+  phase='quest';questPlayers=players;lastTime=performance.now()
+  document.body.classList.add('playing','questing');$('home').hidden=true;$('game').hidden=false
+  $('chapter').textContent=chapter;$('title').textContent=title
+  share(players<2);if(players>1&&using[1]==='touch')using[1]='keys'
+  controls=()=>questKeys(questPlayers);controls()
+ },
+ stat:text=>{if($('stat').textContent!==text)$('stat').textContent=text},
+ home:message=>{document.body.classList.remove('questing');home(message)},
+ actKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_lb`):i?'Right Shift':'S'})
+const follow=()=>{
+ if(phase!=='home'||location.hash.length<2)return
+ const code=location.hash.slice(1)
+ if(code.startsWith('story-'))quest.openOnline('join',code.slice(6).toUpperCase().replace(/[^A-Z0-9]/g,''));else join(code)
+}
+window.addEventListener('hashchange',follow)
+if(location.hash.length>1)follow()
 else try{
  const cached=JSON.parse(sessionStorage.getItem('tide-room')||'null')
  if(cached?.token){token=cached.token;id=cached.id;connect('resume')}
