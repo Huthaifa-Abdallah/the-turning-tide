@@ -90,7 +90,7 @@ function cue(name:Parameters<typeof ui>[0]){hush=performance.now();ui(name)}
 document.addEventListener('click',e=>{
  const el=(e.target as Element).closest?.('button,label.hero,label.check,select')
  if(!el||el.closest('#touch')||performance.now()-hush<80)return
- ui(el.matches('#cancel,#quit,#exit,#end,#rclose,#stay')?'back':el.matches('.gold,#pick')?'confirm':el.matches('.tabs button,label,.rtab,#sound,.face')?'toggle':'press')
+ ui(el.matches('#cancel,#quit,#exit,#end,#rclose,#stay')?'back':el.matches('.gold,#pick,#go,#host')?'confirm':el.matches('.modes button,#story,label,.rtab,#sound,.face')?'toggle':'press')
 })
 const btn=(id:string,label:string,cls='action gold')=>'<button class="'+cls+'" id="'+id+'">'+label+'</button>'
 const cancel=btn('cancel','Back','local')

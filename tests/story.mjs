@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 const root=process.env.TEST_URL||'http://127.0.0.1:4173'
-const br=await chromium.launch({channel:'chrome',headless:true})
+const br=await chromium.launch({channel:'chrome',headless:true,args:['--disable-gpu','--disable-extensions']})
 const errors=[]
 async function open(query=''){
  const ctx=await br.newContext({viewport:{width:1280,height:760},serviceWorkers:'block'})
@@ -41,7 +41,7 @@ try{
  await a.keyboard.press('Escape')
  await a.waitForSelector('text=Leave the climb?')
  await a.click('#qleave');await a.waitForSelector('#home:visible')
- await a.close()
+ await a.context().close()
  console.log('Solo climb, champion choice, first fight and leaving passed.')
  // The stall on the last stage stands near the start: walk to it and open it.
  const b=await open('?stage=8')
@@ -52,7 +52,7 @@ try{
  assert.equal(await b.locator('.goods .ware').count(),7)
  assert.equal(await b.locator('.goods .ware.can').count()+await b.locator('#qbuy:enabled').count(),0,'nothing can be bought with an empty purse')
  await b.click('#qback')
- await b.close()
+ await b.context().close()
  // The camp after a stage shows the road map and what happened, and climbing on starts the next stage.
  const c=await open('?stage=3')
  await c.click('#story');await c.click('#local');await c.click('#qgo');await c.waitForSelector('#game:visible')
@@ -74,7 +74,7 @@ try{
  await c.waitForSelector('text=The princess is free',{timeout:30000})
  if(process.env.SHOTS)await c.screenshot({path:process.env.SHOTS+'/ending.png'})
  await c.click('#qhome');await c.waitForSelector('#home:visible')
- await c.close()
+ await c.context().close()
  console.log('The trader’s stall, the camp map, saving and the ending passed.')
  // A party of two in an online room.
  const host=await open('?stage=1'),guest=await open('?stage=1')
@@ -104,7 +104,7 @@ try{
  assert.equal(await seen(host),await seen(guest),'both players hold the same stage, party and purses')
  // The guest drops out and comes back to the same seat.
  await guest.reload();await guest.waitForSelector('#home:visible')
- await host.close();await guest.close()
+ await host.context().close();await guest.context().close()
  console.log('A party of two picked champions, started and fought together.')
  console.log(JSON.stringify(errors))
  assert.deepEqual(errors,[])

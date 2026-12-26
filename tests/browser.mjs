@@ -161,7 +161,7 @@ try{
   window.pads=[];navigator.getGamepads=()=>window.pads
   window.pad=(i,buttons=[],axes=[0,0,0,0],id='Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)')=>{window.pads[i]={index:i,id,connected:true,mapping:'standard',axes,buttons:Array.from({length:17},(_,k)=>({pressed:buttons.includes(k),value:+buttons.includes(k)}))}}
  }
- const frames=p=>p.evaluate(()=>new Promise(r=>{let k=0;const f=()=>++k>8?r():requestAnimationFrame(f);requestAnimationFrame(f)}))
+ const frames=p=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
  const press=async(p,button)=>{await p.evaluate(b=>window.pad(0,[b]),button);await frames(p);await p.evaluate(()=>window.pad(0));await frames(p)}
  const c=await open()
  await c.addInitScript(virtual);await c.goto(root)
@@ -180,7 +180,9 @@ try{
  assert.equal(await c.locator('dialog[open]').count(),0)
  await c.evaluate(()=>window.pad(0,[0],[0,0,0,0],'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'))
  await c.waitForSelector('#keys svg[aria-label="Cross"]')
- await c.evaluate(()=>window.pad(0));await press(c,9);await press(c,13);await press(c,0)
+ await c.evaluate(()=>window.pad(0));await press(c,9);await press(c,13)
+ await c.waitForTimeout(480)
+ await press(c,0)
  await c.waitForSelector('#home:visible')
  await press(c,13);await press(c,13)
  assert.ok(await c.evaluate(()=>document.activeElement.closest('.play-options')!==null),'the controller walks the main menu')
