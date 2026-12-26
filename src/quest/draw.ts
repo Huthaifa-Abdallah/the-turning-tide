@@ -7,6 +7,21 @@ import {TRAITOR,CAPTAIN,KING,BRUTE,HOWL,BEG,GNASH,BLOOM,IMP,WISP,REN,WARDEN,CRAT
 type Ctx=CanvasRenderingContext2D
 const files:Record<string,[string,number,number]>={temple:['/temple.png',0,1],valley:['/moon.png',0,1],sea:['/eclipse.png',0,1],belfry:['/belfry.png',0,1],forge:['/realms.png',0,.5],spire:['/realms.png',.5,.5]}
 const art:Record<string,HTMLImageElement>={}
+const pixelArt=new Map<HTMLImageElement,HTMLCanvasElement>()
+// Prepare small, crisp sprites once. The original assets remain available for menus.
+function pixelSprite(im:HTMLImageElement):HTMLCanvasElement{
+ const cached=pixelArt.get(im)
+ if(cached)return cached
+ const canvas=document.createElement('canvas')
+ const scale=Math.min(1,96/Math.max(im.naturalWidth,im.naturalHeight))
+ canvas.width=Math.max(1,Math.round(im.naturalWidth*scale))
+ canvas.height=Math.max(1,Math.round(im.naturalHeight*scale))
+ const context=canvas.getContext('2d')!
+ context.imageSmoothingEnabled=false
+ context.drawImage(im,0,0,canvas.width,canvas.height)
+ pixelArt.set(im,canvas)
+ return canvas
+}
 // Painted sprites cut from the generated sheets (see ART.md). Anything that fails to load falls back to a shape drawn in code.
 const sprites=['ren','wisp','brute','howler','warden','beggle','gnasher','bloom','imp','bat','morrath','pim','stall','tobin','folk','cage','crate','spikes','blade','rune','well','heart','pad']
 export function loadQuestArt(){
@@ -18,7 +33,7 @@ function put(c:Ctx,name:string,x:number,y:number,h:number,flip=1,alpha=1){
  const im=art[name]
  if(!im?.naturalWidth)return false
  const wd=h*im.naturalWidth/im.naturalHeight
- c.save();c.translate(Math.round(x),Math.round(y));c.scale(flip,1);c.globalAlpha*=alpha;c.imageSmoothingEnabled=true;c.drawImage(im,-wd/2,-h,wd,h);c.restore()
+ c.save();c.translate(Math.round(x),Math.round(y));c.scale(flip,1);c.globalAlpha*=alpha;c.imageSmoothingEnabled=false;c.drawImage(pixelSprite(im),-wd/2,-h,wd,h);c.restore()
  return true
 }
 const pi=Math.PI
@@ -118,17 +133,17 @@ function champion(c:Ctx,h:number,x:number,y:number,face:number,t:number,pose:obj
 // A creature is one picture. Drawing it in strips lets parts of it move on their own:
 // 'cloak' sways the hem, 'root' sways the head of something planted, 'flap' beats what sticks out to the sides, 'tail' ripples what trails behind.
 function warp(c:Ctx,im:HTMLImageElement,x:number,y:number,wd:number,h:number,mode:string,t:number,amt:number){
- const n=16,iw=im.naturalWidth,ih=im.naturalHeight
- c.imageSmoothingEnabled=true
- if(!amt||!mode){c.drawImage(im,x,y,wd,h);return}
+ const pixels=pixelSprite(im),n=16,iw=pixels.width,ih=pixels.height
+ c.imageSmoothingEnabled=false
+ if(!amt||!mode){c.drawImage(pixels,x,y,wd,h);return}
  for(let k=0;k<n;k++){
   const u=k/(n-1)
   if(mode==='cloak'||mode==='root'){
    const pull=mode==='cloak'?Math.pow(u,1.7):Math.pow(1-u,1.5),off=Math.sin(t*4.2-u*3.4)*amt*pull
-   c.drawImage(im,0,k*ih/n,iw,ih/n+1,x+off,y+k*h/n,wd,h/n+1)
+   c.drawImage(pixels,0,k*ih/n,iw,ih/n+1,x+Math.round(off),y+k*h/n,wd,h/n+1)
   }else{
    const side=Math.abs(u-.5)*2,off=mode==='flap'?Math.sin(t)*amt*side*side:Math.sin(t*9-u*5)*amt*(1-u)
-   c.drawImage(im,k*iw/n,0,iw/n+1,ih,x+k*wd/n,y+off,wd/n+1,h)
+   c.drawImage(pixels,k*iw/n,0,iw/n+1,ih,x+k*wd/n,y+Math.round(off),wd/n+1,h)
   }
  }
 }
@@ -171,7 +186,7 @@ function foe(c:Ctx,s:S,f:Foe,t:number){
   c.scale((1+breath-hop*.7)*(.82+.18*bloom),(1-breath+hop)*(.82+.18*bloom))
   const mode=f.k===WISP?'tail':f.k===BEG?'flap':f.k===BLOOM||f.k===IMP?'root':f.k===GNASH?'':'cloak'
   const amt=f.k===BEG?10:f.k===WISP?5:f.k===BLOOM?(shut?2:7):f.k===IMP?3:f.k===KING?9:f.k===BRUTE||f.k===CAPTAIN?4:6
-  if(rush)for(const k of [2,1]){c.globalAlpha*=.3;c.drawImage(im,-wd/2-18*k,-h/2,wd,h);c.globalAlpha/=.3}
+  if(rush)for(const k of [2,1]){c.globalAlpha*=.3;c.imageSmoothingEnabled=false;c.drawImage(pixelSprite(im),-wd/2-18*k,-h/2,wd,h);c.globalAlpha/=.3}
   warp(c,im,-wd/2,-h/2,wd,h,mode,f.k===BEG?t*(f.st===1?34:22)+f.e:t+f.e,rolling?0:amt)
   c.restore()
   // A Beggle flying off with coins shows what it took.
@@ -422,6 +437,39 @@ function wrap(c:Ctx,text:string,max:number){
 function puff(v:View,x:number,y:number,count:number){
  for(let k=0;k<count;k++)v.sparks.push({x:x+(Math.random()-.5)*18,y:y-2,vx:(Math.random()-.5)*2.6,vy:-Math.random()*1.4,t:0,life:14+Math.random()*10,col:'#c9d3e6',r:3+Math.random()*3})
 }
+// Tile only the visible section so long Story levels stay inexpensive to draw.
+function stone(c:Ctx,x:number,y:number,width:number,height:number,rock:string[],cam:number,cy:number){
+ const [body,lip,dark]=rock
+ const left=Math.max(x,cam-8),right=Math.min(x+width,cam+1288)
+ const top=Math.max(y,cy-8),bottom=Math.min(y+height,cy+728)
+ if(left>=right||top>=bottom)return
+ c.save()
+ c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip()
+ c.fillStyle=body;c.fillRect(left,top,right-left,bottom-top)
+ const firstRow=Math.max(0,Math.floor((top-y)/24))
+ for(let row=firstRow;y+row*24<bottom;row++){
+  const yy=y+row*24,offset=row%2?27:0
+  const firstCol=Math.floor((left-x-offset)/54)
+  for(let col=firstCol;x+offset+col*54<right;col++){
+   const xx=x+offset+col*54
+   c.fillStyle=dark;c.fillRect(xx,yy,54,24)
+   c.fillStyle=body;c.fillRect(xx+2,yy+2,50,20)
+   c.fillStyle='#ffffff14';c.fillRect(xx+3,yy+2,47,2)
+   c.fillStyle='#00000030';c.fillRect(xx+4,yy+18,45,3)
+   if((row+col)%3===0){c.fillStyle='#ffffff12';c.fillRect(xx+9,yy+8,12,2)}
+  }
+ }
+ if(y>=cy-8&&y<=cy+728){
+  c.fillStyle=dark;c.fillRect(x,y,width,10)
+  c.fillStyle=lip;c.fillRect(x,y,width,4)
+  c.fillStyle='#ffffff55';c.fillRect(x,y,width,1)
+  for(let xx=x+12;xx<x+width;xx+=46){
+   if(xx<left-20||xx>right)continue
+   c.fillStyle=lip;c.fillRect(xx,y+4,14,3)
+  }
+ }
+ c.restore()
+}
 export function drawQuest(c:Ctx,s:S,v:View,now:number){
  const t=now/1000,st=stages[s.lv],w=world(s),cam=Math.round(s.cam),cy=Math.round(v.cy)
  c.setTransform(1,0,0,1,0,0);c.imageSmoothingEnabled=false
@@ -429,31 +477,25 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
  const [src,top,part]=files[st.bg],im=art[src]
  if(im?.naturalWidth){
   // The painting is wider than the screen and slides slowly as the party walks.
-  const sh=im.naturalHeight*part,dw=1640,dh=dw*sh/im.naturalWidth,room=dw-1280
-  c.drawImage(im,0,im.naturalHeight*top,im.naturalWidth,sh,-room*Math.min(1,cam/Math.max(1,w.w-1280)),Math.min(0,(720-dh)*.4)-Math.max(-40,Math.min(40,cy*.08)),dw,Math.max(dh,720))
+  const sh=im.naturalHeight*part
+  const scale=Math.max(1640/im.naturalWidth,800/sh)
+  const dw=im.naturalWidth*scale,dh=sh*scale,room=dw-1280
+  const offset=Math.min(1,Math.max(0,cam/Math.max(1,w.w-1280)))
+  const backgroundY=(720-dh)/2-Math.max(-24,Math.min(24,cy*.04))
+  c.drawImage(im,0,im.naturalHeight*top,im.naturalWidth,sh,-room*offset,backgroundY,dw,dh)
  }
- c.fillStyle=st.tint;c.fillRect(0,0,1280,720)
- const shade=c.createLinearGradient(0,380,0,720);shade.addColorStop(0,'#04071800');shade.addColorStop(1,'#040718cc');c.fillStyle=shade;c.fillRect(0,380,1280,340)
+ c.save();c.globalAlpha=s.lv===5?.8:.62;c.fillStyle=st.tint;c.fillRect(0,0,1280,720);c.restore()
+ const shade=c.createLinearGradient(0,380,0,720);shade.addColorStop(0,'#04071800');shade.addColorStop(1,'#04071877');c.fillStyle=shade;c.fillRect(0,380,1280,340)
  c.save()
  if(v.shake>0)c.translate(Math.sin(now/13)*v.shake,Math.cos(now/17)*v.shake)
  c.translate(-cam,-cy)
- const [body,lip,dark]=st.rock
  // Under a roof it is dark: caves and tunnels are shaded before the rock is drawn around them.
  for(const [x0,x1,y] of w.roofs)if(x1>cam&&x0<cam+1280){c.fillStyle='#03061aa8';c.fillRect(x0,y,x1-x0,under(w,(x0+x1)/2,y+20)-y)}
  for(const [x0,y,wd,ht] of w.solids){
-  const x1=x0+wd,bottom=Math.min(y+ht,cy+730),top=Math.max(y,cy-10)
-  if(x1<cam-10||x0>cam+1290||bottom<cy-10||y>cy+730)continue
-  c.fillStyle=body;c.fillRect(x0,top,wd,bottom-top)
-  c.fillStyle=dark
-  for(let x=Math.ceil(x0/62)*62;x<x1;x+=62)c.fillRect(x,top+(top===y?10:0),2,bottom-top)
-  for(let yy=y+44+Math.max(0,Math.ceil((top-y-44)/42))*42;yy<bottom;yy+=42)c.fillRect(x0,yy,wd,2)
-  if(top===y){c.fillStyle=lip;c.fillRect(x0,y,wd,7);c.fillStyle=dark;c.fillRect(x0,y+7,wd,3)}
-  // The underside of a roof or a slab.
-  if(y+ht<cy+730){c.fillStyle=dark;c.fillRect(x0,y+ht-8,wd,8)}
+  stone(c,x0,y,wd,ht,st.rock,cam,cy)
  }
  for(const [x,y,wd] of w.ledges){
-  if(x+wd<cam||x>cam+1280)continue
-  c.fillStyle=dark;c.fillRect(x+4,y+6,wd-8,12);c.fillStyle=body;c.fillRect(x,y,wd,12);c.fillStyle=lip;c.fillRect(x,y,wd,5)
+  stone(c,x,y,wd,18,st.rock,cam,cy)
  }
  props(c,s,t,st.rock,cy)
  for(const coin of s.coins){
