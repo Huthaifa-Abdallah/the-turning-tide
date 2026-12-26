@@ -1,3 +1,4 @@
+import confetti from 'canvas-confetti'
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import {decode,predictCopy} from './wire.ts'
@@ -104,7 +105,7 @@ function music(){
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show frame rate')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[current]||'Lantern Waltz')+'</p>'+btn('ok','Done'))
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally'}[current]||'Lantern Waltz')+'</p>'+btn('ok','Done'))
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }
@@ -312,7 +313,7 @@ $('chronicle').onclick=()=>book()
 $('cast').innerHTML='<small>Meet the couriers</small><div>'+everyone.map(ch=>'<button class="face" data-id="'+ch.id+'" title="'+ch.name+', '+ch.title+'" aria-label="'+ch.name+', '+ch.title+'">'+portrait(ch.who[0],ch.who[1])+'</button>').join('')+'</div>'
 document.querySelectorAll<HTMLElement>('.face').forEach(b=>b.onclick=()=>book(pages.findIndex(q=>q.id===b.dataset.id+'-card')))
 function help(){
- modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Chronicle</b> · Meet the six couriers and read how the Turning began, from the main menu.</p></div>'+btn('ok','Got it'))
+ modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Controller</b> · Stick or D-pad to move · A jump · X use · B dash · Y ward · D-pad down drops.</p><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Chronicle</b> · Meet the six couriers and read how the Turning began, from the main menu.</p></div>'+btn('ok','Got it'))
  $('ok').onclick=close
 }
 $('help').onclick=help
@@ -362,6 +363,7 @@ function won(ready:boolean[]=[]){
  let unlock=''
  if(phase!=='won'){
   fx(430,1430,.45)
+  if(prefs.motion)void confetti({particleCount:70,spread:75,origin:{y:.65},colors:['#55eeff','#ff9852','#ffe298'],disableForReducedMotion:true})
   if(!m.arena&&good&&(m.race||unlocked()>=m.gear)&&(!best(n)||best(n)>state.t))save('best2-'+n,String(state.t))
   if(!m.race&&!m.arena){
    if(unlocked()<m.gear)unlock='Practice · gear on loan'
@@ -582,7 +584,9 @@ function animate(now:number){
    const title=m.name+'  ·  Room '+(visible.part+1)+' / '+legs.length
    if($('title').textContent!==title)$('title').textContent=title
   }
-  const label=(prefs.stats?fps+' FPS  ·  ':'')+(online?names[visible.p[seat].el]+' · '+(rtt||'<1')+' ms  /  ':'')+(m.arena?
+  $('fps').hidden=!prefs.stats
+  if(prefs.stats)$('fps').textContent=fps?fps+' FPS':'Measuring FPS'
+  const label=(online?names[visible.p[seat].el]+' · '+(rtt||'<1')+' ms  /  ':'')+(m.arena?
    clock(Math.max(0,7200-visible.t))+'  ·  '+score(visible,0)+'  —  '+score(visible,1):
    clock(visible.t)+'  ·  '+tier(visible.level,visible.t)+'  ·  '+((online?hasCP:visible.checkpoint)||visible.part?'◆ ':'')+(m.race?m.laps?'Laps  '+(f.lap0||0)+' / '+m.laps+'   ·   '+(f.lap1||0)+' / '+m.laps:'Race':'✦ '+seals(visible)+'/2')+'  ·  Try '+visible.attempt)
   if($('stat').textContent!==label)$('stat').textContent=label

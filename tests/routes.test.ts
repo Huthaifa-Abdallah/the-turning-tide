@@ -4,7 +4,7 @@ function requireTrace(n:number,frames:number[][]){
 }
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {maps,scene,profile,tier} from '../src/maps.ts'
+import {belfry,maps,scene,profile,tier} from '../src/maps.ts'
 import {create,tick,LEFT,RIGHT,JUMP,USE,WARD,DASH,type State} from '../src/sim.ts'
 
 // Plan routes with only player actions. Search takeoff timings and dash windows.
@@ -42,6 +42,11 @@ const routes:Route[]=[
   B([392,648],[730,648],[898,648],'e',[1133,648],[1151,500],[774,466]),A([382,648],[704,648],[889,648],[1131,648],[1160,500],[796,466],[575,466],[266,348],'drums',[621,301],[721,301],[1168,174]),B([725,301],[1010,174],'next'),
   A([206,534],[413,379]),B([1075,534],[863,379],'e','e','charge',[1121,282],[1183,183]),A([167,282],[87,183],'next',[213,646],[531,646],[361,500],[71,352],...Array(6).fill('e')),
   B([1074,646],[751,646],[934,500],[1206,352],...Array(5).fill('e'),'charge','cool',[830,295],[734,156]),A([452,295],[552,156])]
+]
+routes[maps.indexOf(belfry)]=[
+ A([314,660],[422,590],[565,520]),
+ B([966,660],[858,590],[715,520],'swap',[858,450],[1000,380],[1075,380],'e',[1166,310],[1023,240],[820,170]),
+ A([422,450],[280,380],[205,380],'e',[114,310],[257,240],[460,170])
 ]
 function route(level:number,seed=337){
  let s=create(level,1,0,seed)
@@ -120,7 +125,7 @@ function route(level:number,seed=337){
  if(process.env.REPLAYS&&seed===337)requireTrace(level,frames)
  return frames
 }
-maps.filter(m=>!m.arena).forEach((m,i)=>test(m.name,()=>{if(!process.env.ONLY||process.env.ONLY.split(',').includes(String(i+1)))route(i)}))
+maps.forEach((m,i)=>!m.arena&&test(m.name,()=>{if(!process.env.ONLY||process.env.ONLY.split(',').includes(String(i+1)))route(i)}))
 for(const seed of [0,9517,65535])test('Complete all three Archive routes with blade seed '+seed,()=>{
  for(let n=19;n<=21;n++)route(n,seed)
 })

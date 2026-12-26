@@ -1,7 +1,8 @@
+import * as chapel from './rendering/belfry.ts'
 import {device} from './rendering/devices.ts'
 import {courier} from './rendering/courier.ts'
 import {c,setContext,gold,dark,teal,pi,box,line,ring,shine,gem,text,badge} from './rendering/primitives.ts'
-import {scene,puzzleTitle,pigments,pigmentInk,isMix,pickups,W,H,type Obj,type Profile} from './maps.ts'
+import {belfry,scene,puzzleTitle,pigments,pigmentInk,isMix,pickups,W,H,type Obj,type Profile} from './maps.ts'
 import {bladeAt,colors,door,device as focused,enemy,active,type State,type Player} from './sim.ts'
 const canvas=document.querySelector('canvas')!
 const screen=canvas.getContext('2d',{alpha:false})!
@@ -71,18 +72,21 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
  const t=opt.motion?now/1000:0,m=scene(s)
  const biome=m.race?(s.level-12)%3:m.puzzle?(s.part+s.level)%3:m.zone
  const accent=m.race?['#ffdf80','#ffad8c','#a2f8ff'][biome]:['#82edc7','#ffc281','#b5c7ff','#f2a7ff','#ffda7c','#84ffdc','#80ebff'][m.zone]
- const key=[s.level,s.part,opt.contrast,atlas.naturalWidth,bg.naturalWidth,eclipse.naturalWidth].join('/')
+ const art=m===belfry?chapel.backdrop():null
+ const key=[art?.complete&&art.naturalWidth,s.level,s.part,opt.contrast,atlas.naturalWidth,bg.naturalWidth,eclipse.naturalWidth].join('/')
  if(key!==cached){
  cached=key;setContext(cache.getContext('2d')!)
  box(0,0,W,H,dark)
- if(eclipse.naturalWidth&&(m.arena||s.level===18||m.puzzle&&biome===0))c.drawImage(eclipse,0,0,W,H)
+ if(art?.complete&&art.naturalWidth)c.drawImage(art,0,0,W,H)
+ else if(eclipse.naturalWidth&&(m.arena||s.level===18||m.puzzle&&biome===0))c.drawImage(eclipse,0,0,W,H)
  else if(atlas.naturalWidth&&biome!==0){
   const h=atlas.naturalHeight/2
   if(biome===3){c.save();c.translate(W,0);c.scale(-1,1)}
   c.drawImage(atlas,0,biome===1?0:h,atlas.naturalWidth,h,W*-0.01,0,W*1.02,H)
   if(biome===3)c.restore()
  }else if(bg.naturalWidth)c.drawImage(bg,0,0,W,H)
- box(0,0,W,H,['#06142895','#321023a8','#12173aa1','#390c3eb7','#041a3177','#0b112d88','#080e256b'][m.zone])
+ if(art)box(0,0,W,H,'#03092445')
+ else box(0,0,W,H,['#06142895','#321023a8','#12173aa1','#390c3eb7','#041a3177','#0b112d88','#080e256b'][m.zone])
  if(opt.contrast)box(0,0,W,H,'#01051ca8')
  if(m.race){
   for(const y of [0,345]){
@@ -97,6 +101,7 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
  }
  if(m.race){box(0,343,W,4,gold);box(0,348,W,2,dark)}
  for(const o of m.items)if(o.k==='rock'){
+  if(art){chapel.ledge(o,opt.contrast);continue}
   masonry(o.x,o.y,o.w,36)
   if(m.zone>=4){
    box(o.x,o.y+6,o.w,23,'#0c1429dd')
@@ -121,16 +126,19 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
  if(m.zone===2||m.zone===3){
   for(let a=0;a<3;a++)ring(640,400,240+a*38,'#d1a5ff44',2)
  }
- if(opt.motion)for(let n=0;n<42;n++)box((n*67+t*9)%W,H-((t*13+n*59)%H),2,2,n%2?gold:accent)
+ if(art)chapel.atmosphere(t)
+ else if(opt.motion)for(let n=0;n<42;n++)box((n*67+t*9)%W,H-((t*13+n*59)%H),2,2,n%2?gold:accent)
  m.end.forEach(([x,y],i)=>{
+  if(art)return chapel.portal(x,y,i,s)
   arch(x,y,colors[i],door(s,m.race?i:s.p[0].el===i?0:1),s.finish,i)
   if(!active(s,m.needs)){
    box(x-11,y-32,22,15,dark);ring(x,y-34,6,gold,3);box(x-9,y-32,18,14,gold);box(x-2,y-28,4,7,dark)
   }
   if(m.race)for(let j=0;j<7;j++)for(let k=0;k<2;k++)box(x-42+k*9,y-98+j*9,9,9,(k+j)%2?dark:'#fff')
  })
- for(const o of m.items)if(o.k==='ember'||o.k==='rain')liquid(o,o.y,t)
+ if(!art)for(const o of m.items)if(o.k==='ember'||o.k==='rain')liquid(o,o.y,t)
  m.items.forEach((o,j)=>{
+  if(art)return chapel.relic(o,s,t)
   if(o.k==='ember'||o.k==='rain')return
   device(o,j,s,t)
   const {x,y,k}=o
@@ -199,7 +207,8 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
  }
  for(const [i,p] of s.p.entries()){
   if(p.down){badge(m.arena?m.start[i][0]:90,m.arena?605:i?560:216,'Respawning',colors[i]);continue}
-  courier(p,i,t,p.face,s.dead,profiles[i].skin)
+  if(art)chapel.spirit(p,i,profiles[i].skin,t,s.dead)
+  else courier(p,i,t,p.face,s.dead,profiles[i].skin)
   if(m.arena){
    if(s.t-s.flags['hit'+i]<8)ring(p.x,p.y-24,30,'#fff0f4',5)
    box(p.x-26,p.y-86,52,10,dark)

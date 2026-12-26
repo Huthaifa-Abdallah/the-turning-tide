@@ -67,6 +67,15 @@ try{
  await a.click('#go');await a.waitForTimeout(700)
  await shot(a,'game')
  await a.click('#quit');await a.click('#exit')
+ await a.click('#solo');await a.selectOption('#level','26');await a.click('#go')
+ await a.waitForSelector('#title:has-text("The Drowned Belfry")')
+ // Wait for the turquoise shaft of light beside the bell, even on a cold load.
+ await a.waitForFunction(()=>{
+  const ctx=document.querySelector('.stage canvas').getContext('2d')
+  return ctx.getImageData(720,60,1,1).data[1]>110
+ })
+ await shot(a,'belfry')
+ await a.keyboard.press('Tab');await a.click('#quit');await a.click('#exit')
  if(process.env.SHOTS)for(const n of [3,7,11,19,20,21]){
   await a.click('#local');await a.selectOption('#level',String(n));await a.click('#go')
   await a.waitForTimeout(380);await shot(a,'stage'+n);await a.click('#quit');await a.click('#exit')
@@ -84,8 +93,9 @@ try{
  await a.click('#edit');await a.fill('#nickname0','Empress');await a.click('#saveHero')
  await b.goto(root+'/#'+code);await b.click('#enter')
  await a.waitForSelector('#ready:enabled');await b.waitForSelector('text=Empress')
- await a.selectOption('#level','2')
- await b.waitForSelector('text=Borrowed Weather')
+ await a.selectOption('#level','2');await b.waitForSelector('text=Borrowed Weather')
+ await a.selectOption('#level','26')
+ await b.waitForSelector('text=The Drowned Belfry')
  await a.click('#ready');await b.click('#ready')
  await Promise.all([a,b].map(p=>p.waitForSelector('#game:visible')))
  await a.keyboard.down('d');await a.waitForTimeout(460);await a.keyboard.up('d')
