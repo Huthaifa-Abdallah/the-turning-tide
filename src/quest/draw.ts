@@ -2,11 +2,26 @@
 // Champions use the game's own sprites. Foes, the trader and the props are drawn here in code.
 import {hero} from '../heroes.ts'
 import {stages,heroWho,heroTint,heroName,kits,spellName,foeName} from './story.ts'
-import {world,radius,bladeAt,dropY,CRUMBLE,HEARTS,STAGES,type S,type Foe,type Shot} from './sim.ts'
+import {world,radius,threat,open as isOpen,bladeAt,dropY,CRUMBLE,HEARTS,STAGES,type S,type Foe,type Shot} from './sim.ts'
 import {TRAITOR,CAPTAIN,KING,BRUTE,HOWL,BEG,GNASH,BLOOM,IMP,WISP,REN,WARDEN,CRATE,JET,under,moverX,targetY,batX} from './world.ts'
 type Ctx=CanvasRenderingContext2D
 const files:Record<string,[string,number,number]>={temple:['/temple.png',0,1],valley:['/moon.png',0,1],sea:['/eclipse.png',0,1],belfry:['/belfry.png',0,1],forge:['/realms.png',0,.5],spire:['/realms.png',.5,.5]}
 const art:Record<string,HTMLImageElement>={}
+const pixelArt=new Map<HTMLImageElement,HTMLCanvasElement>()
+// Prepare small, crisp sprites once. The original assets remain available for menus.
+function pixelSprite(im:HTMLImageElement):HTMLCanvasElement{
+ const cached=pixelArt.get(im)
+ if(cached)return cached
+ const canvas=document.createElement('canvas')
+ const scale=Math.min(1,96/Math.max(im.naturalWidth,im.naturalHeight))
+ canvas.width=Math.max(1,Math.round(im.naturalWidth*scale))
+ canvas.height=Math.max(1,Math.round(im.naturalHeight*scale))
+ const context=canvas.getContext('2d')!
+ context.imageSmoothingEnabled=false
+ context.drawImage(im,0,0,canvas.width,canvas.height)
+ pixelArt.set(im,canvas)
+ return canvas
+}
 // Painted sprites cut from the generated sheets (see ART.md). Anything that fails to load falls back to a shape drawn in code.
 const sprites=['ren','wisp','brute','howler','warden','beggle','gnasher','bloom','imp','bat','morrath','pim','stall','tobin','folk','cage','crate','spikes','blade','rune','well','heart','pad']
 export function loadQuestArt(){
@@ -18,12 +33,16 @@ function put(c:Ctx,name:string,x:number,y:number,h:number,flip=1,alpha=1){
  const im=art[name]
  if(!im?.naturalWidth)return false
  const wd=h*im.naturalWidth/im.naturalHeight
- c.save();c.translate(Math.round(x),Math.round(y));c.scale(flip,1);c.globalAlpha*=alpha;c.imageSmoothingEnabled=true;c.drawImage(im,-wd/2,-h,wd,h);c.restore()
+ c.save();c.translate(Math.round(x),Math.round(y));c.scale(flip,1);c.globalAlpha*=alpha;c.imageSmoothingEnabled=false;c.drawImage(pixelSprite(im),-wd/2,-h,wd,h);c.restore()
  return true
 }
 const pi=Math.PI
 export type Spark={x:number,y:number,vx:number,vy:number,t:number,life:number,col:string,r:number}
-export type View={sparks:Spark[],line:null|{name:string,col:string,text:string,age:number},banner:null|{top:string,main:string,sub:string,age:number},hint:string,me:number[],names:string[],shake:number,flash:number,cy:number}
+export type View={sparks:Spark[],line:null|{name:string,col:string,text:string,age:number},banner:null|{top:string,main:string,sub:string,age:number},hint:string,me:number[],names:string[],shake:number,flash:number,cy:number,
+ // Combat feedback. words float up from a blow, rings open around it, blame says what took the last heart, sting is the red edge on the side it came from.
+ // swung and recoil hold the moment of each player's last heavy blow and last blocked one. tide is set when the Tide, not a foe, ended the stage.
+ words:{x:number,y:number,text:string,col:string,age:number,size:number}[],rings:{x:number,y:number,r:number,col:string,age:number}[],
+ blame:null|{title:string,tip:string,age:number},sting:{side:number,age:number},swung:number[],recoil:number[],tide:boolean}
 function glow(c:Ctx,x:number,y:number,r:number,col:string){
  const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
 }
@@ -109,7 +128,7 @@ function weapon(c:Ctx,kind:number,a:number,t:number,col:string){
  }
 }
 // Remembered from the last frame for each player, to catch a landing and to space out puffs of dust.
-const wasUp:boolean[]=[],landed:number[]=[],dusted:number[]=[],hearts:number[]=[],struck:number[]=[]
+const wasUp:boolean[]=[],landed:number[]=[],dusted:number[]=[],hearts:number[]=[],struck:number[]=[],fell:number[]=[],weight:number[]=[]
 function champion(c:Ctx,h:number,x:number,y:number,face:number,t:number,pose:object,alpha=1){
  const [seat,skin]=heroWho[h]
  c.save();c.translate(Math.round(x),Math.round(y));c.scale(face,1);c.globalAlpha=alpha
@@ -118,29 +137,78 @@ function champion(c:Ctx,h:number,x:number,y:number,face:number,t:number,pose:obj
 // A creature is one picture. Drawing it in strips lets parts of it move on their own:
 // 'cloak' sways the hem, 'root' sways the head of something planted, 'flap' beats what sticks out to the sides, 'tail' ripples what trails behind.
 function warp(c:Ctx,im:HTMLImageElement,x:number,y:number,wd:number,h:number,mode:string,t:number,amt:number){
- const n=16,iw=im.naturalWidth,ih=im.naturalHeight
- c.imageSmoothingEnabled=true
- if(!amt||!mode){c.drawImage(im,x,y,wd,h);return}
+ const pixels=pixelSprite(im),n=16,iw=pixels.width,ih=pixels.height
+ c.imageSmoothingEnabled=false
+ if(!amt||!mode){c.drawImage(pixels,x,y,wd,h);return}
  for(let k=0;k<n;k++){
   const u=k/(n-1)
   if(mode==='cloak'||mode==='root'){
    const pull=mode==='cloak'?Math.pow(u,1.7):Math.pow(1-u,1.5),off=Math.sin(t*4.2-u*3.4)*amt*pull
-   c.drawImage(im,0,k*ih/n,iw,ih/n+1,x+off,y+k*h/n,wd,h/n+1)
+   c.drawImage(pixels,0,k*ih/n,iw,ih/n+1,x+Math.round(off),y+k*h/n,wd,h/n+1)
   }else{
    const side=Math.abs(u-.5)*2,off=mode==='flap'?Math.sin(t)*amt*side*side:Math.sin(t*9-u*5)*amt*(1-u)
-   c.drawImage(im,k*iw/n,0,iw/n+1,ih,x+k*wd/n,y+off,wd/n+1,h)
+   c.drawImage(pixels,k*iw/n,0,iw/n+1,ih,x+k*wd/n,y+Math.round(off),wd/n+1,h)
   }
  }
 }
 // Per kind: which picture, how tall it is drawn and how far its middle sits above the foe's own point.
 const pic=['ren','wisp','brute','howler','beggle','gnasher','','brute','morrath','warden','bloom','imp'],tall=[100,54,164,112,78,84,0,200,360,104,112,84],lift=[0,0,22,6,0,14,0,30,0,12,16,42]
+// How far each rush carries, so the marks on the ground tell the truth.
+const lane:Record<number,number>={[REN]:200,[WISP]:150,[BRUTE]:265,[CAPTAIN]:265,[WARDEN]:200,[GNASH]:230,[TRAITOR]:250}
+// The warning before an attack: a red mark over the head, a ring that closes on the body as the moment comes, and arrows along the path of a rush.
+function warning(c:Ctx,f:Foe,t:number,top:number){
+ const th=threat(f)
+ if(!th)return
+ const r=radius(f.k),p=th.p,mid=f.y-(f.k===TRAITOR||f.k===IMP?28:0)
+ c.save();c.lineCap='round';c.lineJoin='round'
+ if(th.how==='dash'&&lane[f.k]){
+  const low=f.k===REN||f.k===WISP,dx=low?f.ax:Math.sign(f.ax)||1,dy=low?f.ay:0
+  c.save();c.translate(f.x,mid);c.rotate(Math.atan2(dy,dx))
+  for(let at=r+22,k=0;at<lane[f.k];at+=30,k++){
+   const lit=at/lane[f.k]<p
+   for(const [w,col] of [[8,'#12030a'],[4,lit?'#ff4a5a':'#ff9aa4']] as [number,string][]){c.globalAlpha=lit?.95:.35;c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(at-7,-10);c.lineTo(at+3,0);c.lineTo(at-7,10);c.stroke()}
+  }
+  c.restore()
+ }
+ if(th.how==='slam'){
+  // His claws are coming down: the ground under him lights up to where the waves start.
+  c.globalAlpha=.3+.6*p;c.fillStyle='#ff4a5a';c.fillRect(f.x-150*p,f.gy-7,300*p,7)
+  c.strokeStyle='#ff4a5a';c.lineWidth=4;for(const side of [-1,1]){c.beginPath();c.moveTo(f.x+side*(150*p+8),f.gy-20);c.lineTo(f.x+side*(150*p+20),f.gy-10);c.lineTo(f.x+side*(150*p+8),f.gy);c.stroke()}
+ }
+ c.globalAlpha=.35+.65*p;c.strokeStyle='#ff4a5a';c.lineWidth=2+2*p;c.beginPath();c.arc(f.x,mid,r*(2.3-1.05*p)+6,0,2*pi);c.stroke()
+ const pop=1+Math.max(0,.2-p)*2.5
+ c.globalAlpha=1;c.translate(f.x,top-16);c.scale(pop,pop)
+ c.fillStyle='#ff4a5a';c.strokeStyle='#12030a';c.lineWidth=4;c.beginPath();c.moveTo(0,-19);c.lineTo(17,11);c.lineTo(-17,11);c.closePath();c.stroke();c.fill()
+ c.fillStyle='#fff';c.fillRect(-2,-9,4,11);c.fillRect(-2,4,4,4)
+ c.restore()
+}
+// Three gold stars turning over the head: this foe is open.
+function dizzy(c:Ctx,x:number,y:number,t:number){
+ for(let k=0;k<3;k++){
+  const a=t*5+k*2.09,sx=x+Math.cos(a)*24,sy=y+Math.sin(a)*7
+  c.beginPath();for(let q=0;q<10;q++){const rr=q%2?3:7;c.lineTo(sx+Math.sin(q*pi/5)*rr,sy-Math.cos(q*pi/5)*rr)}
+  c.closePath();c.fillStyle='#ffd24a';c.strokeStyle='#3a2408';c.lineWidth=2;c.stroke();c.fill()
+ }
+}
+// The Warden's guard as a plate of light on the side that stops blows. It is faint on the walk, bright once raised, and gone while it stands open.
+function guardArc(c:Ctx,f:Foe,t:number){
+ if(f.k!==WARDEN||f.st===2||f.born>0)return
+ const up=f.st===3?Math.min(1,f.t/14):f.st===1?1:0,r=radius(WARDEN)+20+up*6,wide=.8+up*.4
+ c.save();c.translate(f.x,f.y-8);c.scale(f.ax<0?-1:1,1);c.lineCap='round'
+ for(const [w,col,al] of [[13,'#0a1428',.7],[7,'#bfe0ff',.55+up*.45],[2,'#ffffff',up]] as [number,string,number][]){c.globalAlpha=al;c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(0,0,r,-wide,wide);c.stroke()}
+ if(f.st===3){const a=-wide+2*wide*((f.t/36)%1);glow(c,Math.cos(a)*r,Math.sin(a)*r,18,'#ffffffcc')}
+ c.restore()
+}
 function foe(c:Ctx,s:S,f:Foe,t:number){
  const r=radius(f.k)
  if(f.k===TRAITOR){
   // The traitor keeps a champion's shape under a cloak of shadow.
-  glow(c,f.x,f.y-30,74,'#7a2cff66')
-  champion(c,s.tr,f.x,f.y,f.ax<0?-1:1,t,{dx:1},f.born>0?1-f.born/70:1)
+  const sag=isOpen(f)
+  glow(c,f.x,f.y-30,74,threat(f)?'#ff3a4a77':sag?'#ffe9a066':'#7a2cff66')
+  champion(c,s.tr,f.x+(f.hit>0?Math.sin(f.hit*2.4)*4:0),f.y,f.ax<0?-1:1,t,sag?{lean:.3,sy:.9}:{dx:1},f.born>0?1-f.born/70:1)
   for(let k=0;k<5;k++){const a=t*2+k*1.26;c.fillStyle='#0a0612cc';c.beginPath();c.arc(f.x+Math.cos(a)*32,f.y-30+Math.sin(a*1.3)*30,5,0,2*pi);c.fill()}
+  if(sag)dizzy(c,f.x,f.y-86,t)
+  warning(c,f,t,f.y-90)
   return
  }
  const im=art[pic[f.k]]
@@ -150,28 +218,30 @@ function foe(c:Ctx,s:S,f:Foe,t:number){
  }else{
   const h=tall[f.k],wd=h*im.naturalWidth/im.naturalHeight,rise=f.born>0?Math.min(1,f.born/40):0
   const flies=f.k===BEG,rooted=f.k===BLOOM||f.k===GNASH||f.k===IMP,bob=rooted?0:Math.sin(t*(flies?9:3)+f.e)*(f.k===KING?9:flies?5:4)
-  const warn=f.st===1&&(f.k===REN||f.k===BRUTE||f.k===CAPTAIN||f.k===GNASH||f.k===BLOOM),shut=f.k===BLOOM&&f.st===0,rolling=f.k===GNASH&&f.st===2,open=(f.k===WARDEN&&f.st===2)||(f.k===REN&&f.st===3),stun=f.k===KING&&f.st===2
+  const warn=!!threat(f),shut=f.k===BLOOM&&f.st===0,rolling=f.k===GNASH&&f.st===2,open=isOpen(f),sag=open&&(f.k===WARDEN||f.k===REN||f.k===BRUTE||f.k===CAPTAIN||f.k===GNASH),stun=f.k===KING&&f.st===2
   // A red light before it strikes, a pale one while it stands open.
   glow(c,f.x,f.y,r*2.3,warn?'#ff3a4a77':open?'#ffe9a055':f.k===KING?'#ff4a9a40':'#7a5cff3a')
   c.save()
   c.translate(f.x+(warn?Math.sin(t*70)*3:0),f.y-lift[f.k]+bob+rise*h*.35)
   c.globalAlpha=1-rise*.92
   if(f.k!==KING)c.scale(f.ax<0?-1:1,1)
-  if(f.k===REN&&f.st===2)c.scale(1.22,.86)
+  if((f.k===REN||f.k===WISP)&&f.st===2)c.scale(1.22,.86)
+  // A blow squashes it and knocks the shape about for a moment.
+  if(f.hit>0){const h=f.hit/8;c.translate(Math.sin(f.hit*2.4)*4,0);c.scale(1+.13*h,1-.13*h)}
   if(warn)c.scale(1.08,1.08)
-  if(open||stun)c.rotate(stun?.22:.3)
+  if(sag||stun)c.rotate(stun?.22:.3)
   if(rolling)c.rotate(t*14*(f.ax<0?1:-1))
   if(shut)c.scale(.9,.8)
   if(flies)c.rotate(Math.sin(t*9+f.e)*.1)
   const tint=f.hit>0?'brightness(2.6) ':shut?'brightness(.55) ':'',hue=f.k===CAPTAIN?'hue-rotate(-52deg) saturate(1.5)':f.k===BEG&&f.st===2?'saturate(1.6) brightness(1.2)':''
   if(tint||hue)c.filter=(tint+hue).trim()
   // Every kind breathes. Hems sway, wings beat, stems lean, tails ripple, and a rush leaves two fading copies behind it.
-  const breath=Math.sin(t*2.2+f.e)*.022,rush=(f.k===REN&&f.st===2)||((f.k===BRUTE||f.k===CAPTAIN||f.k===WARDEN)&&(f.k===WARDEN?f.st===1:f.st===2))||(f.k===BEG&&f.st===1)
+  const breath=Math.sin(t*2.2+f.e)*.022,rush=((f.k===REN||f.k===WISP)&&f.st===2)||((f.k===BRUTE||f.k===CAPTAIN||f.k===WARDEN)&&(f.k===WARDEN?f.st===1:f.st===2))||(f.k===BEG&&f.st===1)
   const hop=f.k===IMP?Math.max(-.14,Math.min(.16,-f.vy*.018)):0,bloom=f.k===BLOOM&&f.st===1?f.t/24:1
   c.scale((1+breath-hop*.7)*(.82+.18*bloom),(1-breath+hop)*(.82+.18*bloom))
   const mode=f.k===WISP?'tail':f.k===BEG?'flap':f.k===BLOOM||f.k===IMP?'root':f.k===GNASH?'':'cloak'
   const amt=f.k===BEG?10:f.k===WISP?5:f.k===BLOOM?(shut?2:7):f.k===IMP?3:f.k===KING?9:f.k===BRUTE||f.k===CAPTAIN?4:6
-  if(rush)for(const k of [2,1]){c.globalAlpha*=.3;c.drawImage(im,-wd/2-18*k,-h/2,wd,h);c.globalAlpha/=.3}
+  if(rush)for(const k of [2,1]){c.globalAlpha*=.3;c.imageSmoothingEnabled=false;c.drawImage(pixelSprite(im),-wd/2-18*k,-h/2,wd,h);c.globalAlpha/=.3}
   warp(c,im,-wd/2,-h/2,wd,h,mode,f.k===BEG?t*(f.st===1?34:22)+f.e:t+f.e,rolling?0:amt)
   c.restore()
   // A Beggle flying off with coins shows what it took.
@@ -180,6 +250,13 @@ function foe(c:Ctx,s:S,f:Foe,t:number){
  if(f.k===KING&&f.st===1){
   c.save();c.strokeStyle='#ff9ac8';c.lineWidth=5;c.globalAlpha=.6+Math.sin(t*8)*.2;c.beginPath();c.arc(f.x,f.y,r*1.9,0,2*pi);c.stroke()
   c.fillStyle='#ff4a9a22';c.fill();c.restore()
+ }
+{
+  const top=f.y-lift[f.k]-tall[f.k]/2-14
+  guardArc(c,f,t)
+  // Diving Beggles and empty-handed casters are open too, but only the dazed ones see stars.
+  if(isOpen(f)&&f.k!==BEG&&f.k!==HOWL&&f.k!==IMP)dizzy(c,f.x,top,t)
+  warning(c,f,t,top)
  }
  if(f.k!==KING&&f.k!==CAPTAIN&&f.hp<f.max&&f.max>3){
   const top=f.y-lift[f.k]-tall[f.k]/2-12
@@ -422,6 +499,39 @@ function wrap(c:Ctx,text:string,max:number){
 function puff(v:View,x:number,y:number,count:number){
  for(let k=0;k<count;k++)v.sparks.push({x:x+(Math.random()-.5)*18,y:y-2,vx:(Math.random()-.5)*2.6,vy:-Math.random()*1.4,t:0,life:14+Math.random()*10,col:'#c9d3e6',r:3+Math.random()*3})
 }
+// Tile only the visible section so long Story levels stay inexpensive to draw.
+function stone(c:Ctx,x:number,y:number,width:number,height:number,rock:string[],cam:number,cy:number){
+ const [body,lip,dark]=rock
+ const left=Math.max(x,cam-8),right=Math.min(x+width,cam+1288)
+ const top=Math.max(y,cy-8),bottom=Math.min(y+height,cy+728)
+ if(left>=right||top>=bottom)return
+ c.save()
+ c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip()
+ c.fillStyle=body;c.fillRect(left,top,right-left,bottom-top)
+ const firstRow=Math.max(0,Math.floor((top-y)/24))
+ for(let row=firstRow;y+row*24<bottom;row++){
+  const yy=y+row*24,offset=row%2?27:0
+  const firstCol=Math.floor((left-x-offset)/54)
+  for(let col=firstCol;x+offset+col*54<right;col++){
+   const xx=x+offset+col*54
+   c.fillStyle=dark;c.fillRect(xx,yy,54,24)
+   c.fillStyle=body;c.fillRect(xx+2,yy+2,50,20)
+   c.fillStyle='#ffffff14';c.fillRect(xx+3,yy+2,47,2)
+   c.fillStyle='#00000030';c.fillRect(xx+4,yy+18,45,3)
+   if((row+col)%3===0){c.fillStyle='#ffffff12';c.fillRect(xx+9,yy+8,12,2)}
+  }
+ }
+ if(y>=cy-8&&y<=cy+728){
+  c.fillStyle=dark;c.fillRect(x,y,width,10)
+  c.fillStyle=lip;c.fillRect(x,y,width,4)
+  c.fillStyle='#ffffff55';c.fillRect(x,y,width,1)
+  for(let xx=x+12;xx<x+width;xx+=46){
+   if(xx<left-20||xx>right)continue
+   c.fillStyle=lip;c.fillRect(xx,y+4,14,3)
+  }
+ }
+ c.restore()
+}
 export function drawQuest(c:Ctx,s:S,v:View,now:number){
  const t=now/1000,st=stages[s.lv],w=world(s),cam=Math.round(s.cam),cy=Math.round(v.cy)
  c.setTransform(1,0,0,1,0,0);c.imageSmoothingEnabled=false
@@ -429,31 +539,25 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
  const [src,top,part]=files[st.bg],im=art[src]
  if(im?.naturalWidth){
   // The painting is wider than the screen and slides slowly as the party walks.
-  const sh=im.naturalHeight*part,dw=1640,dh=dw*sh/im.naturalWidth,room=dw-1280
-  c.drawImage(im,0,im.naturalHeight*top,im.naturalWidth,sh,-room*Math.min(1,cam/Math.max(1,w.w-1280)),Math.min(0,(720-dh)*.4)-Math.max(-40,Math.min(40,cy*.08)),dw,Math.max(dh,720))
+  const sh=im.naturalHeight*part
+  const scale=Math.max(1640/im.naturalWidth,800/sh)
+  const dw=im.naturalWidth*scale,dh=sh*scale,room=dw-1280
+  const offset=Math.min(1,Math.max(0,cam/Math.max(1,w.w-1280)))
+  const backgroundY=(720-dh)/2-Math.max(-24,Math.min(24,cy*.04))
+  c.drawImage(im,0,im.naturalHeight*top,im.naturalWidth,sh,-room*offset,backgroundY,dw,dh)
  }
- c.fillStyle=st.tint;c.fillRect(0,0,1280,720)
- const shade=c.createLinearGradient(0,380,0,720);shade.addColorStop(0,'#04071800');shade.addColorStop(1,'#040718cc');c.fillStyle=shade;c.fillRect(0,380,1280,340)
+ c.save();c.globalAlpha=s.lv===5?.8:.62;c.fillStyle=st.tint;c.fillRect(0,0,1280,720);c.restore()
+ const shade=c.createLinearGradient(0,380,0,720);shade.addColorStop(0,'#04071800');shade.addColorStop(1,'#04071877');c.fillStyle=shade;c.fillRect(0,380,1280,340)
  c.save()
  if(v.shake>0)c.translate(Math.sin(now/13)*v.shake,Math.cos(now/17)*v.shake)
  c.translate(-cam,-cy)
- const [body,lip,dark]=st.rock
  // Under a roof it is dark: caves and tunnels are shaded before the rock is drawn around them.
  for(const [x0,x1,y] of w.roofs)if(x1>cam&&x0<cam+1280){c.fillStyle='#03061aa8';c.fillRect(x0,y,x1-x0,under(w,(x0+x1)/2,y+20)-y)}
  for(const [x0,y,wd,ht] of w.solids){
-  const x1=x0+wd,bottom=Math.min(y+ht,cy+730),top=Math.max(y,cy-10)
-  if(x1<cam-10||x0>cam+1290||bottom<cy-10||y>cy+730)continue
-  c.fillStyle=body;c.fillRect(x0,top,wd,bottom-top)
-  c.fillStyle=dark
-  for(let x=Math.ceil(x0/62)*62;x<x1;x+=62)c.fillRect(x,top+(top===y?10:0),2,bottom-top)
-  for(let yy=y+44+Math.max(0,Math.ceil((top-y-44)/42))*42;yy<bottom;yy+=42)c.fillRect(x0,yy,wd,2)
-  if(top===y){c.fillStyle=lip;c.fillRect(x0,y,wd,7);c.fillStyle=dark;c.fillRect(x0,y+7,wd,3)}
-  // The underside of a roof or a slab.
-  if(y+ht<cy+730){c.fillStyle=dark;c.fillRect(x0,y+ht-8,wd,8)}
+  stone(c,x0,y,wd,ht,st.rock,cam,cy)
  }
  for(const [x,y,wd] of w.ledges){
-  if(x+wd<cam||x>cam+1280)continue
-  c.fillStyle=dark;c.fillRect(x+4,y+6,wd-8,12);c.fillStyle=body;c.fillRect(x,y,wd,12);c.fillStyle=lip;c.fillRect(x,y,wd,5)
+  stone(c,x,y,wd,18,st.rock,cam,cy)
  }
  props(c,s,t,st.rock,cy)
  for(const coin of s.coins){
@@ -480,23 +584,30 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   // A lost heart is seen by comparing with the last frame, so the flinch plays for a hit and not for the safe moments after a restart.
   if(p.hp<(hearts[i]??p.hp))struck[i]=now
   hearts[i]=p.hp
-  const running=p.g&&Math.abs(p.vx)>.6,blow=p.sw>0?1-p.sw/10:0,strike=Math.sin(blow*pi),flinch=Math.max(0,1-(now-(struck[i]||-999))/280)
-  if(p.g&&wasUp[i]){landed[i]=now;puff(v,p.x,p.y,7)}
+  const running=p.g&&Math.abs(p.vx)>.6,blow=p.sw>0?1-p.sw/10:0,strike=Math.sin(blow*pi),flinch=Math.max(0,1-(now-(struck[i]||-9999))/340),heavy=p.sw>0&&now-(v.swung[i]||-9999)<260,bounce=Math.max(0,1-(now-(v.recoil[i]||-9999))/220)
+  // A long drop lands harder than a hop: a deeper squash, more dust and a small thump of the screen.
+  if(!p.g)fell[i]=Math.max(p.vy,0)
+  if(p.g&&wasUp[i]){landed[i]=now;weight[i]=Math.min(1,(fell[i]||0)/14);puff(v,p.x,p.y,4+Math.round(weight[i]*10));if(weight[i]>.95)v.shake=Math.max(v.shake,2.5)}
   wasUp[i]=!p.g
-  const squash=Math.max(0,1-(now-(landed[i]||-999))/150)
+  const squash=Math.max(0,1-(now-(landed[i]||-999))/170)*(.55+.75*(weight[i]||0))
   if(running&&now-(dusted[i]||0)>130){dusted[i]=now;puff(v,p.x-p.f*10,p.y,2)}
   const rolling=p.roll>0
   c.save();c.translate(Math.round(p.x),Math.round(p.y));c.scale(p.f,1);c.globalAlpha=blink?.45:1
   // The roll is drawn tucked and turning, with two fading copies behind it.
   if(rolling)for(const k of [2,1]){c.globalAlpha=.16*k;c.save();c.translate(-k*16,0);hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{ground:true,spin:(1-(p.roll+k*2)/14)*6.283,sx:.86,sy:.86});c.restore();c.globalAlpha=blink?.45:1}
+  // White for an instant when a heart goes, so the hit is seen even in a crowd.
+  if(flinch>.7)c.filter='brightness(2.4) saturate(.4)'
   hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{dx:running?1:0,ground:p.g,v:p.vy,
-   lean:strike*.2-flinch*.32,push:strike*5-flinch*4,spin:rolling?(1-p.roll/14)*6.283:0,
-   sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.06)})
+   lean:strike*(heavy?.36:.2)-flinch*.42-bounce*.3,push:strike*(heavy?13:7)-flinch*6-bounce*7,spin:rolling?(1-p.roll/14)*6.283:0,
+   sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.1)})
+  c.filter='none'
   if(!rolling)weapon(c,kits[p.h].kind,blow,t+i,col)
   c.restore()
   if(p.sw>0){
    const kit=kits[p.h],a=(1-p.sw/10)*2.2-1.1,heavy=kit.kind===1
-   c.save();c.translate(p.x,p.y-30);c.scale(p.f,1);c.strokeStyle=heavy?'#ffe2a0':col;c.lineWidth=heavy?8:kit.kind===0?4:5;c.lineCap='round';c.globalAlpha=p.sw/10*.9
+   c.save();c.translate(p.x,p.y-30);c.scale(p.f,1);const third=now-(v.swung[i]||-9999)<260
+   if(third)c.scale(1.28,1.28)
+   c.strokeStyle=third?'#fff1cb':heavy?'#ffe2a0':col;c.lineWidth=(heavy?8:kit.kind===0?4:5)+(third?4:0);c.lineCap='round';c.globalAlpha=p.sw/10*.9
    c.beginPath();c.arc(0,0,kit.reach*.78,a-(heavy?1:.75),a);c.stroke()
    if(kit.kind===0){c.beginPath();c.arc(0,0,kit.reach*.55,-a-.6,-a);c.stroke()}
    c.restore()
@@ -512,7 +623,11 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   c.fillStyle='#04071acc';const label=v.names[i]||heroName[p.h],lw=c.measureText(label).width+14;c.fillRect(p.x-lw/2,p.y-98,lw,20)
   c.fillStyle=col;c.fillText(label,p.x,p.y-83)
  })
- for(const b of s.shots)if(b.x>cam-40&&b.x<cam+1320)shot(c,b,t)
+ for(const b of s.shots)if(b.x>cam-40&&b.x<cam+1320){
+  // What falls from above marks the ground it will strike.
+  if(b.k===11){const gy=under(w,b.x,b.y),near=Math.max(.15,Math.min(1,1-(gy-b.y)/680));if(gy<9000){c.globalAlpha=.3+.6*near;c.strokeStyle='#ff4a5a';c.lineWidth=3;c.beginPath();c.ellipse(b.x,gy-3,12+16*near,5+3*near,0,0,2*pi);c.stroke();c.fillStyle='#ff4a5a44';c.fill();c.globalAlpha=1}}
+  shot(c,b,t)
+ }
  if(w.chase&&s.tide<w.tideEnd&&s.tide>cam-60){
   // The Hollow Tide: a wall of shadow with many weeping eyes.
   const x=s.tide,top=cy-40,bottom=cy+760
@@ -527,12 +642,24 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
    c.fillStyle='#d8c8ff';c.beginPath();c.ellipse(ex,ey,7,12,0,0,2*pi);c.fill();c.fillRect(ex-1.5,ey+10,3,16+Math.sin(t*4+k)*5)
   }
  }
+ for(const k of v.rings){const u=k.age/260;c.globalAlpha=Math.max(0,1-u);c.strokeStyle=k.col;c.lineWidth=5*(1-u)+1;c.beginPath();c.arc(k.x,k.y,k.r*(.35+.65*Math.sqrt(u)),0,2*pi);c.stroke()}
  for(const k of v.sparks){c.globalAlpha=Math.max(0,1-k.t/k.life);c.fillStyle=k.col;c.fillRect(k.x-k.r/2,k.y-k.r/2,k.r,k.r)}
+ c.textAlign='center';c.lineJoin='round'
+ for(const k of v.words){
+  const u=k.age/800;c.globalAlpha=Math.min(1,(1-u)*2.5)
+  c.font='900 '+Math.round(k.size*(1+Math.max(0,.18-u)*2))+'px "Space Grotesk Variable",sans-serif'
+  c.strokeStyle='#04071a';c.lineWidth=6;c.strokeText(k.text,k.x,k.y-u*34);c.fillStyle=k.col;c.fillText(k.text,k.x,k.y-u*34)
+ }
  c.globalAlpha=1
  c.restore()
  if(w.cave){
   // In the cave the light reaches only so far.
   const dark=c.createRadialGradient(640,400,220,640,400,760);dark.addColorStop(0,'#02030a00');dark.addColorStop(1,'#02030ae6');c.fillStyle=dark;c.fillRect(0,0,1280,720)
+ }
+ if(v.sting.age<520){
+  // The edge of the screen burns on the side the blow came from. Both sides when it had none.
+  const a=Math.round((1-v.sting.age/520)*170).toString(16).padStart(2,'0')
+  for(const side of v.sting.side?[v.sting.side]:[-1,1]){const x=side<0?0:1280,g=c.createLinearGradient(x,0,x-side*190,0);g.addColorStop(0,'#ff2a44'+a);g.addColorStop(1,'#ff2a4400');c.fillStyle=g;c.fillRect(side<0?0:1090,0,190,720)}
  }
  hud(c,s,v,now)
 }
@@ -547,6 +674,13 @@ function hud(c:Ctx,s:S,v:View,now:number){
   c.fillText((v.names[i]||heroName[p.h]).slice(0,10),26,y+26)
   if(p.away){c.fillStyle='#8fa6c2';c.fillText('away',128,y+26);return}
   for(let k=0;k<HEARTS;k++)heart(c,134+k*22,y+20,!p.dead&&k<p.hp)
+  // The heart just lost swells and splits where it was.
+  const gone=(now-(struck[i]||-9999))/620
+  if(gone<1&&p.hp<HEARTS){
+   c.save();c.globalAlpha=1-gone;c.translate(134+Math.max(0,p.hp)*22,y+20)
+   for(const side of [-1,1]){c.save();c.beginPath();c.rect(side<0?-14:0,-16,14,28);c.translate(side*gone*9,gone*6);c.rotate(side*gone*.5);c.scale(1+gone*.7,1+gone*.7);c.clip();heart(c,0,0,true);c.restore()}
+   c.restore()
+  }
   c.fillStyle='#ffd24a';c.beginPath();c.arc(256,y+20,8,0,2*pi);c.fill();c.fillStyle='#fff1cb';c.font='800 16px "Space Grotesk Variable",sans-serif';c.fillText(String(p.coins),270,y+26)
   if(p.sp){
    // The spell button fills up again as its cooldown runs out.
@@ -556,6 +690,18 @@ function hud(c:Ctx,s:S,v:View,now:number){
    c.fillStyle='#061126';c.font='900 13px "Space Grotesk Variable",sans-serif';c.textAlign='center';c.fillText(spellName[p.sp][0],cx,y+25)
   }
  })
+ if(v.blame&&v.blame.age<4.6&&!s.stage){
+  // What took the heart and what to do about it, right under the hearts.
+  const y=22+s.p.length*46,a=Math.min(1,v.blame.age*8,(4.6-v.blame.age)*2)
+  c.globalAlpha=a;c.textAlign='left'
+  c.font='600 16px "Outfit Variable",sans-serif';const tw=c.measureText(v.blame.tip).width
+  c.font='800 16px "Space Grotesk Variable",sans-serif';const w=Math.max(tw,c.measureText(v.blame.title).width)+52
+  c.fillStyle='#22060ef0';c.beginPath();c.roundRect(14,y,w,54,8);c.fill();c.strokeStyle='#ff5a72';c.lineWidth=2;c.stroke()
+  heart(c,34,y+22,true);c.strokeStyle='#22060e';c.lineWidth=3;c.beginPath();c.moveTo(35,y+11);c.lineTo(31,y+18);c.lineTo(37,y+22);c.lineTo(33,y+29);c.stroke()
+  c.fillStyle='#ffb0bb';c.fillText(v.blame.title,52,y+22)
+  c.font='600 16px "Outfit Variable",sans-serif';c.fillStyle='#fff6e0';c.fillText(v.blame.tip,52,y+43)
+  c.globalAlpha=1
+ }
  c.textAlign='right';c.font='700 16px "Space Grotesk Variable",sans-serif';c.fillStyle='#fff1cbcc'
  c.fillText('Stage '+(s.lv+1)+' of '+STAGES+'  ·  '+st.name,1264,30)
  const boss=s.foes.find(f=>f.k===TRAITOR||f.k===CAPTAIN||f.k===KING)
@@ -583,13 +729,18 @@ function hud(c:Ctx,s:S,v:View,now:number){
   lines.forEach((l,k)=>c.fillText(l,226,y+58+k*30))
  }else if(v.hint){
   c.font='700 18px "Outfit Variable",sans-serif';c.textAlign='center'
-  const wd=c.measureText(v.hint).width+36
-  c.fillStyle='#040a1cd9';c.beginPath();c.roundRect(640-wd/2,650,wd,38,19);c.fill();c.fillStyle='#ffe9b8';c.fillText(v.hint,640,675)
+  const lines=wrap(c,v.hint,1000)
+  const width=Math.min(1036,Math.max(...lines.map(line=>c.measureText(line).width))+36)
+  const height=18+lines.length*24,y=700-height
+  c.fillStyle='#040a1cd9';c.beginPath();c.roundRect(640-width/2,y,width,height,12);c.fill()
+  c.fillStyle='#ffe9b8';lines.forEach((line,index)=>c.fillText(line,640,y+26+index*24))
  }
  if(s.stage===2){
   c.fillStyle='#040718'+(Math.min(200,s.st*2)).toString(16).padStart(2,'0');c.fillRect(0,0,1280,720)
-  c.textAlign='center';c.fillStyle='#ff9ab0';c.font='900 50px Cinzel,serif';c.fillText('All have fallen',640,330)
+  c.textAlign='center';c.fillStyle='#ff9ab0';c.font='900 50px Cinzel,serif';c.fillText(v.tide?'The Tide caught you':'All have fallen',640,330)
   c.fillStyle='#e1ecff';c.font='500 22px "Outfit Variable",sans-serif';c.fillText('The road waits. You wake at the last camp.',640,372)
+  const last=v.tide?'It never stops. Keep moving, and leave the fights behind.':v.blame?v.blame.title+'. '+v.blame.tip:''
+  if(last){c.fillStyle='#ffd98a';c.font='600 20px "Outfit Variable",sans-serif';c.fillText(last,640,412)}
  }
  if(v.flash>0){c.fillStyle='#ffffff'+Math.round(Math.min(1,v.flash)*120).toString(16).padStart(2,'0');c.fillRect(0,0,1280,720)}
 }
