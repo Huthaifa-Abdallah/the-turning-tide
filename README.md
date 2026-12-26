@@ -60,7 +60,15 @@ Choose **Story** on the main screen, then one of the four buttons.
 | Single player | One champion on this device. |
 | Same keyboard | Two champions on one keyboard, or keyboard and controllers. |
 
-Each player picks one of Cinder, Vulcan, Sol, Ripple and Marina. Glacier cannot be picked. Every champion fights differently: fire arrows, a forge hammer, sun orbs, slowing bubbles or a harpoon.
+Each player picks one of Cinder, Vulcan, Sol, Ripple and Marina. Glacier cannot be picked. Every champion fights up close, and none of them throws anything. They differ in speed, reach and weight.
+
+| Champion | Weapon | How it fights |
+|---|---|---|
+| Cinder | Ember knives | Very fast, short reach, light cuts. |
+| Vulcan | Forge hammer | Slow, heavy blows that throw foes back. |
+| Sol | Sun staff | The longest reach: its flare lands past a blade. |
+| Ripple | Tide wand | Quick taps that slow whatever they touch. |
+| Marina | Reef cutlass | A steady sword, medium speed and reach. |
 
 ### The eight stages
 
@@ -97,9 +105,9 @@ Some creatures guard a stretch of road without locking the party in. Every third
 
 - **Hearts.** Each champion has five. A hit, a trap or a fall into a pit costs one. At zero the champion falls, says a last line and a friend answers. At the next camp the fallen stand again with three hearts and everyone else gains one. If all fall, the party wakes at the last camp.
 - **Coins.** A coin picked up by anyone goes into every purse. The foes that more players add carry no coins, so a party of five earns about what a solo player does.
-- **Pim the Peddler.** His stall looks the same on every stage. Press the drop key next to it (S, Right Shift or LB) to open his wares: a heart tonic, a sharper weapon, faster attacks or one of four spells. A champion holds one spell at a time and casts it with Ward.
+- **Pim the Peddler.** His stall looks the same on every stage. Press the drop key next to it (S, Right Shift or LB) to open his wares: a heart tonic, a sharper weapon, faster attacks or one of four spells (Flame ring, Mending light, Stone ward and Blade storm, all cast at close range). A champion holds one spell at a time and casts it with Ward.
 - **More players, harder road.** Each extra player adds about a third more foes, 40% more health on every foe and 65% more on the bosses. The Weeping Mill needs a plate held for each player.
-- **Camps.** The camp at the end of a stage shows the road map, what happened and what comes next, and it is the checkpoint. A local climb is saved at each camp and can be continued from the Story menu.
+- **Camps.** The camp at the end of a stage shows the road map and is the checkpoint. The map has a station for each stage with a short name (Road, Woods, Mill, Forge, Bridge, Cave, Run, Crown), a sign and the colour of that stage's ground. Cleared stations are ringed in gold, and the party's colours stand at the station ahead. A local climb is saved at each camp and can be continued from the Story menu.
 
 To try one stage on its own, add `?stage=5` (any number from 1 to 8) to the address and start a new climb.
 

@@ -7,7 +7,9 @@ const sheets=[
  ['rens-sheet.png',3,2,['','','','','','bat'],300],
  ['foes2-sheet.png',3,3,['ren','wisp','brute','howler','warden','beggle','gnasher','bloom','imp'],300],
  // This sheet came back on a dull green with an uneven grid, so it names its own cut lines and keys on the corner colour.
- ['items-sheet.png',3,3,['item-tonic','item-edge','item-quick','item-flame','item-mend','item-ward','item-storm','',''],160,{xs:[0,.27,.52,.78],ys:[0,.33,.63,1]}],
+ ['items-sheet.png',3,3,['item-tonic','item-edge','item-quick','item-flame','item-mend','item-ward','','',''],160,{xs:[0,.27,.52,.78],ys:[0,.33,.63,1]}],
+ // The arrow spell became Blade storm, so its picture was made again on its own.
+ ['blades-icon.png',1,1,['item-storm'],160,{xs:[0,1],ys:[0,1]}],
  ['morrath.png',1,1,['morrath'],640],
  ['seventh.png',1,1,['seventh'],420],
  ['folk-sheet.png',3,2,['pim','stall','tobin','folk','cage','crate'],300],

@@ -70,7 +70,8 @@ The foes, the trader, the villagers and the traps in Story mode are painted spri
 |---|---|---|
 | rens-sheet.png | champions-ref.png | bat only. Its skull-masked Rens were replaced on the same day; the bat is now a cave hazard |
 | foes2-sheet.png | champions-ref.png | ren, wisp, brute, howler, warden, beggle, gnasher, bloom, imp |
-| items-sheet.png (model Z Image, 0.15 credits, no reference) | none | item-tonic, item-edge, item-quick, item-flame, item-mend, item-ward, item-storm |
+| items-sheet.png (model Z Image, 0.15 credits, no reference) | none | item-tonic, item-edge, item-quick, item-flame, item-mend, item-ward |
+| blades-icon.png (model Z Image, 0.15 credits) | none | item-storm, the Blade storm spell |
 | morrath.png | rens-sheet.png | morrath |
 | seventh.png | champions-ref.png | seventh (Morrath as the seventh champion, used in the Chronicle) |
 | folk-sheet.png | champions-ref.png | pim, stall, tobin, folk, cage, crate |
@@ -88,6 +89,15 @@ Every prompt used the same frame: a grid of separate items, each centred in its 
 - Floor spikes, a pendulum axe blade on a chain, a carved rune stone, a stone well, a heart crystal and a spring pad.
 
 The spitter and the Ren captain reuse the beggle and brute pictures with a colour shift. Gates, fire vents, falling stones, levers, coins and shots are still drawn in code.
+
+# Animation
+
+Nothing is animated with extra frames. Each champion and creature is one drawing, moved in code.
+
+- Champions (src/heroes.ts): a breath at rest, a lean and bounce on the run, a stretch in the air. Story mode adds a squash on landing, a tucked roll with two fading copies behind it, a lunge with each blow and a flinch when a heart is lost (src/quest/draw.ts). Each carries a close-range weapon drawn in code that moves with the blow: two knives cut in turn, the hammer and the cutlass come over the shoulder, the wand flicks and the staff flares. Every blow leaves an arc in the champion's colour.
+- Creatures (src/quest/draw.ts, `warp`): each picture is drawn in sixteen strips so parts of it can move. Ren cloaks sway at the hem, Beggle and bat wings beat, the Thornbloom leans on its stem, wisp tails ripple, and a rush leaves two fading copies. All of them breathe.
+
+Replacing this with drawn frames would need a sheet per action for each character (about thirty frames for a champion).
 
 ## Asset packs and libraries
 

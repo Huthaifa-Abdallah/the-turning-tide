@@ -7,10 +7,10 @@ export const LEFT=1,RIGHT=2,JUMP=4,ATK=8,ROLL=16,SPELL=32,ACT=64
 export const HEARTS=5
 export type P={h:number,x:number,y:number,vx:number,vy:number,f:number,g:boolean,hp:number,inv:number,cd:number,roll:number,rcd:number,
  sp:number,scd:number,pow:number,quick:number,ward:number,dead:number,away:boolean,m:number,pm:number,coins:number,kills:number,
- sx:number,sy:number,sw:number,coy:number,buf:number,pad:number,combo:number,ct:number,on:number}
+ sx:number,sy:number,sw:number,coy:number,buf:number,pad:number,combo:number,ct:number,on:number,whirl:number}
 // ax and ay hold a foe's chosen direction. a, b and gy are the stretch of ground it keeps to. r marks a road guard, which never locks a gate.
 export type Foe={i:number,k:number,x:number,y:number,vx:number,vy:number,hp:number,max:number,t:number,st:number,hit:number,slow:number,born:number,c:number,e:number,ax:number,ay:number,a:number,b:number,gy:number,r:number}
-// Shot kinds 0 to 5 belong to players (arrow, unused, orb, bubble, harpoon, storm arrow); 10 to 14 to foes (bolt, burr, thorn, ground wave, coal bomb).
+// Champions fight up close and throw nothing. Shot kinds 10 to 14 belong to foes: bolt, burr, thorn, ground wave, coal bomb.
 export type Shot={k:number,x:number,y:number,vx:number,vy:number,o:number,d:number,t:number,p:number,h:number,big:number}
 export type Coin={x:number,y:number,vy:number,t:number}
 export type S={lv:number,n:number,tr:number,seed:number,t:number,total:number,cam:number,p:P[],foes:Foe[],shots:Shot[],coins:Coin[],
@@ -26,7 +26,7 @@ function emit(s:S,code:number,a=0,b=0){s.ev.push([++s.evn,code,a,b]);if(s.ev.len
 function rnd(s:S){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296}
 export const world=(s:S)=>build(s.lv,s.n,s.tr)
 const keep=(p:P)=>[p.h,p.hp,p.coins,p.kills,p.sp,p.pow,p.quick]
-function player(h:number):P{return {h,x:0,y:0,vx:0,vy:0,f:1,g:false,hp:HEARTS,inv:0,cd:0,roll:0,rcd:0,sp:0,scd:0,pow:0,quick:0,ward:0,dead:0,away:false,m:0,pm:0,coins:0,kills:0,sx:0,sy:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0}}
+function player(h:number):P{return {h,x:0,y:0,vx:0,vy:0,f:1,g:false,hp:HEARTS,inv:0,cd:0,roll:0,rcd:0,sp:0,scd:0,pow:0,quick:0,ward:0,dead:0,away:false,m:0,pm:0,coins:0,kills:0,sx:0,sy:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0,whirl:0}}
 // picks holds one hero number per player. With fewer than five, one champion nobody chose turns traitor.
 export function create(picks:number[],seed:number,lv=0):S{
  const free=[0,1,2,3,4].filter(h=>!picks.includes(h))
@@ -44,7 +44,7 @@ function enter(s:S){
  s.crates=w.crates.map(c=>c[2]);s.drops=zero(w.drops);s.gems=zero(w.gems);s.keys=zero(w.keys);s.targets=zero(w.targets);s.ropes=zero(w.ropes);s.crumb=zero(w.crumbles);s.posted=zero(w.posts)
  s.tide=w.chase?-420:-1e6
  s.p.forEach((p,j)=>{
-  Object.assign(p,{x:w.spawn[0]+j*46,y:w.spawn[1],vx:0,vy:0,f:1,g:true,inv:90,cd:0,roll:0,rcd:0,scd:0,ward:0,dead:0,m:0,pm:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0})
+  Object.assign(p,{x:w.spawn[0]+j*46,y:w.spawn[1],vx:0,vy:0,f:1,g:true,inv:90,cd:0,roll:0,rcd:0,scd:0,ward:0,dead:0,m:0,pm:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0,whirl:0})
   p.sx=p.x;p.sy=p.y
  })
  s.cp=JSON.stringify(s.p.map(keep))
@@ -205,6 +205,8 @@ export function tick(s:S,masks:number[]){
   if(p.sw>0)p.sw--
   if(p.pad>0)p.pad--
   if(p.ct>0&&!--p.ct)p.combo=0
+  // Blade storm: blades turn around the champion and cut whatever is close, eight times.
+  if(p.whirl>0&&--p.whirl%12===0)for(const f of s.foes)if(dist(f.x,f.y,p.x,p.y-30)<130+radius(f.k))damage(s,f,1.5+p.pow*.5,i,NaN)
   // Standing on an island carries you with it.
   if(p.on){const mv=w.movers[p.on-1];p.x+=moverX(mv,s.t)-moverX(mv,s.t-1)}
   const dir=(m&RIGHT?1:0)-(m&LEFT?1:0)
@@ -262,29 +264,24 @@ export function tick(s:S,masks:number[]){
    p.combo=p.ct?p.combo+1:1;p.ct=52
    const big=p.combo>=3?1:0
    if(big)p.combo=0
-   const d=kit.dmg+p.pow+big*2,y=p.y-30
-   if(kit.kind===1){
-    emit(s,EV.swing,i,big)
-    const reach=86+big*40
-    for(const f of s.foes)if((f.x-p.x)*p.f>-20&&Math.abs(f.x-p.x)<reach+radius(f.k)&&Math.abs(f.y-y)<72+radius(f.k)){if(damage(s,f,d,i,p.x)&&!isBoss(f.k)&&f.k!==BLOOM)f.vx+=p.f*(6+big*5)}
-    strike(s,w,p.x+p.f*48,y,46+big*20,d)
-   }else{
-    emit(s,EV.shot,i,big)
-    // Shots lean toward the nearest foe ahead, so flying things can be hit without a separate aim control.
-    let a=0,best=560
-    for(const f of s.foes){
-     const fx=(f.x-p.x)*p.f,fd=dist(f.x,f.y,p.x,y)
-     if(f.born<=0&&fx>20&&fd<best&&Math.abs(Math.atan2(f.y-y,fx))<1.05){best=fd;a=Math.atan2(f.y-y,fx)}
+   // A sharper edge adds two fifths of the weapon's own weight each time, so quick and slow weapons gain alike. The third blow counts double.
+   const d=kit.dmg*(1+.4*p.pow)*(1+big),y=p.y-30,reach=kit.reach+big*30
+   emit(s,EV.swing,i,big)
+   for(const f of s.foes){
+    const fy=f.y-(f.k===IMP||f.k===TRAITOR?28:0)
+    if((f.x-p.x)*p.f>-20&&Math.abs(f.x-p.x)<reach+radius(f.k)&&Math.abs(fy-y)<72+radius(f.k)&&damage(s,f,d,i,p.x)){
+     if(kit.slow)f.slow=kit.slow
+     if(!isBoss(f.k)&&f.k!==BLOOM)f.vx+=p.f*(kit.kind===1?6:2)*(1+big)
     }
-    s.shots.push({k:kit.kind,x:p.x+p.f*18,y,vx:p.f*Math.cos(a)*kit.v,vy:Math.sin(a)*kit.v+(kit.kind===4?-1.2:kit.kind===0?-.4:0),o:i,d,t:kit.kind===2?110:90,p:(kit.kind===2?3:kit.kind===4?1:0)+big*2,h:0,big})
    }
+   strike(s,w,p.x+p.f*reach*.55,y,reach*.5+12,d)
   }
   if(edge&SPELL&&p.sp&&!p.scd){
    emit(s,EV.cast,i,p.sp)
    if(p.sp===1){p.scd=600;for(const f of s.foes)if(dist(f.x,f.y,p.x,p.y-30)<200+radius(f.k))damage(s,f,4+p.pow,i,NaN)}
    if(p.sp===2){p.scd=900;for(const q of s.p)if(alive(q)&&Math.abs(q.x-p.x)<280)q.hp=Math.min(HEARTS,q.hp+1)}
    if(p.sp===3){p.scd=780;p.ward=2}
-   if(p.sp===4){p.scd=660;for(let j=0;j<8;j++)s.shots.push({k:5,x:p.x+p.f*(110+j*58),y:p.y-520-j*46,vx:0,vy:13,o:i,d:2+p.pow,t:120,p:0,h:0,big:0})}
+   if(p.sp===4){p.scd=660;p.whirl=96}
   }
   if(edge&ACT){
    w.levers.forEach(([lx,ly],j)=>{if(!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70){s.levers[j]=1;emit(s,EV.lever,j)}})
