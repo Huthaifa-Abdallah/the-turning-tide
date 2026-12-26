@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {create,tick,advance,buy,blocked,pack,unpack,world,LEFT,RIGHT,JUMP,ATK,ACT,HEARTS,STAGES,type S,type P} from '../src/quest/sim.ts'
-import {build,floor,moverX,targetY,GNASH,WARDEN} from '../src/quest/world.ts'
-import {goods,talk,stages,kits} from '../src/quest/story.ts'
+import {threat,open,EV,HIT,WHY,ROLL,create,tick,advance,buy,blocked,pack,unpack,world,LEFT,RIGHT,JUMP,ATK,ACT,HEARTS,STAGES,type S,type P} from '../src/quest/sim.ts'
+import {build,floor,moverX,targetY,REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,KING,WARDEN,BLOOM,IMP} from '../src/quest/world.ts'
+import {goods,talk,stages,kits,causes,foeTips,foeName} from '../src/quest/story.ts'
 
 // A simple player for tests. It fights what is near, follows the marked way through the hard climbs and crossings,
 // and otherwise walks right and jumps when the road is blocked or missing.
@@ -174,4 +174,58 @@ test('On the Long Run the Tide sends the party back to the start when it reaches
  const run=create([0],6,6)
  for(let t=0;t<420;t++)tick(run,[RIGHT|(t%36<18?JUMP:0)])
  assert.equal(run.stage,0);assert.ok(run.p[0].x-run.tide>300,'gap '+(run.p[0].x-run.tide))
+})
+// One champion and one foe alone on a flat stretch of the first stage.
+function duel(k:number,gap=150,hero=0){
+ const s=create([hero],11),w=world(s),e=w.encs[0],p=s.p[0],x=(e.x0+e.x1)/2
+ s.act=1;s.cam=e.x0-60;p.x=p.sx=x;p.y=p.sy=e.gy;p.inv=0
+ const y=k===BEG||k===KING?e.gy-300:k===IMP||k===TRAITOR?e.gy:e.gy-34
+ s.foes=[{i:1,k,x:x+gap,y,vx:0,vy:0,hp:900,max:900,t:0,st:0,hit:0,slow:0,born:0,c:0,e:0,ax:-1,ay:0,a:e.x0,b:e.x1,gy:e.gy,r:0}]
+ return {s,p,f:s.foes[0]}
+}
+test('No foe takes a heart without a warning, and every lost heart has a cause with advice',()=>{
+ for(const k of [REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,WARDEN,BLOOM,IMP]){
+  const {s,p,f}=duel(k)
+  let warned=0,run=0,hurts=0,seen=0
+  for(let t=0;t<900;t++){
+   p.hp=HEARTS
+   s.foes=[f];tick(s,[0])
+   if(threat(f)){warned=Math.max(warned,++run)}else run=0
+   for(const [n,code,,why] of s.ev)if(n>seen){seen=n;if(code===EV.hurt){hurts++;assert.ok(warned>=18,foeName[k]+' struck after only '+warned+' steps of warning');assert.ok(causes[why],'cause '+why+' has words')}}
+  }
+  assert.ok(hurts>0,foeName[k]+' never lands a blow on someone who stands still')
+ }
+ for(const why of Object.values(WHY))if(why!==WHY.shot)assert.ok(causes[why])
+ for(const k of [10,11,12,13,14])assert.ok(causes[WHY.shot+k])
+ assert.equal(foeTips.length,foeName.length)
+})
+test('A Warden raises its shield, rushes, then stands open: the front blocks, the back and the opening do not',()=>{
+ const {s,p,f}=duel(WARDEN,60),order:number[]=[0]
+ const hit=(code:number)=>s.ev.some(e=>e[0]>from&&e[1]===code)
+ let from=s.evn
+ tick(s,[ATK]);assert.ok(hit(EV.clank),'the shield turns a blow from the front');assert.equal(f.hp,900);assert.ok(p.vx<0,'and throws the champion back')
+ // From behind.
+ p.cd=0;p.x=f.x+50;p.f=-1;f.ax=-1;f.t=1;from=s.evn
+ tick(s,[ATK]);assert.ok(s.ev.some(e=>e[0]>from&&e[1]===EV.hit&&e[4]===HIT.weak),'its back is weak')
+ for(let t=0;t<420&&order.length<5;t++){p.hp=HEARTS;p.x=f.x-150;tick(s,[0]);if(f.st!==order.at(-1))order.push(f.st)}
+ assert.deepEqual(order,[0,3,1,2,0])
+ // The opening, struck from the front.
+ f.st=2;f.t=0;f.ax=-1;p.x=f.x-50;p.f=1;p.cd=0;from=s.evn;const before=f.hp
+ assert.ok(open(f));tick(s,[ATK]);assert.ok(f.hp<before&&!hit(EV.clank))
+})
+test('A heavy blow breaks the attack of a small foe and not of a brute',()=>{
+ for(const [k,breaks] of [[REN,true],[HOWL,true],[BRUTE,false]] as [number,boolean][]){
+  const {s,p,f}=duel(k,50)
+  if(k===HOWL)f.t=60;else{f.st=1;f.t=5}
+  assert.ok(threat(f));p.combo=2;p.ct=50
+  tick(s,[ATK])
+  assert.equal(s.ev.some(e=>e[1]===EV.hit&&e[4]===HIT.broke),breaks,foeName[k])
+  assert.equal(!threat(f),breaks,foeName[k])
+ }
+})
+test('Rolling carries a champion through a shield rush unhurt',()=>{
+ const {s,p,f}=duel(WARDEN,90)
+ f.st=3;f.t=34;f.ax=-1
+ for(let t=0;t<24;t++)tick(s,[t<3?0:ROLL|RIGHT])
+ assert.equal(p.hp,HEARTS);assert.ok(p.x>f.x,'and leaves them at its back')
 })

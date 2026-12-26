@@ -18,11 +18,48 @@ export type S={lv:number,n:number,tr:number,seed:number,t:number,total:number,ca
  keys:number[],targets:number[],ropes:number[],crumb:number[],posted:number[],fires:number[][],tide:number,said:number,
  stage:number,st:number,ev:number[][],evn:number,fid:number,saved:number,falls:number,got:number,slain:number,cp:string}
 // Events let the screen play sounds, lines and effects. Each is [serial, code, a, b].
-export const EV={coin:1,hit:2,kill:3,hurt:4,fall:5,shot:6,cast:7,gate:8,say:9,free:10,wave:11,clear:12,block:13,bell:14,shield:15,jump:16,roll:17,lit:18,lever:19,done:20,fail:21,won:22,boss:23,swing:24,stun:25,crash:26,gem:27,spring:28,warn:29,key:30,steal:31,caught:32}
+export const EV={coin:1,hit:2,kill:3,hurt:4,fall:5,shot:6,cast:7,gate:8,say:9,free:10,wave:11,clear:12,block:13,bell:14,shield:15,jump:16,roll:17,lit:18,lever:19,done:20,fail:21,won:22,boss:23,swing:24,stun:25,crash:26,gem:27,spring:28,warn:29,key:30,steal:31,caught:32,clank:33}
+// What took a heart. 0 to 11 are the foes' own bodies, by kind; 20 and up add 20 to a shot's kind; the rest are the road's own dangers.
+export const WHY={shot:20,pit:40,spikes:41,jet:42,blade:43,bat:44,fire:45,stone:46}
+// How a blow landed, sent with a hit: plain, the heavy third blow, on a weak moment, or heavy enough to break an attack before it came.
+export const HIT={plain:0,heavy:1,weak:2,broke:3}
+export type Threat={p:number,how:'dash'|'shot'|'slam'}
+const ramp=(t:number,from:number,to:number)=>t>=from&&t<to?(t-from+1)/(to-from):0
+// The warning before an attack, from just above 0 to 1 at the moment it comes, or null. The screen draws it and nothing hurts without one.
+export function threat(f:Foe):Threat|null{
+ if(f.born>0||f.hp<=0)return null
+ const as=(p:number,how:Threat['how']):Threat|null=>p>0?{p:Math.min(1,p),how}:null
+ if(f.k===REN)return f.st===1?as(f.t/24,'dash'):null
+ if(f.k===WISP)return f.st===1?as(f.t/20,'dash'):null
+ if(f.k===BRUTE||f.k===CAPTAIN)return f.st===1?as(f.t/34,'dash'):null
+ if(f.k===WARDEN)return f.st===3?as(f.t/36,'dash'):null
+ if(f.k===GNASH)return f.st===1?as(f.t/30,'dash'):null
+ if(f.k===BLOOM)return f.st===1?as(f.t/24,'shot'):null
+ if(f.k===HOWL)return as(ramp(f.t%104,50,80),'shot')
+ if(f.k===IMP)return as(ramp(f.t%105,42,70),'shot')
+ if(f.k===BEG)return f.st===0?as(ramp(f.t,104,131),'dash'):null
+ if(f.k===TRAITOR)return f.st===2?as(f.t/28,'dash'):f.st===0?as(ramp(f.t%64,13,35),'shot'):null
+ if(f.k===KING&&(f.st===0||f.st===3)){
+  const hard=f.st===3
+  return as(ramp(f.t%(hard?200:310),116,150),'slam')||as(ramp(f.t%(hard?78:112),34,60),'shot')
+ }
+ return null
+}
+// The moment after an attack when a foe has nothing left to guard with. Blows land half as hard again.
+export function open(f:Foe){
+ if(f.born>0||f.hp<=0)return false
+ if(f.k===REN||f.k===BRUTE||f.k===CAPTAIN||f.k===GNASH||f.k===TRAITOR)return f.st===3
+ if(f.k===WARDEN||f.k===BLOOM||f.k===KING)return f.st===2
+ if(f.k===HOWL)return f.t>80&&f.t%104>80
+ if(f.k===IMP)return f.t%105>70&&f.t%105<98
+ return f.k===BEG&&f.st===1
+}
+// Small foes lose their attack to a heavy blow. The big ones and the armoured ones do not even notice.
+const light=(k:number)=>k===REN||k===WISP||k===HOWL||k===IMP
 // Per kind: hearts of damage it can take, speed, size, coins it drops.
 const stats=[[6,1.05,26,1],[2,2.4,15,1],[20,.8,46,3],[7,1,26,2],[5,2.7,24,1],[10,0,30,3],[90,2.5,24,12],[90,.85,54,12],[260,0,96,0],[12,.9,30,3],[6,0,28,2],[6,0,22,2]]
 export const radius=(k:number)=>stats[k][2]
-function emit(s:S,code:number,a=0,b=0){s.ev.push([++s.evn,code,a,b]);if(s.ev.length>32)s.ev.shift()}
+function emit(s:S,code:number,a=0,b=0,c=0,d=0){s.ev.push([++s.evn,code,a,b,c,d]);if(s.ev.length>32)s.ev.shift()}
 function rnd(s:S){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296}
 export const world=(s:S)=>build(s.lv,s.n,s.tr)
 const keep=(p:P)=>[p.h,p.hp,p.coins,p.kills,p.sp,p.pow,p.quick]
@@ -84,17 +121,17 @@ export function buy(s:S,i:number,g:{id:string,cost:number[],spell?:number}){
  emit(s,EV.cast,i,9);return true
 }
 const alive=(p:P)=>!p.dead&&!p.away
-function hurt(s:S,i:number,from:number){
+function hurt(s:S,i:number,from:number,why:number){
  const p=s.p[i]
  if(p.inv>0||p.roll>0||!alive(p)||s.stage)return
  if(p.ward>0){p.ward--;p.inv=45;emit(s,EV.block,i);return}
  p.hp--;p.inv=80;p.vx=p.x<from?-7:7;p.vy=-6;p.g=false;p.combo=0;p.on=0
- if(p.hp>0){emit(s,EV.hurt,i);return}
+ if(p.hp>0){emit(s,EV.hurt,i,why,from<p.x?-1:from>p.x?1:0);return}
  p.dead=1;s.falls++
  // The nearest champion still standing answers the last words.
  let near=-1,best=1e9
  s.p.forEach((q,j)=>{if(j!==i&&alive(q)&&Math.abs(q.x-p.x)<best){best=Math.abs(q.x-p.x);near=j}})
- emit(s,EV.fall,i,near)
+ emit(s,EV.fall,i,near,why)
 }
 const isBoss=(k:number)=>k===TRAITOR||k===CAPTAIN||k===KING
 function spawn(s:S,k:number,x:number,y:number,a:number,b:number,gy:number,c=-1,r=0){
@@ -116,11 +153,21 @@ function wave(s:S,w:World){
  emit(s,e.boss?EV.boss:EV.wave,s.enc,s.wave)
 }
 // from is where the blow came from. NaN means the blow has no side, like a spell, and gets past shields and shells.
-function damage(s:S,f:Foe,d:number,by:number,from:number){
- if(f.born>0||f.hp<=0)return false
+// Answers 0 when there was nothing to hit, 1 for a hit and 2 for a blow that was turned aside.
+function damage(s:S,f:Foe,d:number,by:number,from:number,big=0){
+ if(f.born>0||f.hp<=0)return 0
  const sided=from===from
- if((f.k===KING&&f.st===1)||(sided&&((f.k===WARDEN&&f.st!==2&&(from-f.x)*f.ax>0)||(f.k===GNASH&&f.st===2)||(f.k===BLOOM&&f.st===0)))){emit(s,EV.block,-1);return true}
- f.hp-=f.k===KING&&f.st===2?d*2:d;f.hit=8;emit(s,EV.hit,Math.round(f.x),Math.round(f.y))
+ if((f.k===KING&&f.st===1)||(sided&&((f.k===WARDEN&&f.st!==2&&(from-f.x)*f.ax>0)||(f.k===GNASH&&f.st===2)||(f.k===BLOOM&&f.st===0)))){
+  emit(s,EV.clank,Math.round(f.k===KING||!sided?f.x:f.x+Math.sign(from-f.x)*radius(f.k)),Math.round(f.y),f.k,by);return 2
+ }
+ // A Warden has no armour on its back.
+ const weak=open(f)||(f.k===WARDEN&&sided),broke=big>0&&light(f.k)&&!!threat(f)
+ f.hp-=weak?d*(f.k===KING?2:1.5):d;f.hit=8
+ emit(s,EV.hit,Math.round(f.x),Math.round(f.y),broke?HIT.broke:weak?HIT.weak:big?HIT.heavy:HIT.plain,f.x>from?1:-1)
+ if(broke){
+  if(f.k===REN||f.k===WISP){f.st=3;f.t=0}
+  else f.t+=f.k===HOWL?81-f.t%104:71-f.t%105
+ }
  if(!isBoss(f.k)&&f.k!==BLOOM&&sided)f.vx+=f.x>from?3.5:-3.5
  if(f.hp<=0){
   s.slain++;if(s.p[by])s.p[by].kills++
@@ -129,7 +176,7 @@ function damage(s:S,f:Foe,d:number,by:number,from:number){
   if(f.k===BRUTE)for(const side of [-1,1])spawn(s,WISP,f.x+side*40,f.y,f.a,f.b,f.gy,0,f.r)
   emit(s,EV.kill,Math.round(f.x),Math.round(f.y))
  }
- return true
+ return 1
 }
 const dist=(ax:number,ay:number,bx:number,by:number)=>Math.hypot(ax-bx,ay-by)
 const shot=(k:number,x:number,y:number,vx:number,vy:number,t:number):Shot=>({k,x,y,vx,vy,o:-1,d:1,t,p:0,h:0,big:0})
@@ -237,20 +284,20 @@ export function tick(s:S,masks:number[]){
   if(p.g&&!p.on&&s.t%8===0&&under(w,p.x,p.y-4)<p.y+3){p.sx=p.x;p.sy=p.y}
   if(p.y>p.sy+460){
    // Fell into a pit: lose a heart and stand back where the ground was last safe.
-   const was=p.inv;p.inv=0;p.roll=0;hurt(s,i,p.x);p.inv=Math.max(was,120)
+   const was=p.inv;p.inv=0;p.roll=0;hurt(s,i,p.x,WHY.pit);p.inv=Math.max(was,120)
    p.x=p.sx;p.y=p.sy;p.vx=p.vy=0
   }
   // Traps and things lying on the road.
   const cy=p.y-27
-  for(const [sx,sy,sw] of w.spikes)if(p.x>sx-4&&p.x<sx+sw+4&&p.y>sy-18&&p.y<sy+3)hurt(s,i,sx+sw/2)
-  for(const [jx,jy,ph] of w.jets)if((s.t+ph)%JET[0]<JET[1]&&Math.abs(p.x-jx)<24&&p.y>jy-150&&p.y<jy+3)hurt(s,i,jx)
-  for(const b of w.blades){const [bx,by]=bladeAt(b,s.t);if(dist(bx,by,p.x,cy)<46)hurt(s,i,bx)}
-  for(const b of w.bats){const bx=batX(b,s.t);if(dist(bx,b[1],p.x,cy)<36)hurt(s,i,bx)}
-  for(const [fx,fy] of s.fires)if(Math.abs(p.x-fx)<36&&p.y>fy-34&&p.y<fy+4)hurt(s,i,fx)
+  for(const [sx,sy,sw] of w.spikes)if(p.x>sx-4&&p.x<sx+sw+4&&p.y>sy-18&&p.y<sy+3)hurt(s,i,sx+sw/2,WHY.spikes)
+  for(const [jx,jy,ph] of w.jets)if((s.t+ph)%JET[0]<JET[1]&&Math.abs(p.x-jx)<24&&p.y>jy-150&&p.y<jy+3)hurt(s,i,jx,WHY.jet)
+  for(const b of w.blades){const [bx,by]=bladeAt(b,s.t);if(dist(bx,by,p.x,cy)<46)hurt(s,i,bx,WHY.blade)}
+  for(const b of w.bats){const bx=batX(b,s.t);if(dist(bx,b[1],p.x,cy)<36)hurt(s,i,bx,WHY.bat)}
+  for(const [fx,fy] of s.fires)if(Math.abs(p.x-fx)<36&&p.y>fy-34&&p.y<fy+4)hurt(s,i,fx,WHY.fire)
   w.drops.forEach((d,j)=>{
    const st=s.drops[j]
    if(!st&&Math.abs(p.x-d[0])<70&&p.y>d[1]&&p.y<d[1]+340){s.drops[j]=1;emit(s,EV.warn,d[0],d[1])}
-   else if(st>26&&Math.abs(p.x-d[0])<30){const y=dropY(d,st);if(y>p.y-70&&y<p.y)hurt(s,i,d[0])}
+   else if(st>26&&Math.abs(p.x-d[0])<30){const y=dropY(d,st);if(y>p.y-70&&y<p.y)hurt(s,i,d[0],WHY.stone)}
   })
   for(const [px,py] of w.pads)if(p.g&&Math.abs(p.x-px)<32&&Math.abs(p.y-py)<4){p.vy=-21.6;p.g=false;p.pad=60;p.coy=0;emit(s,EV.spring,i)}
   w.gems.forEach(([gx,gy],j)=>{
@@ -269,7 +316,11 @@ export function tick(s:S,masks:number[]){
    emit(s,EV.swing,i,big)
    for(const f of s.foes){
     const fy=f.y-(f.k===IMP||f.k===TRAITOR?28:0)
-    if((f.x-p.x)*p.f>-20&&Math.abs(f.x-p.x)<reach+radius(f.k)&&Math.abs(fy-y)<72+radius(f.k)&&damage(s,f,d,i,p.x)){
+    if((f.x-p.x)*p.f>-20&&Math.abs(f.x-p.x)<reach+radius(f.k)&&Math.abs(fy-y)<72+radius(f.k)){
+     const landed=damage(s,f,d,i,p.x,big)
+     // Steel on steel: the blow bounces, the champion is pushed back and the run of three starts over.
+     if(landed===2){p.vx=-p.f*5.5;p.combo=0}
+     if(landed!==1)continue
      if(kit.slow)f.slow=kit.slow
      if(!isBoss(f.k)&&f.k!==BLOOM)f.vx+=p.f*(kit.kind===1?6:2)*(1+big)
     }
@@ -375,54 +426,71 @@ function foes(s:S,party:P[]){
     const sway=Math.sin(f.t/26+f.e)*.4
     f.x+=dx/d*speed-dy/d*sway;f.y+=dy/d*speed+dx/d*sway;f.ax=dx/d;f.ay=dy/d
     if(d<175&&f.t>40){f.st=1;f.t=0}
-   }else if(f.st===1){f.x-=f.ax*1.1;f.y-=f.ay*1.1;if(f.t>20){f.st=2;f.t=0}}
+   }else if(f.st===1){f.x-=f.ax*1.1;f.y-=f.ay*1.1;if(f.t>=24){f.st=2;f.t=0}}
    else if(f.st===2){f.x+=f.ax*7.4*(f.slow>0?.5:1);f.y+=f.ay*7.4*(f.slow>0?.5:1);if(f.t>26){f.st=3;f.t=0}}
-   else if(f.t>30){f.st=0;f.t=0}
+   else if(f.t>36){f.st=0;f.t=0}
   }else if(f.k===WISP){
-   const sway=Math.sin(f.t/9+f.e)*1.6
-   f.x+=dx/d*speed-dy/d*sway;f.y+=dy/d*speed+dx/d*sway;f.ax=side
+   // Flits close, stops dead and flares, then darts. The pause is the moment to swat it.
+   bites=f.st===2
+   if(f.st===0){
+    const sway=Math.sin(f.t/9+f.e)*1.6
+    f.x+=dx/d*speed-dy/d*sway;f.y+=dy/d*speed+dx/d*sway;f.ax=dx/d;f.ay=dy/d
+    if(d<118&&f.t>30){f.st=1;f.t=0}
+   }else if(f.st===1){if(f.t>=20){f.st=2;f.t=0}}
+   else if(f.st===2){f.x+=f.ax*6.6*(f.slow>0?.5:1);f.y+=f.ay*6.6*(f.slow>0?.5:1);if(f.t>22){f.st=3;f.t=0}}
+   else{f.y-=.8;if(f.t>26){f.st=0;f.t=0}}
   }else if(f.k===BRUTE||f.k===CAPTAIN){
    // Walks up, shakes to warn, charges in a straight line and ends with a blow that sends a wave along the ground.
+   // The blow leaves it stuck and dazed for a moment.
+   bites=f.st===2
    if(f.st===0){f.x+=side*speed;f.y+=(gy-52-f.y)*.08;f.ax=side;if(Math.abs(dx)<300&&f.t>60){f.st=1;f.t=0}}
-   else if(f.st===1){if(f.t>30){f.st=2;f.t=0}}
-   else{f.x+=f.ax*7.2*(f.slow>0?.6:1);if(f.t>36){f.st=0;f.t=0;quake(s,f.x,gy)}}
+   else if(f.st===1){if(f.t>=34){f.st=2;f.t=0}}
+   else if(f.st===2){f.x+=f.ax*7.2*(f.slow>0?.6:1);if(f.t>36){f.st=3;f.t=0;quake(s,f.x,gy);emit(s,EV.crash,Math.round(f.x),gy)}}
+   else if(f.t>(f.k===CAPTAIN?34:50)){f.st=0;f.t=0}
    if(f.k===CAPTAIN&&f.t%300===150&&s.foes.length<5+s.n)for(let q=0;q<2;q++)spawn(s,WISP,f.x+(q?90:-90),gy-60,f.a,f.b,gy,0)
   }else if(f.k===HOWL){
+   bites=false
    const want=d<250?-1:d>390?1:0
    f.x+=dx/d*speed*want;f.y+=(ty-40-f.y)*.02+Math.sin(f.t/22+f.e)*.5;f.ax=side
    if(f.t%104===80)bolt(s,10,f.x,f.y,tx,ty,5)
    // Cornered, it blinks to the far side of whoever is on it.
    if(d<140&&f.t%60===30){f.x=Math.max(f.a+60,Math.min(f.b-60,tx+side*330));f.born=16}
   }else if(f.k===WARDEN){
-   // Walks behind a shield that stops everything from the front, and turns slowly. Get behind it,
-   // or wait: after each shield rush it stands open for a moment and anything can hurt it.
-   bites=f.st!==2
+   // Walks behind a shield that stops everything from the front, and turns slowly. Then the same four beats every time:
+   // it plants its feet and raises the shield (3), rushes (1), and stands open with the shield down (2).
+   // It cannot turn once the shield is up, so a roll through it leads straight to its back.
+   bites=f.st===1
    if(f.st===0){
     if(f.t%46===0)f.ax=side
     f.x+=side*speed*(Math.abs(dx)>40?1:0)
-    if(f.t>150&&Math.abs(dx)<240){f.st=1;f.t=0;f.ax=side}
-   }else if(f.st===1){f.x+=f.ax*6*(f.slow>0?.5:1);if(f.t>22){f.st=2;f.t=0}}
-   else if(f.t>58){f.st=0;f.t=0}
+    if(f.t>150&&Math.abs(dx)<240){f.st=3;f.t=0;f.ax=side}
+    // Bumping into the shield shoves a champion back and costs nothing.
+    if(d<radius(WARDEN)+22&&dx*f.ax>0&&!to.roll)to.vx=f.ax*6
+   }else if(f.st===3){if(f.t>=36){f.st=1;f.t=0}}
+   else if(f.st===1){f.x+=f.ax*8*(f.slow>0?.5:1);if(f.t>24){f.st=2;f.t=0}}
+   else if(f.t>72){f.st=0;f.t=0}
    f.y+=(gy-34-f.y)*.08
   }else if(f.k===GNASH){
-   // Rests, shakes, then curls up and rolls. Nothing cracks it while it rolls: jump it and strike when it stops.
+   // Rests, shakes, then curls up and rolls. Nothing cracks it while it rolls: jump it and strike while it lies dizzy.
    bites=f.st===2
    f.y+=(gy-28-f.y)*.2
    if(f.st===0){f.ax=side;if(f.t>80&&Math.abs(dx)<560){f.st=1;f.t=0}}
-   else if(f.st===1){if(f.t>22){f.st=2;f.t=0;f.ay=0}}
+   else if(f.st===1){if(f.t>=30){f.st=2;f.t=0;f.ay=0}}
+   else if(f.st===3){if(f.t>50){f.st=0;f.t=30}}
    else{
     f.x+=f.ax*6.4*(f.slow>0?.6:1)
     if(f.x<=f.a+34||f.x>=f.b-34){f.ax=-f.ax;f.ay++;f.x=Math.max(f.a+36,Math.min(f.b-36,f.x))}
-    if(f.t>130||f.ay>=2){f.st=0;f.t=0}
+    if(f.t>130||f.ay>=2){f.st=3;f.t=0}
    }
   }else if(f.k===BLOOM){
    // A flower that stays shut until it spits three thorns. Strike it while it is open.
    bites=false;f.ax=side
    if(f.st===0){if(f.t>95){f.st=1;f.t=0}}
-   else if(f.st===1){if(f.t>24){f.st=2;f.t=0;for(const a of [-.22,0,.22])bolt(s,12,f.x,f.y-20,tx,ty,6.2,a)}}
+   else if(f.st===1){if(f.t>=24){f.st=2;f.t=0;for(const a of [-.22,0,.22])bolt(s,12,f.x,f.y-20,tx,ty,6.2,a)}}
    else if(f.t>78){f.st=0;f.t=0}
   }else if(f.k===IMP){
    // Hops about and lobs coals that leave the ground burning.
+   bites=false
    f.vy+=.62;f.y=Math.min(gy,f.y+f.vy);f.ax=side
    if(f.y>=gy){
     f.vy=0
@@ -441,25 +509,28 @@ function foes(s:S,party:P[]){
     if(d<radius(BEG)+18&&ix>=0&&!to.inv&&!to.roll){
      const take=Math.min(4,to.coins)
      if(take){for(const p of s.p)p.coins=Math.max(0,p.coins-take);f.c+=take;f.st=2;f.t=0;f.ax=-side;emit(s,EV.steal,ix,take)}
-     else hurt(s,ix,f.x)
+     else hurt(s,ix,f.x,BEG)
     }
     if(f.st===1&&(f.t>36||f.y>gy-20)){f.st=0;f.t=Math.floor(rnd(s)*60);f.e=rnd(s)*6.28}
    }else{f.x+=f.ax*3;f.y+=(gy-330-f.y)*.06;if(f.t>170){f.st=0;f.t=0}}
   }else if(f.k===TRAITOR){
    // Fights the way a champion does: keeps a distance, leaps, shoots in threes and sometimes rushes through.
    f.vy+=.62;f.y=Math.min(gy,f.y+f.vy);if(f.y>=gy)f.vy=0
-   if(f.st===1){f.x+=f.ax*9.5;if(f.t>26){f.st=0;f.t=0}}
+   bites=f.st===1
+   if(f.st===2){if(f.t>=28){f.st=1;f.t=0}}
+   else if(f.st===1){f.x+=f.ax*9.5;if(f.t>26){f.st=3;f.t=0}}
+   else if(f.st===3){if(f.t>38){f.st=0;f.t=0}}
    else{
     const want=Math.abs(dx)<230?-1:Math.abs(dx)>330?1:0
     f.x+=side*want*speed;f.ax=side
     if(f.t%95===60&&f.y>=gy)f.vy=-13
     if(f.t%64===35)for(const a of [-.2,0,.2])bolt(s,12,f.x,f.y-30,tx,ty,8,a)
-    if(f.t>260){f.st=1;f.t=0}
+    if(f.t>260){f.st=2;f.t=0}
    }
   }else if(f.k===KING)king(s,f,to)
   if(f.k!==KING)f.x=Math.max(f.a+10,Math.min(f.b-10,f.x))
   const touch=f.k===TRAITOR||f.k===IMP?dist(tx,ty,f.x,f.y-30):d
-  if(bites&&!(f.k===KING&&f.st===2)&&touch<radius(f.k)*(f.k===KING?.8:1)+17&&ix>=0)hurt(s,ix,f.x)
+  if(bites&&!(f.k===KING&&f.st===2)&&touch<radius(f.k)*(f.k===KING?.8:1)+17&&ix>=0)hurt(s,ix,f.x,f.k)
  }
 }
 function king(s:S,f:Foe,to:P){
@@ -510,7 +581,7 @@ function shots(s:S,w:World,solids:number[][]){
   }else if(!gone){
    for(let i=0;i<s.p.length;i++){
     const p=s.p[i]
-    if(alive(p)&&!p.inv&&!p.roll&&Math.abs(p.x-b.x)<20&&b.y>p.y-58&&b.y<p.y+4){hurt(s,i,b.x-b.vx);gone=true;break}
+    if(alive(p)&&!p.inv&&!p.roll&&Math.abs(p.x-b.x)<20&&b.y>p.y-58&&b.y<p.y+4){hurt(s,i,b.x-b.vx,WHY.shot+b.k);gone=true;break}
    }
   }
   if(!gone)for(const [rx,ry,rw,rh] of solids)if(b.x>rx&&b.x<rx+rw&&b.y>ry&&b.y<ry+rh){gone=true;break}
