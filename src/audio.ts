@@ -4,9 +4,9 @@ import {ZZFX} from 'zzfx'
 // Three buses under one master: music (Howler, cross-faded), effects (ZzFX, built from code) and interface (Kenney clips).
 // Sliders are 0..100. Gains stay linear so the balance matches the mix the game shipped with.
 export type Mix={master:number,music:number,effects:number,muted:boolean}
-export type Song='cistern'|'forge'|'race'
+export type Song='cistern'|'forge'|'race'|'sprint'
 const mix:Mix={master:70,music:35,effects:75,muted:false}
-const FADE=700,trim:Record<Song,number>={cistern:1,forge:.66,race:1}
+const FADE=700,trim:Record<Song,number>={cistern:1,forge:.66,race:1,sprint:.8}
 const songs:Partial<Record<Song,Howl>>={}
 let current:Song|''='',bus:GainNode|null=null,fadeUntil=0
 
@@ -36,7 +36,7 @@ export function song(next:Song){
  if(next===current){if(Date.now()>=fadeUntil)songs[next]!.volume(musicLevel(next));return}
  const old=current&&songs[current]
  if(old)glide(old,0,()=>old.stop())
- const s=songs[next]??=new Howl({src:['/'+next+'.mp3'],loop:true,volume:0})
+ const s=songs[next]??=new Howl({src:['/'+next+(next==='sprint'?'.wav':'.mp3')],loop:true,volume:0})
  current=next
  s.off('fade');s.stop();s.volume(0);s.play();glide(s,musicLevel(next))
 }

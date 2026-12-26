@@ -1,4 +1,4 @@
-// Story mode data: who can be played, what they fight with, what the trader sells, the twelve stages of the
+// Story mode data: who can be played, what they fight with, what the trader sells, the eight stages of the
 // climb and every spoken line. Text lives here so it can be edited or translated in one place.
 
 // Glacier is the hostage, so five champions can be chosen. The index here is the hero number used everywhere.
