@@ -4,7 +4,7 @@ import {create,tick,advance,buy,blocked,price,pack,unpack,world,EV,ACT,HEARTS,ST
 import {drawQuest,loadQuestArt,type View} from './draw.ts'
 import {stages,talk,goods,heroName,heroTint,heroWho,kits,spellName,speaker,lastWords,farewell,bellLines,pimHello,type Line} from './story.ts'
 import {sfx,song,type Sfx} from '../audio.ts'
-import {portrait} from '../ui/characters.ts'
+import {portrait,stagePortrait} from '../ui/characters.ts'
 import {openStall} from './shop.ts'
 export type Shell={
  modal:(type:string,html:string,cls?:string)=>void,close:()=>void,open:()=>boolean,dialog:()=>string,toast:(text:string)=>void,
@@ -24,7 +24,7 @@ const cue=(name:string)=>sfx(name as Sfx)
 
 // ---- choosing champions -------------------------------------------------------------------------------------
 const faces=(row:number,chosen:number,taken:number[])=>'<div class="qpick">'+heroName.map((name,h)=>
- '<button class="qhero" data-row="'+row+'" data-h="'+h+'" aria-pressed="'+(chosen===h)+'" '+(taken.includes(h)&&chosen!==h?'disabled':'')+' style="--element:'+heroTint[h]+'">'+portrait(...heroWho[h])+'<b>'+name+'</b><i>'+kits[h].weapon+'</i></button>').join('')+
+ '<button class="qhero" data-row="'+row+'" data-h="'+h+'" aria-pressed="'+(chosen===h)+'" '+(taken.includes(h)&&chosen!==h?'disabled':'')+' style="--element:'+heroTint[h]+'">'+stagePortrait(...heroWho[h])+'<b>'+name+'</b><i>'+kits[h].weapon+'</i></button>').join('')+
  '<button class="qhero lost" disabled style="--element:#9fb4cc">'+portrait(1,2)+'<b>Glacier</b><i>Taken by the Rens</i></button></div>'
 const pitch='<p class="qlead">The Rens have taken Princess Glacier up Mount Hollowhorn. Climb eight stages, each with its own trial, and bring her home.</p>'
 export function openLocal(players:number){

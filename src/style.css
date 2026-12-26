@@ -24,6 +24,7 @@ svg{width:1.25em;height:1.25em;flex:none}
 .action,.field,select{padding:0 18px;height:52px;border-radius:9px;border:1px solid #8bacc4;background:#10253d;color:#e8f6ff;box-shadow:inset 0 0 0 3px #0a1428,inset 0 0 0 4px #91bfcd38,0 4px #04091a;width:100%;font-size:17px}
 .action{background:linear-gradient(#1b384f,#0b1c34);position:relative;letter-spacing:.015em}
 .gold{color:#2f1a12;background:linear-gradient(#ffe4a0,#ffc664 60%,#f5ac49);border-color:#fff4ca;box-shadow:inset 0 0 0 3px #ffc261,inset 0 0 0 4px #81471077,0 4px #99571d,0 6px 24px #ffab3830}
+.local{font-size:1.24em;justify-self:center;color:#fff1cc;gap:.62em;padding:.7em 1.2em;border-radius:10px}
 .local svg{width:1.47em;height:1.47em}
 dialog{width:min(454px,94vw);color:#fff6d9;background:linear-gradient(155deg,#172d43,#060e22 64%);border:1px solid #b39561;padding:32px;border-radius:16px;box-shadow:inset 0 0 0 5px #0c192d,inset 0 0 0 6px #9cafc33b,0 32px 120px #000a;text-align:center;max-height:95dvh}
 dialog::backdrop{background:#020919a8;backdrop-filter:blur(6px)}
@@ -39,31 +40,26 @@ dialog .local{font-size:15px;margin:9px auto -10px}
 .seat span{display:block;margin-top:4px;font-size:12px;color:#e3ebf3}
 #toast,#tip{background:#081226f5;border-radius:9px;padding:12px 20px;box-shadow:0 3px 18px #0007;border:1px solid #957342;text-align:center;font-size:15px}
 #toast{position:fixed;bottom:6%;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none}
-#game{position:relative;background:#060c19;min-height:100dvh;display:grid;justify-content:center;align-content:center}
+#game{position:relative;background:#060c19;min-height:100dvh;display:block;overflow:hidden}
 body.playing #sky,body.playing #stars{display:none}
 body.playing header{position:absolute;top:auto;bottom:6px;right:12px;gap:6px}
 body.playing header .tool{width:32px;height:32px;font-size:14px}
-.stage{position:relative;box-shadow:0 0 0 1px #49607a;width:min(100vw,calc((100dvh - 126px)*16/9));margin:auto}
+.stage{position:absolute;inset:0;width:100vw;height:100dvh;margin:0;box-shadow:none}
 canvas{width:100%;display:block;cursor:crosshair}
 #tip{position:absolute;top:2%;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;pointer-events:none}
-.bar,.foot{display:flex;align-items:center;gap:14px;padding:0 12px}
-.bar{height:72px}
+.bar,.foot{display:flex;align-items:center;gap:14px;padding:0 12px;position:absolute;z-index:2;left:0;right:0}
+.bar{height:72px;top:0;background:linear-gradient(#040916d9,transparent)}
 .heading{display:grid}
 .heading strong{font:700 21px 'Space Grotesk Variable',sans-serif}
 .stat{margin-left:auto;font-size:14px;color:#e0cc98;font-weight:700}
-.foot{height:54px;color:#b3c8dd;justify-content:center;font-size:14px;padding-right:128px}
+.foot{height:54px;bottom:0;color:#b3c8dd;justify-content:center;font-size:14px;padding-right:128px;background:linear-gradient(transparent,#040916d9)}
 kbd{font:bold .95em monospace;color:#fff0c8;background:#14233b;border:1px solid #637485;border-bottom-width:3px;padding:3px 6px;border-radius:5px}
-@media(max-aspect-ratio:4/5){header{gap:6px}.tool{width:38px;height:38px}}
-@media(max-height:550px),(max-width:880px){.foot{font-size:10px;gap:6px}.stat{font-size:11px}.bar{height:54px;gap:6px}.heading strong{font-size:15px}.tool{width:33px;height:33px}.stage{width:min(100vw,calc((100dvh - 108px)*16/9))}}
+@media(max-height:550px),(max-width:880px){.foot{font-size:10px;gap:6px}.stat{font-size:11px}.bar{height:54px;gap:6px}.heading strong{font-size:15px}.tool{width:33px;height:33px}}
 @media(prefers-reduced-motion:reduce){#stars{display:none}button{transition:none}}
 
 
 /* Adventure / race and equipment panels */
-.tabs{display:flex;background:#080f20de;border:1px solid #637d95;border-radius:11px;padding:.3em;gap:.25em;margin-bottom:.28em}
-.tabs button{flex:1;font-size:1.17em;padding:.52em .2em;border-radius:7px;color:#c3d7e7}
-.tabs [aria-pressed=true]{background:#244455;color:#9ffff5;box-shadow:inset 0 0 0 1px #6ed9d6}
 
-#race[aria-pressed=true]{color:#ffe5b0;background:#493728;box-shadow:inset 0 0 0 1px #ffcc7b}
 .still #stars{display:none}
 .clear .stat,.clear .foot{color:white}
 dialog{width:min(462px,95vw);padding:26px 30px}
@@ -100,10 +96,6 @@ output{width:46px;text-align:right;color:var(--blue)}
 @media(max-width:570px){.bar{width:100vw}.heading small{letter-spacing:0}.heading{max-width:100px}.stat{width:116px}dialog{padding:20px 18px}.foot{font-size:9px}}
 /* Keep high contrast on each theme, including native selection menus. */
 :root{--gold:#ffe299;--blue:#9bf7f3}
-.tabs button{transition:transform .15s,filter .15s;font-size:1.32em;letter-spacing:.01em;color:#d6e1fb;font-weight:650}
-.tabs button:first-child{flex:1.45}
-#arena[aria-pressed=true]{background:#432652;color:#ffdbff;box-shadow:inset 0 0 0 1px #f597fa}
-.versus .turning{background-image:linear-gradient(#fffbf2,#ffb5d1 53%,#fb4ea1);filter:drop-shadow(0 .03em #702861)}
 .versus .gold{background:linear-gradient(#fff0ff,#ffbbe7);border-color:#ffe4ff;box-shadow:0 4px #a63c81}
 dialog{background:linear-gradient(150deg,#152741,#080f21 65%);border-color:#8cacc9;scrollbar-color:#7a98b8 #102038}
 dialog:has(.duo){width:min(792px,95vw)}
@@ -136,6 +128,9 @@ fieldset{padding:10px 14px 14px;background:#091426}
 @media(max-width:570px){.foot{font-size:9px}.heading strong{font-size:12px}}
 
 /* Champions: menu cast, courier picker, results quote */
+.face{width:clamp(40px,3.7vw,60px);aspect-ratio:1;padding:0;border-radius:50%;overflow:hidden;border:2px solid #ff9852;box-shadow:0 0 0 3px #050b19d9,0 5px 16px #000b}
+.face:nth-child(n+4){border-color:#55eeff}
+.face:enabled:hover{transform:translateY(-4px) scale(1.08)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:6px 0 0}
 .chips li{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--element);border:1px solid currentColor;border-radius:99px;padding:2px 9px;background:#060d21}
 .bio{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:center;text-align:left;margin:10px 0 9px}
@@ -248,78 +243,6 @@ body.playing:has(#touch:not([hidden])) .foot{visibility:hidden}
 /* Portrait frame from Kenney's Fantasy UI Borders (CC0), tinted gold and drawn as a nine-slice over the art */
 .cardart::after{content:'';position:absolute;inset:5px;z-index:2;pointer-events:none;border:24px solid transparent;border-image:url(/ui/frame.png) 16 / 24px stretch;image-rendering:pixelated;opacity:.92}
 .cardart .portrait{left:26px;top:26px;width:24%}
-
-/* Main screen: the logo, all six couriers staged together, and the play dock.
-   Sizes are in em of #home, which scales with the window, so the whole screen grows and shrinks as one piece. */
-.local{justify-self:center;color:#fff1cc;gap:.62em;padding:.7em 1.2em;border-radius:10px}
-#sky{inset:-2%;background:linear-gradient(#030719d9,#03071940 24%,#0307191f 55%,#030719f5 94%),url(/temple.png) center 34%/cover;translate:calc(var(--px,0)*-.55%) 0}
-.versus #sky{background:linear-gradient(#030719d9,#03071933 24%,#0307191f 55%,#030719f5 94%),url(/eclipse.png) center/cover}
-#home{position:relative;height:100dvh;min-height:340px;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;justify-items:center;font-size:min(1vw,1.78vh);padding:1.5em 2.4em max(1.7em,env(safe-area-inset-bottom))}
-#chronicle{position:absolute;z-index:2;left:clamp(14px,3vw,38px);top:clamp(14px,3vw,34px);height:46px;padding:0 20px 0 16px;border-radius:23px;font-size:15px;border:1px solid #efcf8380;background:#060d21de;color:#ffe4a6;box-shadow:inset 0 0 0 3px #050b19,0 3px 12px #0105186b}
-#chronicle svg{width:1.4em;height:1.4em}
-h1{margin:0;font:800 1em/1 Orbitron,sans-serif;text-transform:uppercase;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:1.5em;filter:drop-shadow(0 4px 1px #050a18)}
-h1 span{display:flex;align-items:center;justify-content:center}
-.the{flex-basis:100%;font-size:1.5em;letter-spacing:.5em;padding-left:.5em;color:#ffe5a6;gap:.8em;margin-bottom:.35em}
-.the:before,.the:after{content:"";width:5em;height:1px;background:linear-gradient(90deg,transparent,#f7ce72);box-shadow:5px 0 9px #ffa70db0}
-.the:after{transform:scaleX(-1)}
-.turning,.tide{font-size:5.4em;line-height:1;letter-spacing:-.035em;color:transparent;background:linear-gradient(#fff9db 13%,#ffdf96 54%,#db9143 91%);background-clip:text;-webkit-background-clip:text;filter:drop-shadow(0 .035em #79461c)}
-.tide{letter-spacing:.01em;background-image:linear-gradient(#ecfffb 5%,#a7fff1 38%,#29b8d6 91%);filter:drop-shadow(0 .035em #0e4b6c)}
-
-/* The line-up. Fire stands on the left and Water on the right; the two leads share the centre. */
-#cast{position:relative;width:min(100%,98em);height:100%;container-type:size}
-#cast:before{content:'';position:absolute;inset:0 -8% 0;pointer-events:none;background:radial-gradient(30% 34% at 28% 60%,#ff985247,transparent 100%),radial-gradient(30% 34% at 72% 60%,#55eeff3d,transparent 100%),radial-gradient(52% 15% at 50% calc(100% - 6.4em),#02061cd9,transparent 100%)}
-.court{position:absolute;top:.2em;translate:-50% 0;display:flex;align-items:center;gap:.9em;white-space:nowrap;font:800 1.05em 'Space Grotesk Variable',sans-serif;letter-spacing:.34em;text-transform:uppercase;color:var(--element);text-shadow:0 1px 6px #000,0 0 2px #000}
-.court:before,.court:after{content:'';width:3.4em;height:1px;background:linear-gradient(90deg,transparent,currentColor)}
-.court:after{transform:scaleX(-1)}
-.champ{position:absolute;display:block;left:var(--x);bottom:calc(var(--y)*1cqh + 5.5em);height:min(calc((100cqh - 9.4em)*var(--s)),calc(27cqw*var(--s)));aspect-ratio:.56;padding:0;z-index:var(--z);translate:calc(-50% + var(--px,0)*var(--z)*.22em) 0;transform-origin:50% 100%;transition:transform .3s cubic-bezier(.2,1.5,.4,1),filter .3s;animation:rise .62s cubic-bezier(.2,1.25,.4,1) backwards;animation-delay:calc(var(--k)*75ms + 90ms)}
-@keyframes rise{from{opacity:0;transform:translateY(16%) scale(.9)}}
-.champ canvas,.champ img{position:absolute;left:50%;bottom:0;height:100%;width:auto;max-width:none;translate:-50% 0;pointer-events:none}
-/* Each courier stands on a lit disc in their element's colour, the same pedestal their profile card shows. */
-.champ:before{content:'';position:absolute;left:50%;bottom:0;width:118%;aspect-ratio:5.2;translate:-50% 46%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--element) 34%,#03071acc),#03071ad9 62%,#03071a99);box-shadow:0 0 0 2px color-mix(in srgb,var(--element) 72%,transparent),0 0 1.6em color-mix(in srgb,var(--element) 38%,transparent);transition:box-shadow .3s}
-.champ.lit:before{box-shadow:0 0 0 3px var(--element),0 0 2.6em color-mix(in srgb,var(--element) 70%,transparent)}
-.champ canvas{image-rendering:pixelated}
-.champ.flip canvas{scale:-1 1}
-.champ img{animation:bob 3.4s ease-in-out infinite alternate;animation-delay:calc(var(--k)*-.8s)}
-@keyframes bob{to{transform:translateY(-1.7%)}}
-.tag{position:absolute;left:50%;top:100%;translate:-50% 1.3em;display:grid;justify-items:center;gap:.18em;white-space:nowrap;pointer-events:none;line-height:1.1}
-.tag b{font:900 1.55em Cinzel,serif;color:#fff1cb;letter-spacing:.02em;text-shadow:0 2px 0 #02040f,0 0 10px #000}
-.tag i{font:700 .9em 'Space Grotesk Variable',sans-serif;font-style:normal;letter-spacing:.14em;text-transform:uppercase;color:var(--element);text-shadow:0 1px 5px #000,0 0 2px #000}
-.champ:enabled:hover,.champ:enabled:active,.champ.lit{transform:scale(1.07);filter:brightness(1.12) drop-shadow(0 0 1.1em color-mix(in srgb,var(--element) 55%,transparent))}
-#cast.pick .champ:not(.lit){filter:brightness(.84)}
-.champ:focus-visible{outline:0}
-.champ:focus-visible .tag{outline:3px solid #7cf8ff;outline-offset:5px;border-radius:6px}
-#who{margin:.1em 0 .85em;max-width:100%;height:1.5em;font-size:1.3em;line-height:1.5;color:#e4eeff;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px #000,0 0 2px #000}
-#who b{font-weight:800}
-
-/* The play dock */
-.choices{display:grid;justify-items:center;gap:.85em;width:min(100%,80em)}
-.tabs{width:min(100%,34em);margin:0}
-.plays{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1em;width:100%}
-#home .action{font-size:1.32em;height:3.1em;border-radius:.5em;padding:0 .6em;white-space:nowrap}
-#home .action svg{width:1.3em;height:1.3em}
-
-/* Tall, narrow screens: two rows of three, Fire above Water */
-@media(max-aspect-ratio:4/5){
-#home{font-size:min(2.2vw,1.24vh);padding:7.5em 1.6em max(2em,env(safe-area-inset-bottom))}
-#sky{background-position:center,62% 30%}
-.court,#who{display:none}
-.champ{left:var(--px2);bottom:calc(var(--py2)*1cqh + 7.2em);height:min(calc(50cqh - 8em),50cqw);z-index:1}
-.plays{grid-auto-flow:row;grid-template-columns:1fr 1fr}
-#home .action{font-size:1.75em}.tabs{width:100%}.tabs button{font-size:1.7em}
-}
-/* Short, wide screens such as a phone on its side */
-@media(max-height:550px){
-#home{padding:8px 14px max(8px,env(safe-area-inset-bottom));font-size:min(1vw,2.1vh)}
-#chronicle{height:36px;font-size:13px;padding:0 13px 0 10px}
-.the,.court,#who{display:none}
-.turning,.tide{font-size:28px}
-.choices{gap:6px}.tabs{width:min(100%,330px)}.tabs button{font-size:13px;padding:6px 2px}
-#home .action{font-size:14px;height:40px}
-.champ{bottom:calc(var(--y)*1cqh + 34px);height:min(calc((100cqh - 64px)*var(--s)),calc(27cqw*var(--s)))}
-.tag{translate:-50% 9px}.tag b{font-size:13px}.tag i{display:none}
-}
-@media(prefers-reduced-motion:reduce){.champ,.champ img{animation:none;transition:none}}
-.still .champ,.still .champ img{animation:none}
 
 /* Story mode: champion pick, party lobby, Pim's stall, the camp map */
 dialog.wide{width:min(760px,96vw);overflow-y:auto}

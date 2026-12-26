@@ -1,10 +1,12 @@
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
+import './menu.css'
+import {wordmark} from './ui/wordmark.ts'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
 import {USE,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
 import {draw,type Ping} from './draw.ts'
-import {champions,champion,chapters,pages,courts,cheers,painted,type Panel,type Say,type Who} from './lore.ts'
+import {champions,champion,chapters,pages,courts,cheers,type Panel,type Say,type Who} from './lore.ts'
 import {loadArt,stage,showcase,type Stage} from './comic.ts'
 import {hero as sprite} from './heroes.ts'
 import * as quest from './quest/client.ts'
@@ -14,7 +16,26 @@ import {type Kit} from './ui/touch.ts'
 import {enter,turnIn,pop,burst} from './ui/motion.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
+function paintLineup(now:number){
+ if(!panel.open)return
+ for(const canvas of panel.querySelectorAll<HTMLCanvasElement>('.lineup-sprite')){
+  if(!prefs.motion&&canvas.dataset.drawn)continue
+  const c=canvas.getContext('2d')!
+  const i=Number(canvas.dataset.side),j=Number(canvas.dataset.skin)
+  c.setTransform(1,0,0,1,0,0)
+  c.clearRect(0,0,canvas.width,canvas.height)
+  c.translate(canvas.width/2,canvas.height-10)
+  c.scale(i?-2.4:2.4,2.4)
+  sprite(c,i,j,i,prefs.motion?now/1000+j:1.3)
+  canvas.dataset.drawn='true'
+ }
+}
+$('wordmark').innerHTML=wordmark
 const icons:Record<string,string>={
+ compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
+ flag:'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0',
+ swords:'M3 3l5 1 12 15-1 1L4 8ZM21 3l-5 1-3 4m-5 5-5 6 2 2 6-6m5-4 4-4ZM3 15l6 6m6 0 6-6',
+ person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2Z',
  settings:'M3 6h4m5 0h9M3 12h11m5 0h2M3 18h5m5 0h8M12 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M19 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M13 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  book:'M3 5Q7 3 12 6Q17 3 21 5V20Q17 18 12 20Q7 18 3 20ZM12 6V20',
  plus:'M12 4v16M4 12h16',
@@ -120,6 +141,8 @@ document.addEventListener('pointerdown',music)
 document.addEventListener('keydown',music,{once:true})
 function mode(value:Mode){
  modeName=value
+ document.body.dataset.mode=value
+ $('modeInfo').textContent={coop:'Solve puzzles together or play both heroes solo.',race:'Dodge traps and beat a friend to the finish.',arena:'Duel, capture the crown or collect shards.'}[value]
  $('solo').hidden=value!=='coop'
  storyTab=false;$('story').setAttribute('aria-pressed','false');$('join').innerHTML=icon('key')+'Join room'
  for(const id of ['coop','race','arena'])$(id).setAttribute('aria-pressed',String(id===value))
@@ -132,6 +155,8 @@ for(const key of ['coop','race','arena'] as const)$(key).onclick=()=>mode(key)
 let storyTab=false
 $('story').onclick=()=>{
  mode('coop');storyTab=true
+ document.body.dataset.mode='story'
+ $('modeInfo').textContent='Climb Mount Hollowhorn and rescue Princess Glacier.'
  for(const id of ['story','coop'])$(id).setAttribute('aria-pressed',String(id==='story'))
  $('host').innerHTML=icon('plus')+'Create party';$('join').innerHTML=icon('key')+'Join party'
 }
@@ -147,6 +172,16 @@ function choose(level:number){
   const done=best(i)
   return '<option value="'+i+'" '+(i===level?'selected':'')+'>'+numberOf(i)+' · '+m.name+(done?' · '+tier(i,done):'')+'</option>'
  }).join('')+'</select>'
+}
+function mapDetails(n:number){
+ const m=maps[n],time=best(n)
+ if(m.arena)return meta(n)
+ const gear=m.gear?tools[m.gear]:'Base kit'
+ const note=m.race?'':m.gear>unlocked()?'Practice kit · Clear map '+pad((unlocked()+1)*3)+' to earn '+tools[unlocked()+1]:'Gear earned  '+unlocked()+' / 3'
+ const place=zones[m.zone]+(m.legs?' · '+m.legs.length+' rooms':m.laps?' · '+m.laps+' laps':'')
+ return '<div class="place"><strong>'+place+'</strong><span>'+gear+(note?' · '+note:'')+'</span></div>'+
+  '<div class="medals"><span>Diamond<b>'+clock(m.par*60)+'</b></span><span>Gold<b>'+clock(m.par*96)+'</b></span>'+
+  (time?'<span>Best<b>'+clock(time)+'</b></span>':'')+'</div>'
 }
 function meta(n:number){
  const m=maps[n],time=best(n)
@@ -186,6 +221,7 @@ function saveHero(i:number){
 let artReady=''
 const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]!))
 const everyone=champions.flat(),inks=['#a83a0c','#0a6480']
+const plain=(value:string)=>value.replace(/foundling/g,'child who was left behind').replace(/astronomer/g,'star scientist').replace(/oracle/g,'seer').replace(/courier/g,'messenger').replace(/warden/g,'guardian').replace(/tended/g,'looked after').replace(/thickened/g,'grew thicker').replace(/swore/g,'promised').replace(/unarmed/g,'without a weapon').replace(/reluctant/g,'unwilling at first').replace(/smuggler/g,'secret trader').replace(/scarce/g,'hard to find').replace(/treason/g,'betrayal').replace(/foresee/g,'see in advance').replace(/mid-charge/g,'while they were charging').replace(/haggles/g,'argues over prices').replace(/serene/g,'calm').replace(/far-sighted/g,'able to see far ahead').replace(/keepsake/g,'special item').replace(/…/g,'...').replace(/’/g,"'").replace(/“|”/g,'"').replace(/—/g,' - ').trim()
 // Panels and cards already read, shared by every visit on this browser.
 const seen=new Set<string>()
 try{for(const v of JSON.parse(read('seen')||'[]'))seen.add(String(v))}catch{}
@@ -196,12 +232,12 @@ type Shelf='story'|'cast'|'tale'
 let shelf=pages,shelfKind:Shelf='story'
 const sayHTML=(v:Say)=>{
  const ch=everyone.find(c=>c.id===v.who)!
- return '<p class="say '+(v.tail===1?'tr':v.tail===-1?'tl':'quote')+'" style="'+(v.tail===1?'right:'+(100-v.x):'left:'+v.x)+'%;top:'+v.y+'%;--who:'+inks[ch.who[0]]+'"><b>'+ch.name+'</b>'+esc(v.text)+'</p>'
+ return '<p class="say '+(v.tail===1?'tr':v.tail===-1?'tl':'quote')+'" style="'+(v.tail===1?'right:'+(100-v.x):'left:'+v.x)+'%;top:'+v.y+'%;--who:'+inks[ch.who[0]]+'"><b>'+ch.name+'</b>'+esc(plain(v.text))+'</p>'
 }
 const capHTML=(low='')=>'<figcaption class="cap'+low+'"><span></span><span class="ghost"></span></figcaption>'
 const panelHTML=(p:Panel)=>'<figure class="panel s'+p.span+'">'+capHTML()+'<div class="art"><canvas aria-hidden="true"></canvas>'+(p.say||[]).map(sayHTML).join('')+'</div>'+(p.text2?capHTML(' low'):'')+'</figure>'
 function cardHTML([i,j]:Who){
- const ch=champion(i,j),fact=(k:string,v:string)=>'<div><dt>'+k+'</dt><dd>'+esc(v)+'</dd></div>'
+ const ch=champion(i,j),fact=(k:string,v:string)=>'<div><dt>'+k+'</dt><dd>'+esc(plain(v))+'</dd></div>'
  const bonds=ch.bonds.map(([name,text])=>{
   const o=everyone.find(c=>c.name===name)!
   return '<dd class="bond">'+portrait(o.who[0],o.who[1])+'<span><b>'+name+'</b> '+esc(text)+'</span></dd>'
@@ -214,7 +250,7 @@ function captions(k:number,n:number){
  const p=shelf[leaf].panels[k]
  let left=n
  $('page').children[k].querySelectorAll('.cap').forEach((el,q)=>{
-  const full=q?p.text2!:p.text,m=Math.max(0,Math.min(full.length,left))
+  const full=plain(q?p.text2!:p.text),m=Math.max(0,Math.min(full.length,left))
   el.children[0].textContent=full.slice(0,m);el.children[1].textContent=full.slice(m);left-=full.length
  })
  return left>=0
@@ -329,52 +365,11 @@ panel.addEventListener('keydown',e=>{
 })
 window.addEventListener('resize',()=>{for(const v of stages)v.still=false})
 $('chronicle').onclick=()=>book()
-// The main screen line-up, left to right: Fire on the left, Water on the right and the two leads in the centre.
-// x and lift are percentages of the stage; x2 and y2 place the same six in two rows on a tall screen.
-const lineup:[id:string,x:number,lift:number,size:number,depth:number,x2:number,y2:number][]=[
- ['vulcan',10,8,.88,1,18,50],['sol',26,4,.94,2,50,50],['cinder',42,0,1,3,82,50],
- ['ripple',58,0,1,3,18,0],['marina',74,4,.94,2,50,0],['glacier',90,8,.88,1,82,0]]
-$('cast').innerHTML=courts.map((name,i)=>'<span class="court" aria-hidden="true" style="left:'+(i?89:11)+'%;--element:'+colors[i]+'">'+name+'</span>').join('')+lineup.map(([id,x,lift,size,depth,x2,y2],k)=>{
- const ch=everyone.find(c=>c.id===id)!,i=ch.who[0]
- return '<button class="champ'+(i?' flip':'')+'" data-id="'+id+'" aria-label="'+ch.name+', '+ch.title+'. '+esc(ch.line)+'" style="--x:'+x+'%;--y:'+lift+';--s:'+size+';--z:'+depth+';--k:'+k+';--px2:'+x2+'%;--py2:'+y2+';--element:'+colors[i]+'">'+(painted[id]?'<img src="'+painted[id]+'" alt="">':'<canvas width="360" height="256" aria-hidden="true"></canvas>')+'<span class="tag"><b>'+ch.name+'</b><i>'+ch.title+'</i></span></button>'
-}).join('')
-const champs=[...document.querySelectorAll<HTMLButtonElement>('.champ')],cast=champs.map(b=>everyone.find(c=>c.id===b.dataset.id)!)
-// One courier at a time steps into the light and the line under the stage says who they are.
-// The tour visits partners in turn. Pointing at a courier or moving focus to one holds the light there.
-const tour=[2,3,1,4,0,5]
-let lit=-1,litAt=0,stop=0,pinned=false
-function spotlight(k:number){
- lit=k
- champs.forEach((b,j)=>b.classList.toggle('lit',j===k))
- $('cast').classList.toggle('pick',k>=0)
- $('who').innerHTML=k<0?'Six couriers, two courts and one tide to turn. Choose a courier to read their story.':'<b style="color:'+colors[cast[k].who[0]]+'">'+cast[k].name+'</b> · '+esc(cast[k].line)
-}
-champs.forEach((b,k)=>{
- b.onclick=()=>book('cast',b.dataset.id+'-card')
- b.onpointerenter=b.onfocus=()=>{pinned=true;spotlight(k)}
- b.onpointerleave=b.onblur=()=>{pinned=false;litAt=performance.now();if(!prefs.motion)spotlight(-1)}
+$('cast').innerHTML='<small>Meet the couriers</small><div>'+everyone.map(ch=>'<button class="face" title="'+ch.name+'" aria-label="'+ch.name+'">'+portrait(...ch.who)+'</button>').join('')+'</div>'
+document.querySelectorAll<HTMLButtonElement>('#cast .face').forEach((button,i)=>{
+ button.onclick=()=>book('cast',everyone[i].id+'-card')
 })
-spotlight(-1)
-function roster(now:number){
- if(phase!=='home'||panel.open)return
- if(prefs.motion&&!pinned&&now-litAt>3400){litAt=now;stop=(stop+1)%tour.length;spotlight(tour[stop])}
- champs.forEach((b,k)=>{
-  const cv=b.firstElementChild
-  if(!(cv instanceof HTMLCanvasElement)||(!prefs.motion&&cv.dataset.done))return
-  const c=cv.getContext('2d')!,[i,j]=cast[k].who
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,cv.width,cv.height);c.translate(cv.width/2,cv.height-10);c.scale(3.2,3.2)
-  sprite(c,i,j,i,prefs.motion?now/1000+k*1.3:1.3)
-  cv.dataset.done='1'
- })
-}
-// The stage leans a little with the pointer: nearer couriers move further than the ones behind.
-let lean=0
-$('home').addEventListener('pointermove',e=>{
- const v=prefs.motion&&e.pointerType!=='touch'?(e.clientX/innerWidth-.5)*2:0
- if(Math.abs(v-lean)<.02)return
- lean=v;for(const id of ['cast','sky'])$(id).style.setProperty('--px',v.toFixed(2))
-})
-if(prefs.motion)enter([...document.querySelectorAll('#chronicle,.tabs,.plays>*')],.05)
+if(prefs.motion)enter([...document.querySelectorAll('#chronicle,.modes,.network>*')],.05)
 function help(){
  modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold E to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p><b>Online or Fire</b> &nbsp; A / D move · W jump · E use<br><b>Local Water</b> &nbsp; ← / → move · ↑ jump · ↓ use</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · F / K to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · G / L to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with S or Right Shift.</p><p>Click to ping · R restart · Esc leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. Use attacks, Dash rolls through danger, Ward casts the spell you bought, and the drop key (S, Right Shift or LB) trades with Pim and pulls levers. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('ok','Got it'))
  $('ok').onclick=close
@@ -385,11 +380,30 @@ $('local').onclick=()=>storyTab?quest.openLocal(2):localSetup(false)
 $('solo').onclick=()=>storyTab?quest.openLocal(1):localSetup(true)
 function localSetup(single:boolean,level=-1){
  const last=Number(read('last2')),n=groups[modeName].includes(level)?level:groups[modeName].includes(last)?last:groups[modeName][0]
- modal('local','<small>'+(single?'Single player · Tab switches couriers':'Same keyboard')+'</small><h2>'+modeTitles[modeName]+'</h2>'+choose(n)+'<div id="meta">'+meta(n)+'</div><div class="duo">'+editor(0,hero(0))+editor(1,hero(1))+'</div>'+btn('go',modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber')+cancel)
+ const start=modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber'
+ modal('local',`<div class="setup-shell">
+   <div class="setup-top"><button id="cancel">${icon('back')}Back</button>
+    <h2>Choose your couriers</h2><span>${icon(single?'person':'pad')}${single?'Single player':'Same keyboard'}</span></div>
+   <div class="map-strip">
+    <div class="map-select"><button id="prevMap" aria-label="Previous map">${icon('back')}</button>
+     <label><small>${modeTitles[modeName]}</small>${choose(n)}</label>
+     <button id="nextMap" aria-label="Next map">${icon('back')}</button></div>
+    <div id="meta" aria-live="polite">${mapDetails(n)}</div>
+   </div>
+   <div class="duo">${editor(0,hero(0))}${editor(1,hero(1))}</div>
+   <div class="setup-bottom"><span>${single?'<kbd>Tab</kbd> Switch couriers during play':'<kbd>A D</kbd> Fire &nbsp; <kbd>← →</kbd> Water'}</span>
+    <button id="go">${start}${icon('back')}</button></div>
+  </div>`,'setup')
  const sel=$('level') as HTMLSelectElement
  for(const i of [0,1])editEvents(i,()=>localSetup(single,Number(sel.value)))
  previews([0,1])
- sel.onchange=()=>$('meta').innerHTML=meta(Number(sel.value))
+ sel.onchange=()=>$('meta').innerHTML=mapDetails(Number(sel.value))
+ for(const [id,step] of [['prevMap',-1],['nextMap',1]] as const){
+  $(id).onclick=()=>{
+   sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length
+   sel.dispatchEvent(new Event('change'))
+  }
+ }
  $('cancel').onclick=close
  $('go').onclick=()=>{saveHero(0);saveHero(1);solo=single;online=false;seat=0;state=fresh(Number(sel.value));begin()}
 }
@@ -650,7 +664,7 @@ function steer(now:number){
   if(key==='start'){if(dialogType==='quit'){ui('back');close()};continue}
   if(key==='cancel'||key==='back'){if(panel.open){ui('back');panel.dispatchEvent(new Event('cancel',{cancelable:true}))};continue}
   // On the main screen the play dock comes first, then the couriers, the Chronicle and the corner tools.
-  const items=(panel.open?[panel]:[document.querySelector<HTMLElement>('.choices')!,$('cast'),$('chronicle'),document.querySelector('header')!]).flatMap(zone=>zone.matches('button')?[zone]:[...zone.querySelectorAll<HTMLElement>('button,select,input,a[href]')]).filter(e=>e.tabIndex>=0&&!e.closest('[hidden]')&&!(e as HTMLButtonElement).disabled&&e.getClientRects().length>0)
+  const items=(panel.open?[panel]:[document.querySelector<HTMLElement>('.play-options')!,$('cast'),$('chronicle'),document.querySelector('header')!]).flatMap(zone=>zone.matches('button')?[zone]:[...zone.querySelectorAll<HTMLElement>('button,select,input,a[href]')]).filter(e=>e.tabIndex>=0&&!e.closest('[hidden]')&&!(e as HTMLButtonElement).disabled&&e.getClientRects().length>0)
   const at=items.indexOf(document.activeElement as HTMLElement),el=items[at]
   // A jump press that lands just as a dialog opens must not press its first button.
   if(key==='ok'&&now-opened<450)continue
@@ -681,7 +695,7 @@ function animate(now:number){
  const delta=Math.max(0,now-lastTime)
  acc=Math.min(100,acc+delta);lastTime=now
  if(live&&panel.open)live(prefs.motion?now/1000:1.3,delta)
- roster(now)
+ paintLineup(now)
  steer(now)
  if(prefs.stats){
   frames++

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070f22">
-<meta name="description" content="A two-player puzzle platformer about Fire and Water couriers. Play online, on one keyboard, with controllers or on a phone.">
+<meta name="description" content="An elemental platformer with puzzles, races, arenas and a story campaign.">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <title>The Turning Tide • Two-player adventure</title>
 <link rel="icon" href="/crest.svg">
-<link rel="preload" href="/temple.png" as="image">
+<link rel="preload" href="/crossing.png" as="image">
 </head>
 <body>
 <div id="sky"></div><div id="stars"></div>
@@ -19,23 +19,20 @@
  <button class="tool" id="screen" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
 </header>
 <main id="home">
- <button id="chronicle" class="local" data-icon="book">Chronicle</button>
- <h1 aria-label="The Turning Tide">
-  <span class="the">The</span>
-  <span class="turning">Turning</span>
-  <span class="tide">Tide</span>
- </h1>
- <nav id="cast" aria-label="Meet the couriers"></nav>
- <p id="who" aria-hidden="true"></p>
- <div class="choices">
-  <div class="tabs"><button id="story" aria-pressed="false">Story</button><button id="coop" aria-pressed="true">Adventure</button><button id="race" aria-pressed="false">Race</button><button id="arena" aria-pressed="false">Arena</button></div>
-  <div class="plays">
-   <button id="host" class="action gold" data-icon="plus">Create room</button>
-   <button id="join" class="action" data-icon="key">Join room</button>
-   <button id="solo" class="action">Single player</button>
-   <button id="local" class="action" data-icon="pad">Same keyboard</button>
+ <button id="chronicle" data-icon="book">Chronicle</button>
+ <div class="launch">
+  <h1 id="wordmark" aria-label="The Turning Tide"></h1>
+  <div class="play-options">
+   <div class="modes" role="group" aria-label="Game mode"><button id="coop" data-icon="compass" aria-pressed="true">Adventure</button><button id="race" data-icon="flag" aria-pressed="false">Race</button><button id="arena" data-icon="swords" aria-pressed="false">Arena</button></div>
+   <p id="modeInfo" aria-live="polite">Solve puzzles together or play both heroes solo.</p>
+   <button id="story" class="story-entry" data-icon="book" aria-pressed="false">Story mode</button>
+   <div class="network"><button id="host" data-icon="plus">Create room</button>
+   <button id="join" data-icon="key">Join room</button></div>
+   <div class="offline"><button id="solo" data-icon="person">Single player</button>
+   <button id="local" data-icon="pad">Same keyboard</button></div>
   </div>
  </div>
+ <nav id="cast" aria-label="Meet the couriers"></nav>
 </main>
 <section id="game" hidden>
  <div class="bar">

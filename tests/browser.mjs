@@ -12,14 +12,13 @@ async function open(){
 const shot=async(p,name)=>{if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/'+name+'.png'}).catch(e=>console.log(e.message))}
 try{
  const a=await open(),b=await open()
+ await a.clock.install()
  await a.goto(root);await a.evaluate(()=>document.fonts.ready)
  await shot(a,'home')
- // The main screen stages all six couriers, and pointing at one names them under the stage.
- assert.equal(await a.locator('.champ:visible').count(),6)
- await a.hover('.champ[data-id=marina]')
- assert.match(await a.innerText('#who'),/^Marina/)
+ assert.equal(await a.locator('#cast .face:visible').count(),6)
  // Chronicle: read with real keys, one step per press even when held, then leave and resume.
  const count=()=>a.innerText('#rcount'),inked=()=>a.locator('.panel.in').count()
+ await a.clock.pauseAt((await a.evaluate(()=>Date.now()))+100)
  await a.click('#chronicle')
  await a.waitForSelector('#rname:has-text("The Long Steam")')
  assert.equal(await count(),'Page 1 of 5')
@@ -35,6 +34,7 @@ try{
  assert.equal(await count(),'Page 1 of 5')
  await a.keyboard.press('ArrowRight')
  assert.equal(await count(),'Page 2 of 5')
+ await a.clock.resume()
  await a.waitForTimeout(500);await shot(a,'chronicle')
  await a.keyboard.press('Escape')
  await a.waitForSelector('#home:visible')
@@ -48,7 +48,7 @@ try{
  await a.waitForSelector('#rname:has-text("The Rens")')
  await a.click('#rclose')
  // A champion's card can be opened from the menu and used to choose that courier.
- await a.click('.champ[data-id=vulcan]')
+ await a.click('#cast button[aria-label="Vulcan"]')
  await a.waitForSelector('.card h3:has-text("Vulcan")')
  await a.waitForTimeout(400);await shot(a,'card')
  // The card is only about who they are. Their back story opens from its own button and returns to the card.
@@ -78,7 +78,16 @@ try{
  await a.click('#go');await a.waitForTimeout(700)
  await shot(a,'game')
  await a.click('#quit');await a.click('#exit')
- await a.click('#solo');await a.selectOption('#level','26');await a.click('#go')
+ await a.click('#solo')
+ assert.ok(await a.locator('.hero-art .portrait').evaluateAll(items=>items.length===6&&items.every(el=>el.clientWidth>100&&el.clientHeight>100)))
+ await a.selectOption('#level','0')
+ await a.click('#prevMap')
+ assert.equal(await a.inputValue('#level'),'26')
+ await a.click('#nextMap')
+ assert.equal(await a.inputValue('#level'),'0')
+ await a.click('#prevMap')
+ assert.equal(await a.inputValue('#nickname0'),'Nova')
+ await a.click('#go')
  await a.waitForSelector('#title:has-text("The Drowned Belfry")')
  // Wait for the turquoise shaft of light beside the bell, even on a cold load.
  await a.waitForFunction(()=>{
@@ -174,7 +183,7 @@ try{
  await c.evaluate(()=>window.pad(0));await press(c,9);await press(c,13);await press(c,0)
  await c.waitForSelector('#home:visible')
  await press(c,13);await press(c,13)
- assert.ok(await c.evaluate(()=>document.activeElement.closest('.choices')!==null),'the controller walks the main menu')
+ assert.ok(await c.evaluate(()=>document.activeElement.closest('.play-options')!==null),'the controller walks the main menu')
  await c.close()
  const phone=await br.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true})
  phone.on('pageerror',e=>errors.push(e.message))
