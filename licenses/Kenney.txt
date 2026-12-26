@@ -1,0 +1,23 @@
+Kenney asset packs (www.kenney.nl)
+
+Three packs by Kenney are used in the game. All three are released under Creative Commons Zero (CC0 1.0),
+http://creativecommons.org/publicdomain/zero/1.0/ . Credit is not required and is given here by choice.
+
+Input Prompts 1.5A
+  Used for: keyboard and controller glyphs in the control hints and the help dialog.
+  In the game as: src/ui/glyphs.ts (38 drawings; white fills changed to the text colour).
+  Rebuilt by: tools/glyphs.py
+
+Interface Sounds 1.0
+  Used for: menu sounds (move, press, confirm, back, open, toggle, page, error).
+  In the game as: public/ui/*.wav (eight clips converted from Ogg Vorbis to mono 16-bit WAV, otherwise unchanged).
+  Source clips: select_002, click_001, confirmation_001, back_003, open_002, toggle_001, drop_003, error_004.
+  Rebuilt by: tools/sounds.mjs
+
+Fantasy UI Borders 1.0
+  Used for: the frame around champion portraits in the Chronicle.
+  In the game as: public/ui/frame.png (panel-border-010, tinted gold).
+  Rebuilt by: tools/frame.mjs
+
+Downloaded from https://kenney.nl/assets on 2026-12-26. The packs are free; Kenney accepts donations at
+https://kenney.nl/donate .

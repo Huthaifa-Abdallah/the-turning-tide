@@ -4,7 +4,7 @@ import {courier} from './rendering/courier.ts'
 import {c,setContext,gold,dark,teal,pi,box,line,ring,shine,gem,text,badge} from './rendering/primitives.ts'
 import {belfry,scene,puzzleTitle,pigments,pigmentInk,isMix,pickups,W,H,type Obj,type Profile} from './maps.ts'
 import {bladeAt,colors,door,device as focused,enemy,active,type State,type Player} from './sim.ts'
-const canvas=document.querySelector('canvas')!
+const canvas=document.querySelector<HTMLCanvasElement>('#game canvas')!
 const screen=canvas.getContext('2d',{alpha:false})!
 const cache=document.createElement('canvas')
 cache.width=W;cache.height=H

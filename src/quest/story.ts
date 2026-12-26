@@ -1,0 +1,93 @@
+// Story mode data: who can be played, what they fight with, what the trader sells, the twelve stages of the
+// climb and every spoken line. Text lives here so it can be edited or translated in one place.
+
+// Glacier is the hostage, so five champions can be chosen. The index here is the hero number used everywhere.
+export const cast=['cinder','vulcan','sol','ripple','marina']
+export const heroName=['Cinder','Vulcan','Sol','Ripple','Marina']
+export const heroWho:[number,number][]=[[0,0],[0,1],[0,2],[1,0],[1,1]]
+export const heroTint=['#ff9852','#ff6a4a','#ffd166','#55eeff','#7fb2ff']
+export type Kit={weapon:string,kind:number,dmg:number,cd:number,v:number,hint:string}
+// kind: 0 fire arrow, 1 hammer swing, 2 sun orb, 3 tide bubble, 4 harpoon
+export const kits:Kit[]=[
+ {weapon:'Ember bow',kind:0,dmg:1,cd:14,v:14,hint:'Fast fire arrows.'},
+ {weapon:'Forge hammer',kind:1,dmg:3,cd:27,v:0,hint:'Heavy swings up close.'},
+ {weapon:'Sun staff',kind:2,dmg:2,cd:30,v:7,hint:'Slow sun orbs that pass through foes.'},
+ {weapon:'Tide wand',kind:3,dmg:1,cd:18,v:9,hint:'Bubbles that slow what they hit.'},
+ {weapon:'Reef harpoon',kind:4,dmg:2,cd:25,v:16,hint:'Long, strong harpoon throws.'}]
+
+export const spellName=['','Flame ring','Mending light','Stone ward','Storm of arrows']
+export type Good={id:string,name:string,text:string,cost:number[],spell?:number}
+export const goods:Good[]=[
+ {id:'tonic',name:'Heart tonic',text:'Gives back one heart.',cost:[10]},
+ {id:'edge',name:'Sharper edge',text:'Your weapon hits harder. Three levels.',cost:[20,40,70]},
+ {id:'quick',name:'Quick hands',text:'You attack faster.',cost:[45]},
+ {id:'flame',name:'Flame ring',text:'Spell. A ring of fire burns every foe near you.',cost:[40],spell:1},
+ {id:'mend',name:'Mending light',text:'Spell. One heart for you and friends close by.',cost:[50],spell:2},
+ {id:'ward',name:'Stone ward',text:'Spell. A shield that stops the next two hits.',cost:[40],spell:3},
+ {id:'storm',name:'Storm of arrows',text:'Spell. Arrows rain on the ground ahead of you.',cost:[55],spell:4}]
+
+export const foeName=['Ren','Ren wisp','Ren brute','Ren howler','Beggle','Gnasher','The traitor','Ren captain','Morrath, the Hollow King','Ren warden','Thornbloom','Cinder imp']
+
+export type Stage={name:string,theme:string,bg:string,tint:string,rock:[string,string,string],song:'cistern'|'forge'|'race',about:string,trial:string}
+export const stages:Stage[]=[
+ {name:'The Quiet Road',theme:'Valley edge',bg:'temple',tint:'#06102e66',rock:['#1c2a4a','#7fb89a','#0d1730'],song:'cistern',about:'The road out of the valley. Ruins, spikes and the first Rens.',trial:'Learn the road'},
+ {name:'Lantern Woods',theme:'Old forest',bg:'belfry',tint:'#04122a99',rock:['#182e3a','#8fd08a','#0b1a26'],song:'cistern',about:'A locked door, and its key at the top of a hard climb.',trial:'Climb for the key'},
+ {name:'The Weeping Mill',theme:'Drowned mill',bg:'temple',tint:'#0a2a3a8c',rock:['#1e3548','#7fc6d8','#0c1c2c'],song:'cistern',about:'A plate for every climber. Someone is crying inside the mill.',trial:'Stand together'},
+ {name:'Brass Foothills',theme:'Forge ruins',bg:'forge',tint:'#1a070870',rock:['#33201f','#e0984a','#1a0e12'],song:'forge',about:'Dart boards on the doors. Rock with teeth on the road.',trial:'Strike every board'},
+ {name:'The Broken Bridge',theme:'River gorge',bg:'sea',tint:'#0a0c3085',rock:['#252a52','#9aa8ff','#12143a'],song:'race',about:'Gaps too wide to jump. Throw a rope. Watch your coins.',trial:'Cross the gorge'},
+ {name:'The Deep Cave',theme:'Under the mountain',bg:'forge',tint:'#05040cd0',rock:['#221a26','#b98a5a','#0e0a12'],song:'forge',about:'The only way through is under. Bats, falling stone and fire in the dark.',trial:'Trust no one'},
+ {name:'The Long Run',theme:'Storm ledge',bg:'spire',tint:'#12083a80',rock:['#2a2458','#c4a8ff','#141033'],song:'race',about:'The Hollow Tide is behind you from the first step. If it touches anyone, you start again.',trial:'Run'},
+ {name:'The Crown of Hollowhorn',theme:'The peak',bg:'sea',tint:'#16041cb0',rock:['#221428','#ff7ab0','#120a16'],song:'forge',about:'Morrath, once the seventh champion, waits at the top with the princess. End it.',trial:'Face the Hollow King'}]
+
+// A line is [speaker, text]. Speakers: a and b are the first and second champions still standing,
+// guide is the champion who was not chosen and walks with the party, the rest are named folk.
+export type Line=[string,string]
+export const speaker:Record<string,[string,string]>={
+ pim:['Pim the Peddler','#ffd98a'],tobin:['Old Tobin','#ffe9b8'],ren:['A Ren','#b9a0ff'],king:['Morrath','#ff7ab0'],
+ glacier:['Princess Glacier','#bff3ff'],captain:['Ren captain','#b9a0ff']}
+
+export type Talk={intro:Line[],at:Line[][],free?:Line[],clear?:Line[],boss?:Line[],won?:Line[]}
+export const talk:Talk[]=[
+ {intro:[['a','They took her in the night. We bring her back.'],['b','The road goes up. So do we.']],
+  at:[[['ren','Pain… you carry so much pain…'],['a','Then come and take it.']],
+      [['pim','Coins for me, sharp things for you. Fair?'],['a','Who are you?'],['pim','Pim. I sell. You will see me again.']]],
+  clear:[['a','First night done. The mountain looks no smaller.']]},
+ {intro:[['guide','Wait! You are not going without me.'],['a','You are late.'],['guide','I know the old roads. Follow me.']],
+  at:[[['b','A locked door. And the key is up there.'],['a','Of course it is. We climb.']],
+      [['pim','You walk slow. I had time to make tea.']]],
+  clear:[['b','I heard crying ahead. Not a Ren. A man.']]},
+ {intro:[['a','That crying. It comes from the mill.']],
+  at:[[['guide','Plates on pillars. Stand on every one at once and the door opens.'],['a','Then nobody climbs alone.']],
+      [['pim','An old man in a cage up there. Bad for trade. Free him.']]],
+  free:[['tobin','Thank you. I am Tobin. I rang the valley bell for fifty years.'],['a','Why did they cage you?'],['tobin','Rens hate that bell. One day you will need it.'],['tobin','Go. I walk slow, but I walk far.']],
+  clear:[['a','We saved one. I will remember his face.']]},
+ {intro:[['guide','Gnashers. Rock with teeth. Jump when they roll.'],['a','And when they stop?'],['guide','Then you hit them. Hard.']],
+  at:[[['b','Dart boards on the door. They will not hold still.'],['a','Then we do not miss.']],
+      [['pim','Gnashers ate my cart. I built a new one. Prices went up. No they did not.']]],
+  clear:[['guide','See? I am useful.']]},
+ {intro:[['a','That is the bridge?'],['b','That was the bridge.'],['guide','There is rope on the posts. Throw it across.']],
+  at:[[['b','Beggles! They want our coins!'],['a','Kill it and the coins come back.']],
+      [['pim','A Beggle took my hat. Twice. I want it dead.']]],
+  clear:[['guide','The cave cuts through the mountain. I know a way.']]},
+ {intro:[['guide','Stay close to me in the dark.'],['a','You walk very sure for someone new here.']],
+  at:[[['guide','This way. A short path. Trust me.']],
+      [['pim','If someone says trust me in the dark, hold your coins.']]],
+  boss:[['guide','Stop. This is as far as you go.'],['a','What are you doing?'],['guide','Morrath pays in power. You pay in nothing.'],['a','You were our friend.'],['guide','I was. Draw.']],
+  free:[['captain','The king said you would come. He said you would cry.'],['a','He was wrong.']],
+  clear:[['a','We do not speak that name again.'],['b','Listen. Something is coming up behind us. Something big.']]},
+ {intro:[['king','Run, little lights. My Tide is hungry.'],['a','Do not stop. Do not look back.']],
+  at:[[['b','The door! Get through the door!'],['a','It cannot follow us here.']],
+      [['pim','I heard the noise. I held the door. You are welcome.']]],
+  clear:[['a','Everyone still here? Good. One more climb.']]},
+ {intro:[['glacier','You came. You fools. You came.'],['glacier','He was one of us once. The seventh champion.'],['king','I wanted to rule, not to serve. Magic gave me a crown. It took my face.'],['king','Her blood will make a Ren for every tear in this valley.'],['a','You will not touch her again.']],
+  at:[[['pim','Last shop before the top. Buy like you mean to live.']]],
+  boss:[['king','Hit me. Hurt me. I only grow.']],
+  won:[['king','Seven… there were seven…'],['glacier','It is over. Rest now, Morrath.'],['tobin','A bell for the dead, and a road for the living.'],['a','Let us go home.']]}]
+
+// What a champion says with their last heart gone, and what a friend answers.
+export const lastWords=['Run fast… for me.','Hold the line. That is an order.','I was not… wrong about you.','I am not scared. Not now.','Good tide, crew. Finish it.']
+export const farewell=['Sleep. I will carry your light.','Rest, friend. We finish this.','You will see the moon again. I swear it.','I have you. Go easy.','Your road ends. Ours does not.']
+export const bellLines:Line[]=[['king','Your pain feeds me. Nothing can touch me now.'],['tobin','One thing can, shadow.'],['tobin','A bell rung for the dead!'],['a','His shield is down. Now!']]
+export const pimHello=['Coins for me, sharp things for you.','Still alive? Good. Dead people buy nothing.','You climb, I sell. That is the deal.','Look. Touch. Pay.']
+// Shown on the road the first time each thing is met.
+export const hints=['Use to attack · Dash to roll through danger','Hit every stone before its light fades','Break the cage to free them','Pull the lever to open the way']

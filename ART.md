@@ -24,7 +24,7 @@ Use case: stylized concept. A beautiful original 16:9 pixel art retro game arena
 
 # Champions and Chronicle panels
 
-The six in-game champions, the Chronicle panels and the profile showcases are drawn in code. No image was generated for them. src/heroes.ts draws the sprites, src/comic.ts composes panels from those sprites, the backdrops above and small props drawn in the same file. public/couriers.png is still used for the round portraits.
+The six in-game champions, the main screen line-up, the Chronicle panels and the profile showcases are drawn in code. No image was generated for them. The main screen stands the six on public/temple.png. src/heroes.ts draws the sprites, src/comic.ts composes panels from those sprites, the backdrops above and small props drawn in the same file. public/couriers.png is still used for the round portraits.
 
 Rules the sprites follow, so new art can match them.
 
@@ -33,26 +33,74 @@ Rules the sprites follow, so new art can match them.
 - One dark outline (#0a0f24, 2 pixels) around the whole figure and none inside it. Cream ceramic face, chunky flat clusters, three tones for each cloth.
 - Every champion has one aura that reads at game size: sparks, cinders, orbiting suns, bubbles, a tide ribbon, falling snow.
 
-# Optional painted profile art
+# Painted champion art
 
-A profile card can show a painted picture in place of the code-drawn champion. Save it under public/art and add its path to `painted` in src/lore.ts, for example `cinder:'/art/cinder.png'`. Generate Cinder first, judge it beside the others on the cards, then use that image as the reference for the other five so the set does not drift. Record each finished file here with its tool and prompt.
+The main screen line-up, the profile cards and the courier picker can show a painted picture of each champion in place of the sprite drawn in code. No painted champion exists yet, so all three show the sprites.
+
+One file per champion serves all three places: a full-body cut-out with a transparent background, saved as public/art/<id>.png and listed in `painted` in src/lore.ts, for example `cinder:'/art/cinder.png'`. The game stands the cut-out on the champion's pedestal and adds the glow, the backdrop and the motion itself, so none of those belong in the picture.
+
+The target look is the valley painting on public/moon.png and its two couriers. Give that file to the image tool as the style reference for every picture. Generate Cinder and Ripple first, because they are the two couriers in that painting. Judge them in the line-up at game size, then pass both approved pictures as references for the other four so the set does not drift. Record each finished file here with its tool, model and prompt.
 
 Shared blocks for every prompt.
 
-ROLE/PURPOSE: profile card illustration for a champion of an original indie pixel-art platformer.
-VIEW: full body, three-quarter front view, standing on a small ruined stone pedestal, centred, whole figure inside the frame with clear space above the head.
-ART DIRECTION: hand-pixelled 32-bit look with crisp chunky pixel clusters, bold dark navy outline, luminous cream ceramic mask face, small chibi nonhuman temple spirit with a large head, rich cloth in three tones, gold trim, coloured rim light, dark navy night setting with soft glow behind the figure.
-GAME-SCALE READ: the silhouette alone must identify the champion when the image is shrunk to 96 pixels tall.
-TECHNICAL OUTPUT: portrait 4:5, 1200 by 1500, full bleed painted background, one figure.
-LOCKS: same proportions, outline weight, face style and lighting as the approved Cinder image.
-EXCLUDE: text, letters, logos, borders, user interface, extra characters, cropped limbs, signatures.
+ROLE/PURPOSE: character art for a champion of an original indie fantasy platformer, shown in a six-character line-up on the title screen and on a profile card.
+VIEW: full body, three-quarter front view, standing, feet on the ground line, whole figure inside the frame with clear space on every side. Fire champions face slightly right. Water champions face slightly left.
+ART DIRECTION: the same painterly high-detail pixel art as the reference painting: dense small pixel clusters, soft atmospheric shading, deep navy shadows, warm lantern highlights and a coloured rim light. Small squat temple-spirit courier about two heads tall with a large rounded hooded head. Inside the hood or helm the face is a dark shadowed mask with two large pale glowing oval eyes and no nose. Mood and personality come from the eye shape, the tilt of the head and the pose. Layered travelling clothes with stitched trim, a long scarf or cape with weight to it, a leather satchel and a small brass lantern.
+GAME-SCALE READ: the silhouette alone must identify the champion when the picture is 300 pixels tall.
+TECHNICAL OUTPUT: portrait 4:5, at least 1200 by 1500. One figure on a perfectly flat single-colour background with no floor, shadow or scenery, ready to be cut out. Use the tool's transparent background option when it has one.
+LOCKS: same proportions, face style, pixel density, lighting and outline weight as the reference painting and the approved Cinder and Ripple pictures.
+EXCLUDE: text, letters, logos, borders, user interface, scenery, extra characters, cropped limbs, signatures, anime or chibi faces, smooth vector shading.
 
 SUBJECT for each champion.
 
-- Cinder, the Ember Fox: playful winking spirit in an orange fox-eared hood stitched with pale ember swirls, ear tips and bushy tail tip alight with small flames, very long red courier scarf streaming behind, gold tassels and a gold bell at the collar, a small brass lantern at the hip, sparks drifting up. Warm orange rim light, brass foundry behind.
-- Vulcan, the Forge Knight: stern spirit in crimson layered forge armour edged in gold, a horned helm with a gold crest and a plume of living flame, pale mask with red war paint and glowing gold eyes, a core of molten brass on the chest, dark tattered cape, a heavy smith's hammer slung across the back, cinders rising from the shoulders. Furnace glow behind.
-- Sol, the Sun Mage: smug smiling spirit in sun-gold robes hemmed with thin orbit lines, an enormous violet wide-brimmed hat with a bent tip, a gold band and one large gold star, a wooden staff topped with a caged sunbeam, three small suns orbiting the figure. Observatory and crescent moon behind.
-- Ripple, the Tidal Sprite: shy wide-eyed spirit in a teal raindrop hood that curls at the tip, painted with pale tide swirls, an oversized cloak with sleeves that hide the hands and a foam-white scalloped hem, a pearl clasp at the collar, bubbles rising and ripples spreading from the feet. Lily pools behind.
-- Marina, the Reef Corsair: grinning spirit in a storm-blue captain's coat with gold buttons and split swallow tails, a navy tricorn with gold trim pinned with a ship's wheel and a shell charm, pale blue reef fins for ears, a gold monocle on a chain, a leather cross-belt with an anchor buckle, a ribbon of living water coiling around the boots. Twilight sea behind.
-- Glacier, the Frost Queen: serene spirit with closed smiling eyes in a tall crown of clear ice spires with a blue gem at the brow, a long veil of pale mint hair, a white gown with a mint frost hem cut in crystal points, a snowflake brooch, slow snow falling upward around her. High ice stair and violet sky behind.
+- Cinder, the Ember Fox: the orange-hooded courier from the reference painting, seen from the front. A burnt-orange hood with two pointed fox ears tipped with small living flames, a very long red courier scarf with a pale woven pattern streaming to one side, a bushy tail with a burning tip, gold tassels and a small bell at the collar, a brass lantern at the hip. Bouncing on her toes, head tilted, one eye narrowed in a wink. Sparks drift up around her.
+- Vulcan, the Forge Knight: broad and heavy. Crimson layered forge armour edged in gold, a horned helm with a gold crest and a plume of living flame, red war paint around stern narrowed glowing gold eyes, a core of molten brass glowing on the chest, a dark tattered cape, a heavy smith's hammer slung across the back. Feet planted, arms folded. Cinders rise from the shoulders.
+- Sol, the Sun Mage: slender and smug. Sun-gold robes hemmed with thin orbit lines, an enormous violet wide-brimmed hat with a bent tip, a gold band and one large gold star, eyes curved into pleased crescents under the brim, a wooden staff topped with a caged sunbeam. Chin up, one hand raised as if explaining. Three small suns orbit the figure.
+- Ripple, the Tidal Sprite: the teal-hooded courier from the reference painting, seen from the front. A teal raindrop hood that curls at the tip with a glowing droplet above it, pale tide swirls painted on the cloth, an oversized cloak with sleeves that hide the hands and a foam-white scalloped hem, a blue scarf, a pearl clasp at the collar. Shoulders hunched, eyes wide and round. Bubbles rise around him.
+- Marina, the Reef Corsair: confident and rakish. A storm-blue captain's coat with gold buttons and split swallow tails, a navy tricorn with gold trim pinned with a small ship's wheel and a shell charm, pale blue reef fins at the sides of the head, a gold monocle on a chain over one eye, the other eye narrowed in a grin, a leather cross-belt with an anchor buckle. One hand on the hip. A ribbon of living water coils around the boots.
+- Glacier, the Frost Princess: tall and calm. A crown of clear ice spires with a blue gem at the brow, a long veil of pale mint hair, a white gown with a mint frost hem cut in crystal points, a snowflake brooch, eyes closed into two serene curved lines. Hands folded. Slow snow drifts upward around her.
 
+The round portraits in public/couriers.png still come from the earlier set. Once the six cut-outs are approved, crop each head into the same three by two sheet so the portraits match.
+
+# Story mode creatures and props
+
+The foes, the trader, the villagers and the traps in Story mode are painted sprites generated with Higgsfield on 2026-12-26 (model Nano Banana 2, `nano_banana_flash`, six generations at 1.5 credits each, plus one item sheet with Z Image). The originals are in art-src/higgsfield. `node tools/sprites.mjs` removes their flat green background, cuts each sheet into cells and writes public/quest/<name>.png. src/quest/draw.ts draws them and falls back to shapes drawn in code when a picture is missing.
+
+| Source file | Reference given | Cut into |
+|---|---|---|
+| rens-sheet.png | champions-ref.png | bat only. Its skull-masked Rens were replaced on the same day; the bat is now a cave hazard |
+| foes2-sheet.png | champions-ref.png | ren, wisp, brute, howler, warden, beggle, gnasher, bloom, imp |
+| items-sheet.png (model Z Image, 0.15 credits, no reference) | none | item-tonic, item-edge, item-quick, item-flame, item-mend, item-ward, item-storm |
+| morrath.png | rens-sheet.png | morrath |
+| seventh.png | champions-ref.png | seventh (Morrath as the seventh champion, used in the Chronicle) |
+| folk-sheet.png | champions-ref.png | pim, stall, tobin, folk, cage, crate |
+| traps-sheet.png | champions-ref.png | spikes, blade, rune, well, heart, pad |
+
+champions-ref.png is the six champion sprites drawn by the game itself, side by side, so the generated art follows their outline weight and proportions.
+
+Every prompt used the same frame: a grid of separate items, each centred in its own cell, on one flat pure green background (#00FF00) with no shadows, in exactly the chunky pixel-art style of the reference, side view facing right, no text. The subject lines were:
+
+- Rens (second sheet, no skulls or bones): pieces torn from a fallen hero. Each is an empty torn hero's hood and cloak in faded navy with tarnished gold trim, nothing inside but violet-black shadow and one large glowing eye shaped like a teardrop with a streak of light running down from it, and a hole torn through the chest. Standard, wisp (a scrap of scarf around a ball of shadow), brute (shoulders made of broken lantern cages), howler (a glowing spiral mouth and a broken lantern) and warden (a dented gold shield with a sun crest).
+- Creatures that are not Rens: the Beggle, a round grey puffball scavenger with dragonfly wings, glowing antennae, a greedy grin and a coin in its paws; the Gnasher, a boulder of rock plates with an underbite of stone teeth; the Thornbloom, a meat-eating flower with a glowing throat; the Cinder imp, a coal creature with a flame for hair and a coal bomb.
+- Morrath, the Hollow King: far larger, uglier and bloodier than the Rens. A bloated, hunched, legless giant of torn shadow flesh. A cracked skull mask with one half broken away to raw flesh and a burning pink eye, a crown of five crooked bleeding horns, stitched wounds, a glowing heart behind broken ribs, red claws. Around his neck the torn, blood-stained hood and scarf of a champion in faded gold and navy, and a broken brass lantern.
+- The seventh champion: Morrath before he fell. A tall gold and navy hood and long scarf, a brass lantern, a thin gold circlet, narrowed eyes and a cold smile, a first curl of violet shadow magic in one raised hand.
+- Pim the Peddler with a pack twice his size, his cart stall with a navy and gold canopy, Old Tobin with his bell, two valley villagers, an iron cage and a wooden crate.
+- Floor spikes, a pendulum axe blade on a chain, a carved rune stone, a stone well, a heart crystal and a spring pad.
+
+The spitter and the Ren captain reuse the beggle and brute pictures with a colour shift. Gates, fire vents, falling stones, levers, coins and shots are still drawn in code.
+
+## Asset packs and libraries
+
+Three CC0 packs by Kenney (www.kenney.nl) were added on 2026-12-26. The full record is in licenses/Kenney.txt.
+
+| Pack | Used for | In the game as |
+|---|---|---|
+| Input Prompts 1.5A | Key and controller glyphs in the control hints and help | src/ui/glyphs.ts, built by tools/glyphs.py |
+| Interface Sounds 1.0 | Eight menu sounds | public/ui/*.wav, built by tools/sounds.mjs |
+| Fantasy UI Borders 1.0 | Gold frame around champion portraits | public/ui/frame.png, built by tools/frame.mjs |
+
+Kenney's UI Pack was reviewed and left out: its bright rounded buttons do not match the game's navy and gold interface. Glyphs keep the pack's shapes. White areas take the colour of the text around them, so a hint shows in its courier's colour, and the coloured Xbox and PlayStation face buttons keep their own colours.
+
+Sound effects during play are not files. src/audio.ts builds them from ZzFX parameter lists, one per cue (jump, hurt, swap, dash, ward, seal, device and the win notes). To change a cue, edit its list; the ZzFX designer at https://killedbyapixel.github.io/ZzFX/ plays a list as you edit it.
+
+The app icons in public/icon-*.png are rendered from the crest in public/crest.svg by tools/icons.mjs.

@@ -6,6 +6,7 @@ import {extname,join} from 'node:path'
 import {WebSocket,WebSocketServer} from 'ws'
 import {maps,nextMap,profile} from './maps.ts'
 import {create,tick,restart,type State} from './sim.ts'
+import {questUpgrade} from './quest/room.ts'
 
 // Only files in the compiled public bundle are served. Never expose source or logs.
 const files=new Map<string, Buffer>()
@@ -17,7 +18,7 @@ function collect(path:string){
  }
 }
 collect('')
-const types:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml','.mp3':'audio/mpeg'}
+const types:Record<string,string>={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml','.mp3':'audio/mpeg','.wav':'audio/wav','.webmanifest':'application/manifest+json'}
 const server=createServer((req,res)=>{
  const path=req.url?.split('?')[0] || '/'
  if(path==='/health'){res.end('ready');return}
@@ -27,7 +28,7 @@ const server=createServer((req,res)=>{
  res.writeHead(200,{'Content-Type':types[extname(name)]||'application/octet-stream',
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
  'Content-Security-Policy':"default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
- 'Cache-Control':name==='/index.html'?'no-store':'public, max-age=3600'})
+ 'Cache-Control':name==='/index.html'||name==='/sw.js'||name==='/manifest.webmanifest'?'no-store':'public, max-age=3600'})
  res.end(body)
 })
 const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false})
@@ -79,7 +80,9 @@ function next(r:Room,level:number){
 server.on('upgrade',(req,socket,head)=>{
  let origin
  try{origin=new URL(req.headers.origin||'')}catch{socket.destroy();return}
- if(req.url!=='/play'||origin.host!==req.headers.host||!['https:','http:'].includes(origin.protocol)||wss.clients.size>capacity*3+12){socket.destroy();return}
+ if(origin.host!==req.headers.host||!['https:','http:'].includes(origin.protocol)){socket.destroy();return}
+ if(req.url==='/quest'){questUpgrade(req,socket,head);return}
+ if(req.url!=='/play'||wss.clients.size>capacity*3+12){socket.destroy();return}
  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req))
 })
 wss.on('connection',(ws,req)=>{

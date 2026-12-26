@@ -4,9 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070f22">
+<meta name="description" content="A two-player puzzle platformer about Fire and Water couriers. Play online, on one keyboard, with controllers or on a phone.">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <title>The Turning Tide • Two-player adventure</title>
 <link rel="icon" href="/crest.svg">
-<link rel="preload" href="/moon.png" as="image">
+<link rel="preload" href="/temple.png" as="image">
 </head>
 <body>
 <div id="sky"></div><div id="stars"></div>
@@ -17,21 +19,23 @@
  <button class="tool" id="screen" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
 </header>
 <main id="home">
- <div class="menu">
-  <h1 aria-label="The Turning Tide">
-   <span class="the">The</span>
-   <span class="turning">Turning</span>
-   <span class="tide">Tide</span>
-  </h1>
-  <div class="choices">
-   <div class="tabs"><button id="coop" aria-pressed="true">Adventure</button><button id="race" aria-pressed="false">Race</button><button id="arena" aria-pressed="false">Arena</button></div>
+ <button id="chronicle" class="local" data-icon="book">Chronicle</button>
+ <h1 aria-label="The Turning Tide">
+  <span class="the">The</span>
+  <span class="turning">Turning</span>
+  <span class="tide">Tide</span>
+ </h1>
+ <nav id="cast" aria-label="Meet the couriers"></nav>
+ <p id="who" aria-hidden="true"></p>
+ <div class="choices">
+  <div class="tabs"><button id="story" aria-pressed="false">Story</button><button id="coop" aria-pressed="true">Adventure</button><button id="race" aria-pressed="false">Race</button><button id="arena" aria-pressed="false">Arena</button></div>
+  <div class="plays">
    <button id="host" class="action gold" data-icon="plus">Create room</button>
    <button id="join" class="action" data-icon="key">Join room</button>
    <button id="solo" class="action">Single player</button>
-   <div class="pair"><button id="local" class="local" data-icon="pad">Same keyboard</button><button id="chronicle" class="local" data-icon="book">Chronicle</button></div>
+   <button id="local" class="action" data-icon="pad">Same keyboard</button>
   </div>
  </div>
- <nav id="cast" aria-label="Meet the couriers"></nav>
 </main>
 <section id="game" hidden>
  <div class="bar">
@@ -43,6 +47,7 @@
  </div>
  <div class="stage"><canvas width="1280" height="720" aria-label="Two player temple"></canvas><div id="fps" class="fps" hidden></div></div>
  <div class="foot" id="keys"></div>
+ <div id="touch" hidden><div id="stick"></div><div id="thumbs"></div></div>
 </section>
 <dialog id="panel"></dialog>
 <div id="toast" hidden role="status"></div>

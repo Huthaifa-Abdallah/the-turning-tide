@@ -1,0 +1,539 @@
+// Story mode rules. One fixed step moves everything, the same way on the server and on every player's machine.
+// Nothing here touches the page, the clock or Math.random, so a state and its inputs always give the same next state.
+import {kits} from './story.ts'
+import {build,under,moverX,targetY,batX,CRATE,JET,STAGES,REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,KING,WARDEN,BLOOM,IMP,type World} from './world.ts'
+export {STAGES}
+export const LEFT=1,RIGHT=2,JUMP=4,ATK=8,ROLL=16,SPELL=32,ACT=64
+export const HEARTS=5
+export type P={h:number,x:number,y:number,vx:number,vy:number,f:number,g:boolean,hp:number,inv:number,cd:number,roll:number,rcd:number,
+ sp:number,scd:number,pow:number,quick:number,ward:number,dead:number,away:boolean,m:number,pm:number,coins:number,kills:number,
+ sx:number,sy:number,sw:number,coy:number,buf:number,pad:number,combo:number,ct:number,on:number}
+// ax and ay hold a foe's chosen direction. a, b and gy are the stretch of ground it keeps to. r marks a road guard, which never locks a gate.
+export type Foe={i:number,k:number,x:number,y:number,vx:number,vy:number,hp:number,max:number,t:number,st:number,hit:number,slow:number,born:number,c:number,e:number,ax:number,ay:number,a:number,b:number,gy:number,r:number}
+// Shot kinds 0 to 5 belong to players (arrow, unused, orb, bubble, harpoon, storm arrow); 10 to 14 to foes (bolt, burr, thorn, ground wave, coal bomb).
+export type Shot={k:number,x:number,y:number,vx:number,vy:number,o:number,d:number,t:number,p:number,h:number,big:number}
+export type Coin={x:number,y:number,vy:number,t:number}
+export type S={lv:number,n:number,tr:number,seed:number,t:number,total:number,cam:number,p:P[],foes:Foe[],shots:Shot[],coins:Coin[],
+ enc:number,act:number,wave:number,gates:number[],runes:number[][],levers:number[],cages:number[],crates:number[],drops:number[],gems:number[],
+ keys:number[],targets:number[],ropes:number[],crumb:number[],posted:number[],fires:number[][],tide:number,said:number,
+ stage:number,st:number,ev:number[][],evn:number,fid:number,saved:number,falls:number,got:number,slain:number,cp:string}
+// Events let the screen play sounds, lines and effects. Each is [serial, code, a, b].
+export const EV={coin:1,hit:2,kill:3,hurt:4,fall:5,shot:6,cast:7,gate:8,say:9,free:10,wave:11,clear:12,block:13,bell:14,shield:15,jump:16,roll:17,lit:18,lever:19,done:20,fail:21,won:22,boss:23,swing:24,stun:25,crash:26,gem:27,spring:28,warn:29,key:30,steal:31,caught:32}
+// Per kind: hearts of damage it can take, speed, size, coins it drops.
+const stats=[[6,1.05,26,1],[2,2.4,15,1],[20,.8,46,3],[7,1,26,2],[5,2.7,24,1],[10,0,30,3],[90,2.5,24,12],[90,.85,54,12],[260,0,96,0],[12,.9,30,3],[6,0,28,2],[6,0,22,2]]
+export const radius=(k:number)=>stats[k][2]
+function emit(s:S,code:number,a=0,b=0){s.ev.push([++s.evn,code,a,b]);if(s.ev.length>32)s.ev.shift()}
+function rnd(s:S){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296}
+export const world=(s:S)=>build(s.lv,s.n,s.tr)
+const keep=(p:P)=>[p.h,p.hp,p.coins,p.kills,p.sp,p.pow,p.quick]
+function player(h:number):P{return {h,x:0,y:0,vx:0,vy:0,f:1,g:false,hp:HEARTS,inv:0,cd:0,roll:0,rcd:0,sp:0,scd:0,pow:0,quick:0,ward:0,dead:0,away:false,m:0,pm:0,coins:0,kills:0,sx:0,sy:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0}}
+// picks holds one hero number per player. With fewer than five, one champion nobody chose turns traitor.
+export function create(picks:number[],seed:number,lv=0):S{
+ const free=[0,1,2,3,4].filter(h=>!picks.includes(h))
+ const s:S={lv,n:picks.length,tr:free.length?free[seed%free.length]:-1,seed:seed>>>0||1,t:0,total:0,cam:0,p:picks.map(player),foes:[],shots:[],coins:[],
+  enc:0,act:0,wave:0,gates:[],runes:[],levers:[],cages:[],crates:[],drops:[],gems:[],keys:[],targets:[],ropes:[],crumb:[],posted:[],fires:[],tide:0,said:0,
+  stage:0,st:0,ev:[],evn:0,fid:0,saved:0,falls:0,got:0,slain:0,cp:''}
+ enter(s);return s
+}
+// Places everyone at the start of the current stage and resets what belongs to it.
+function enter(s:S){
+ const w=world(s),zero=(list:unknown[])=>list.map(()=>0)
+ s.t=0;s.cam=0;s.foes=[];s.shots=[];s.fires=[];s.enc=s.act=s.wave=s.said=s.stage=s.st=0
+ s.coins=w.coins.map(([x,y])=>({x,y,vy:0,t:-1}))
+ s.gates=zero(w.gates);s.runes=w.runes.map(r=>zero(r.stones));s.levers=zero(w.levers);s.cages=w.cages.map(c=>c.hp)
+ s.crates=w.crates.map(c=>c[2]);s.drops=zero(w.drops);s.gems=zero(w.gems);s.keys=zero(w.keys);s.targets=zero(w.targets);s.ropes=zero(w.ropes);s.crumb=zero(w.crumbles);s.posted=zero(w.posts)
+ s.tide=w.chase?-420:-1e6
+ s.p.forEach((p,j)=>{
+  Object.assign(p,{x:w.spawn[0]+j*46,y:w.spawn[1],vx:0,vy:0,f:1,g:true,inv:90,cd:0,roll:0,rcd:0,scd:0,ward:0,dead:0,m:0,pm:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0})
+  p.sx=p.x;p.sy=p.y
+ })
+ s.cp=JSON.stringify(s.p.map(keep))
+}
+// The camp at the end of a stage: the fallen stand up with three hearts and everyone else gets one back.
+export function advance(s:S){
+ if(s.stage!==1||s.lv>=STAGES-1)return
+ for(const p of s.p){if(p.dead||p.hp<=0)p.hp=3;else p.hp=Math.min(HEARTS,p.hp+1)}
+ s.lv++;s.got=s.slain=0;enter(s)
+}
+// Everyone fell, or the Tide caught someone: go back to the camp before this stage, as you were then, with at least three hearts.
+export function retry(s:S){
+ const old=JSON.parse(s.cp) as number[][]
+ s.p.forEach((p,j)=>{const v=old[j];p.hp=Math.max(3,v[1]);p.coins=v[2];p.kills=v[3];p.sp=v[4];p.pow=v[5];p.quick=v[6]})
+ s.got=s.slain=0;enter(s)
+}
+export const price=(p:P,g:{id:string,cost:number[]})=>g.id==='edge'?g.cost[p.pow]:g.cost[0]
+// Why a player cannot buy something, or an empty string when they can.
+export function blocked(s:S,i:number,g:{id:string,cost:number[],spell?:number}){
+ const p=s.p[i],w=world(s)
+ if(!p||p.dead||p.away)return 'You have fallen.'
+ if(w.shop<0||Math.abs(p.x-w.shop)>230)return 'Come to the stall.'
+ if(g.id==='tonic'&&p.hp>=HEARTS)return 'Hearts are full.'
+ if(g.id==='edge'&&p.pow>=3)return 'As sharp as it gets.'
+ if(g.id==='quick'&&p.quick)return 'Already yours.'
+ if(g.spell&&p.sp===g.spell)return 'Already yours.'
+ if(p.coins<price(p,g))return 'Not enough coins.'
+ return ''
+}
+export function buy(s:S,i:number,g:{id:string,cost:number[],spell?:number}){
+ if(blocked(s,i,g))return false
+ const p=s.p[i];p.coins-=price(p,g)
+ if(g.id==='tonic')p.hp++
+ else if(g.id==='edge')p.pow++
+ else if(g.id==='quick')p.quick=1
+ else if(g.spell){p.sp=g.spell;p.scd=0}
+ emit(s,EV.cast,i,9);return true
+}
+const alive=(p:P)=>!p.dead&&!p.away
+function hurt(s:S,i:number,from:number){
+ const p=s.p[i]
+ if(p.inv>0||p.roll>0||!alive(p)||s.stage)return
+ if(p.ward>0){p.ward--;p.inv=45;emit(s,EV.block,i);return}
+ p.hp--;p.inv=80;p.vx=p.x<from?-7:7;p.vy=-6;p.g=false;p.combo=0;p.on=0
+ if(p.hp>0){emit(s,EV.hurt,i);return}
+ p.dead=1;s.falls++
+ // The nearest champion still standing answers the last words.
+ let near=-1,best=1e9
+ s.p.forEach((q,j)=>{if(j!==i&&alive(q)&&Math.abs(q.x-p.x)<best){best=Math.abs(q.x-p.x);near=j}})
+ emit(s,EV.fall,i,near)
+}
+const isBoss=(k:number)=>k===TRAITOR||k===CAPTAIN||k===KING
+function spawn(s:S,k:number,x:number,y:number,a:number,b:number,gy:number,c=-1,r=0){
+ const hp=Math.ceil(stats[k][0]*(1+(isBoss(k)?.65:.4)*(s.n-1)))
+ s.foes.push({i:++s.fid,k,x,y,vx:0,vy:0,hp,max:hp,t:Math.floor(rnd(s)*60),st:0,hit:0,slow:0,born:isBoss(k)?70:40,c:c<0?stats[k][3]:c,e:rnd(s)*6.28,ax:1,ay:0,a,b,gy,r})
+}
+// Where a kind first appears: flyers overhead, walkers on the ground, the rest drifting just above it.
+const startY=(s:S,k:number,gy:number)=>k===BEG||k===KING?gy-300-rnd(s)*60:k===TRAITOR||k===IMP?gy:k===BLOOM?gy-40:k===GNASH?gy-28:gy-34-rnd(s)*30
+function wave(s:S,w:World){
+ const e=w.encs[s.enc]
+ for(const [k,count,paid=count] of e.waves[s.wave]){
+  for(let j=0;j<count;j++){
+   let x=e.x0+140+rnd(s)*(e.x1-e.x0-280)
+   // Keep new foes away from where the party stands.
+   for(let tries=0;tries<6&&s.p.some(p=>alive(p)&&Math.abs(p.x-x)<230);tries++)x=e.x0+140+rnd(s)*(e.x1-e.x0-280)
+   spawn(s,k,isBoss(k)?(e.x0+e.x1)/2+180:x,startY(s,k,e.gy),e.x0,e.x1,e.gy,j<paid?-1:0)
+  }
+ }
+ emit(s,e.boss?EV.boss:EV.wave,s.enc,s.wave)
+}
+// from is where the blow came from. NaN means the blow has no side, like a spell, and gets past shields and shells.
+function damage(s:S,f:Foe,d:number,by:number,from:number){
+ if(f.born>0||f.hp<=0)return false
+ const sided=from===from
+ if((f.k===KING&&f.st===1)||(sided&&((f.k===WARDEN&&f.st!==2&&(from-f.x)*f.ax>0)||(f.k===GNASH&&f.st===2)||(f.k===BLOOM&&f.st===0)))){emit(s,EV.block,-1);return true}
+ f.hp-=f.k===KING&&f.st===2?d*2:d;f.hit=8;emit(s,EV.hit,Math.round(f.x),Math.round(f.y))
+ if(!isBoss(f.k)&&f.k!==BLOOM&&sided)f.vx+=f.x>from?3.5:-3.5
+ if(f.hp<=0){
+  s.slain++;if(s.p[by])s.p[by].kills++
+  for(let j=0;j<f.c;j++)s.coins.push({x:f.x+(j-(f.c-1)/2)*16,y:f.y-10,vy:-5-rnd(s)*3,t:0})
+  // A brute breaks apart into wisps.
+  if(f.k===BRUTE)for(const side of [-1,1])spawn(s,WISP,f.x+side*40,f.y,f.a,f.b,f.gy,0,f.r)
+  emit(s,EV.kill,Math.round(f.x),Math.round(f.y))
+ }
+ return true
+}
+const dist=(ax:number,ay:number,bx:number,by:number)=>Math.hypot(ax-bx,ay-by)
+const shot=(k:number,x:number,y:number,vx:number,vy:number,t:number):Shot=>({k,x,y,vx,vy,o:-1,d:1,t,p:0,h:0,big:0})
+function bolt(s:S,k:number,x:number,y:number,tx:number,ty:number,v:number,spread=0){
+ const a=Math.atan2(ty-y,tx-x)+spread
+ s.shots.push(shot(k,x,y,Math.cos(a)*v,Math.sin(a)*v,260))
+}
+// A wave that runs along the ground both ways. Jump it.
+function quake(s:S,x:number,gy:number){for(const dir of [-1,1])s.shots.push(shot(13,x+dir*30,gy-10,dir*5.2,0,80))}
+// Things a player's attack can strike besides foes: rune stones, dart boards, cage locks and barricades.
+function strike(s:S,w:World,x:number,y:number,r:number,d:number){
+ let used=false
+ w.runes.forEach((group,j)=>group.stones.forEach(([sx,sy],k)=>{
+  if(s.runes[j][k]>=0&&Math.abs(x-sx)<r+24&&y>sy-76-r&&y<sy+r){if(!s.runes[j][k])emit(s,EV.lit,j,k);s.runes[j][k]=group.T;used=true}
+ }))
+ w.targets.forEach((tg,j)=>{
+  if(!s.targets[j]&&Math.abs(x-tg[0])<r+24&&Math.abs(y-targetY(tg,s.t))<r+26){s.targets[j]=1;emit(s,EV.lit,j,0);used=true}
+ })
+ w.cages.forEach((c,j)=>{
+  if(s.cages[j]>0&&Math.abs(x-c.x)<r+46&&y>c.y-110-r&&y<c.y+r){
+   s.cages[j]=Math.max(0,s.cages[j]-d);emit(s,EV.hit,Math.round(x),Math.round(y));used=true
+   if(!s.cages[j]){
+    // The old man thanks the party: a heart each and a few coins.
+    s.saved++;for(const p of s.p)if(alive(p)){p.hp=Math.min(HEARTS,p.hp+1);p.coins+=4}
+    emit(s,EV.free,j)
+   }
+  }
+ })
+ w.crates.forEach(([cx,cy],j)=>{
+  if(s.crates[j]>0&&Math.abs(x-cx)<r+CRATE[0]/2&&y>cy-CRATE[1]-r&&y<cy+r){
+   s.crates[j]=Math.max(0,s.crates[j]-d);emit(s,EV.hit,Math.round(x),Math.round(y));used=true
+   if(!s.crates[j]){for(let q=0;q<4;q++)s.coins.push({x:cx+(q-1.5)*18,y:cy-60,vy:-6-rnd(s)*3,t:0});emit(s,EV.crash,cx,cy-70)}
+  }
+ })
+ return used
+}
+// The swing of a blade trap: where its edge is on this step.
+export function bladeAt(b:number[],t:number){const a=.95*Math.sin((t+b[3])/34);return [b[0]+Math.sin(a)*b[2],b[1]+Math.cos(a)*b[2],a]}
+// How far a loosened stone has fallen.
+export const dropY=(d:number[],t:number)=>d[1]+(t>26?.3*(t-26)*(t-26):0)
+// A ledge that falls away is gone between these two counts, then grows back.
+export const CRUMBLE=[34,230]
+export function tick(s:S,masks:number[]){
+ const w=world(s)
+ if(s.stage){
+  s.st++
+  if(s.stage===2&&s.st>300)retry(s)
+  return
+ }
+ s.t++;s.total++
+ const solids=w.solids.slice()
+ s.gates.forEach((open,j)=>{if(!open)solids.push([w.gates[j].x,-4000,40,8000]);else if(open<60)s.gates[j]++})
+ w.crates.forEach(([cx,cy],j)=>{if(s.crates[j]>0)solids.push([cx-CRATE[0]/2,cy-CRATE[1],CRATE[0],CRATE[1]])})
+ // Everything that can be stood on from above this step: [x, y, width, island number, falling-ledge number].
+ const plats=w.ledges.map(l=>[l[0],l[1],l[2],0,0])
+ w.movers.forEach((m,j)=>plats.push([moverX(m,s.t),m[1],m[2],j+1,0]))
+ w.crumbles.forEach((c,j)=>{if(s.crumb[j]<=CRUMBLE[0])plats.push([c[0],c[1],c[2],0,j+1])})
+ w.ropes.forEach((r,j)=>{if(s.ropes[j])plats.push([r[2],r[4],r[3]-r[2],0,0])})
+ const enc=w.encs[s.enc],fighting=s.act===1
+ const wall=fighting?enc.x0+12:0,hi=Math.min(s.cam+1264,w.w-20)
+ // Whoever is furthest along. A player left behind, off the screen or outside a fight that has begun, is brought to where that one last stood.
+ let lead:P|undefined
+ for(const p of s.p)if(alive(p)&&(!lead||p.x>lead.x))lead=p
+ s.p.forEach((p,i)=>{
+  p.pm=p.m;p.m=masks[i]|0
+  if(p.away)return
+  if(p.dead){if(p.dead<600)p.dead++;return}
+  const m=p.m,edge=m&~p.pm
+  if(p.inv>0)p.inv--
+  if(p.cd>0)p.cd--
+  if(p.rcd>0)p.rcd--
+  if(p.scd>0)p.scd--
+  if(p.sw>0)p.sw--
+  if(p.pad>0)p.pad--
+  if(p.ct>0&&!--p.ct)p.combo=0
+  // Standing on an island carries you with it.
+  if(p.on){const mv=w.movers[p.on-1];p.x+=moverX(mv,s.t)-moverX(mv,s.t-1)}
+  const dir=(m&RIGHT?1:0)-(m&LEFT?1:0)
+  if(edge&ROLL&&!p.rcd){p.roll=14;p.rcd=52;if(dir)p.f=dir;emit(s,EV.roll,i)}
+  if(p.roll>0){p.roll--;p.vx=p.f*8.6}
+  else{p.vx+=(dir*4.3-p.vx)*(p.g?.4:.22);if(dir)p.f=dir}
+  if(edge&JUMP)p.buf=7;else if(p.buf>0)p.buf--
+  if(p.g)p.coy=6;else if(p.coy>0)p.coy--
+  if(p.buf&&p.coy){p.vy=-12.9;p.buf=p.coy=0;p.g=false;emit(s,EV.jump,i)}
+  if(!(m&JUMP)&&p.vy<-7.5&&!p.pad)p.vy+=1.2
+  p.vy=Math.min(p.vy+.62,15)
+  if(lead&&lead!==p&&p.x<Math.max(wall,s.cam-30)-1){p.x=lead.sx;p.y=lead.sy;p.vx=p.vy=0;p.sx=p.x;p.sy=p.y;p.inv=Math.max(p.inv,50)}
+  // Sideways first, then up or down, so a wall never steals a landing.
+  let nx=Math.min(hi,p.x+p.vx)
+  if(p.x>=wall)nx=Math.max(wall,nx)
+  for(const [rx,ry,rw,rh] of solids)if(nx+13>rx&&nx-13<rx+rw&&p.y>ry+.5&&p.y-54<ry+rh){nx=p.x<=rx?rx-13:rx+rw+13;p.vx=0}
+  p.x=nx
+  let ny=p.y+p.vy;p.g=false;p.on=0
+  if(p.vy>=0){
+   for(const [rx,ry,rw] of solids)if(p.x+13>rx&&p.x-13<rx+rw&&p.y<=ry+.5&&ny>=ry){ny=ry;p.vy=0;p.g=true}
+   for(const [lx,ly,lw,isle,loose] of plats)if(p.x+10>lx&&p.x-10<lx+lw&&p.y<=ly+.5&&ny>=ly){
+    ny=ly;p.vy=0;p.g=true;p.on=isle
+    if(loose&&!s.crumb[loose-1])s.crumb[loose-1]=1
+   }
+  }else for(const [rx,ry,rw,rh] of solids)if(p.x+13>rx&&p.x-13<rx+rw&&p.y-54>=ry+rh-.5&&ny-54<ry+rh){ny=ry+rh+54;p.vy=0}   // a roof overhead
+  p.y=ny
+  // The last safe place to stand is solid rock, never an island or a ledge that falls.
+  if(p.g&&!p.on&&s.t%8===0&&under(w,p.x,p.y-4)<p.y+3){p.sx=p.x;p.sy=p.y}
+  if(p.y>p.sy+460){
+   // Fell into a pit: lose a heart and stand back where the ground was last safe.
+   const was=p.inv;p.inv=0;p.roll=0;hurt(s,i,p.x);p.inv=Math.max(was,120)
+   p.x=p.sx;p.y=p.sy;p.vx=p.vy=0
+  }
+  // Traps and things lying on the road.
+  const cy=p.y-27
+  for(const [sx,sy,sw] of w.spikes)if(p.x>sx-4&&p.x<sx+sw+4&&p.y>sy-18&&p.y<sy+3)hurt(s,i,sx+sw/2)
+  for(const [jx,jy,ph] of w.jets)if((s.t+ph)%JET[0]<JET[1]&&Math.abs(p.x-jx)<24&&p.y>jy-150&&p.y<jy+3)hurt(s,i,jx)
+  for(const b of w.blades){const [bx,by]=bladeAt(b,s.t);if(dist(bx,by,p.x,cy)<46)hurt(s,i,bx)}
+  for(const b of w.bats){const bx=batX(b,s.t);if(dist(bx,b[1],p.x,cy)<36)hurt(s,i,bx)}
+  for(const [fx,fy] of s.fires)if(Math.abs(p.x-fx)<36&&p.y>fy-34&&p.y<fy+4)hurt(s,i,fx)
+  w.drops.forEach((d,j)=>{
+   const st=s.drops[j]
+   if(!st&&Math.abs(p.x-d[0])<70&&p.y>d[1]&&p.y<d[1]+340){s.drops[j]=1;emit(s,EV.warn,d[0],d[1])}
+   else if(st>26&&Math.abs(p.x-d[0])<30){const y=dropY(d,st);if(y>p.y-70&&y<p.y)hurt(s,i,d[0])}
+  })
+  for(const [px,py] of w.pads)if(p.g&&Math.abs(p.x-px)<32&&Math.abs(p.y-py)<4){p.vy=-21.6;p.g=false;p.pad=60;p.coy=0;emit(s,EV.spring,i)}
+  w.gems.forEach(([gx,gy],j)=>{
+   if(!s.gems[j]&&dist(gx,gy,p.x,cy)<42){s.gems[j]=1;for(const q of s.p)if(alive(q))q.hp=Math.min(HEARTS,q.hp+1);emit(s,EV.gem,gx,gy)}
+  })
+  w.keys.forEach(([kx,ky],j)=>{if(!s.keys[j]&&dist(kx,ky,p.x,cy)<46){s.keys[j]=1;emit(s,EV.key,kx,ky)}})
+  const kit=kits[p.h]
+  if(m&ATK&&!p.cd&&!p.roll){
+   p.cd=Math.round(kit.cd*(p.quick?.72:1));p.sw=10
+   // Every third blow in a row lands harder and carries further.
+   p.combo=p.ct?p.combo+1:1;p.ct=52
+   const big=p.combo>=3?1:0
+   if(big)p.combo=0
+   const d=kit.dmg+p.pow+big*2,y=p.y-30
+   if(kit.kind===1){
+    emit(s,EV.swing,i,big)
+    const reach=86+big*40
+    for(const f of s.foes)if((f.x-p.x)*p.f>-20&&Math.abs(f.x-p.x)<reach+radius(f.k)&&Math.abs(f.y-y)<72+radius(f.k)){if(damage(s,f,d,i,p.x)&&!isBoss(f.k)&&f.k!==BLOOM)f.vx+=p.f*(6+big*5)}
+    strike(s,w,p.x+p.f*48,y,46+big*20,d)
+   }else{
+    emit(s,EV.shot,i,big)
+    // Shots lean toward the nearest foe ahead, so flying things can be hit without a separate aim control.
+    let a=0,best=560
+    for(const f of s.foes){
+     const fx=(f.x-p.x)*p.f,fd=dist(f.x,f.y,p.x,y)
+     if(f.born<=0&&fx>20&&fd<best&&Math.abs(Math.atan2(f.y-y,fx))<1.05){best=fd;a=Math.atan2(f.y-y,fx)}
+    }
+    s.shots.push({k:kit.kind,x:p.x+p.f*18,y,vx:p.f*Math.cos(a)*kit.v,vy:Math.sin(a)*kit.v+(kit.kind===4?-1.2:kit.kind===0?-.4:0),o:i,d,t:kit.kind===2?110:90,p:(kit.kind===2?3:kit.kind===4?1:0)+big*2,h:0,big})
+   }
+  }
+  if(edge&SPELL&&p.sp&&!p.scd){
+   emit(s,EV.cast,i,p.sp)
+   if(p.sp===1){p.scd=600;for(const f of s.foes)if(dist(f.x,f.y,p.x,p.y-30)<200+radius(f.k))damage(s,f,4+p.pow,i,NaN)}
+   if(p.sp===2){p.scd=900;for(const q of s.p)if(alive(q)&&Math.abs(q.x-p.x)<280)q.hp=Math.min(HEARTS,q.hp+1)}
+   if(p.sp===3){p.scd=780;p.ward=2}
+   if(p.sp===4){p.scd=660;for(let j=0;j<8;j++)s.shots.push({k:5,x:p.x+p.f*(110+j*58),y:p.y-520-j*46,vx:0,vy:13,o:i,d:2+p.pow,t:120,p:0,h:0,big:0})}
+  }
+  if(edge&ACT){
+   w.levers.forEach(([lx,ly],j)=>{if(!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70){s.levers[j]=1;emit(s,EV.lever,j)}})
+   w.ropes.forEach(([rx,ry],j)=>{if(!s.ropes[j]&&Math.abs(p.x-rx)<64&&Math.abs(p.y-ry)<70){s.ropes[j]=1;emit(s,EV.lever,j)}})
+  }
+ })
+ s.crumb.forEach((v,j)=>{if(v>0){s.crumb[j]=v>=CRUMBLE[1]?0:v+1;if(v===CRUMBLE[0])emit(s,EV.crash,w.crumbles[j][0]+40,w.crumbles[j][1])}})
+ s.drops.forEach((st,j)=>{
+  if(st<=0)return
+  s.drops[j]=st+1
+  const d=w.drops[j],rest=under(w,d[0],d[1]+40)
+  if(dropY(d,st)>=rest){s.drops[j]=-1;emit(s,EV.crash,d[0],rest)}
+ })
+ for(let j=s.fires.length-1;j>=0;j--)if(--s.fires[j][2]<=0)s.fires.splice(j,1)
+ const party=s.p.filter(alive)
+ if(party.length){
+  const mid=party.reduce((a,p)=>a+p.x,0)/party.length
+  let to=Math.max(0,Math.min(w.w-1280,mid-560))
+  if(fighting)to=Math.max(enc.x0-60,Math.min(enc.x1+86-1280,to)),to=Math.max(0,to)
+  s.cam+=(to-s.cam)*.08
+ }
+ // The Hollow Tide: slower than a clear run, quicker when the party is far ahead, and it never tires. If it reaches anyone, the stage starts again.
+ if(w.chase&&lead){
+  if(s.t>150&&s.tide<w.tideEnd)s.tide=Math.min(w.tideEnd,s.tide+2.6+Math.max(0,Math.min(1,(lead.x-s.tide-900)/700))*1.3)
+  for(let j=s.foes.length-1;j>=0;j--)if(s.foes[j].x<s.tide)s.foes.splice(j,1)
+  if(s.tide<w.tideEnd&&party.some(p=>p.x<s.tide+34)){s.stage=2;s.st=0;emit(s,EV.caught);return}
+ }
+ // Guards wake when the party comes near.
+ w.posts.forEach(([px,py,k],j)=>{
+  if(s.posted[j]||!party.some(p=>Math.abs(p.x-px)<760))return
+  s.posted[j]=1;spawn(s,k,px,startY(s,k,py),px-430,px+430,py,-1,1)
+ })
+ // Fights: walk in, the way back closes, clear every wave and the gate ahead opens.
+ if(enc&&!s.act&&party.some(p=>p.x>enc.x0+150)){s.act=1;s.wave=0;wave(s,w)}
+ if(s.act===1&&!s.foes.some(f=>!f.r)){
+  if(++s.wave<enc.waves.length)wave(s,w)
+  else if(enc.cage<0||!s.cages[enc.cage]){
+   s.act=0;emit(s,EV.clear,s.enc);s.enc++
+   if(enc.boss&&s.lv===STAGES-1){s.stage=3;s.st=0;emit(s,EV.won)}
+  }else s.wave=enc.waves.length-1
+ }
+ const pressed=(pl:number[])=>party.some(p=>p.g&&Math.abs(p.x-pl[0])<42&&Math.abs(p.y-pl[1])<3)
+ w.gates.forEach((g,j)=>{
+  if(s.gates[j])return
+  const open=g.need===0?s.enc>g.ref:g.need===1?s.runes[g.ref].every(v=>v!==0):g.need===2?!!s.levers[g.ref]:
+   g.need===3?!!s.keys[g.ref]&&party.some(p=>Math.abs(p.x-g.x)<150):g.need===4?w.plates.every(pl=>pl[2]!==j||pressed(pl)):w.targets.every((tg,k)=>tg[5]!==j||s.targets[k])
+  if(open){s.gates[j]=1;emit(s,EV.gate,j);if(g.need===1)s.runes[g.ref]=s.runes[g.ref].map(()=>-1)}
+ })
+ for(const group of s.runes)for(let k=0;k<group.length;k++)if(group[k]>0)group[k]--
+ // Words tied to places on the road.
+ while(s.said<w.says.length&&party.some(p=>p.x>w.says[s.said][0])){emit(s,EV.say,w.says[s.said][1]);s.said++}
+ foes(s,party)
+ shots(s,w,solids)
+ for(let j=s.coins.length-1;j>=0;j--){
+  const c=s.coins[j]
+  if(c.t>=0){c.t++;c.vy+=.5;c.y+=c.vy;const gy=under(w,c.x,c.y-20)-16;if(c.y>gy){c.y=gy;c.vy=0}}
+  let near:P|undefined,best=150
+  for(const p of party){const d=dist(p.x,p.y-28,c.x,c.y);if(d<best){best=d;near=p}}
+  if(near&&(c.t<0?best<44:c.t>20)){
+   if(best<44){
+    // A coin picked up by anyone goes into every purse, so the party never has to fight over gold.
+    for(const p of s.p)if(!p.away)p.coins++
+    s.got++;s.coins.splice(j,1);emit(s,EV.coin);continue
+   }
+   c.x+=(near.x-c.x)*.12;c.y+=(near.y-28-c.y)*.12
+  }
+  if(c.t>1500)s.coins.splice(j,1)
+ }
+ if(!party.length&&s.p.some(p=>!p.away)){s.stage=2;s.st=0;emit(s,EV.fail)}
+ else if(!s.act&&s.enc>=w.encs.length&&party.length&&party.every(p=>p.x>w.exit-70)&&s.lv<STAGES-1){s.stage=1;s.st=0;emit(s,EV.done)}
+}
+function foes(s:S,party:P[]){
+ for(let j=s.foes.length-1;j>=0;j--){
+  const f=s.foes[j]
+  if(f.hp<=0){s.foes.splice(j,1);continue}
+  if(f.hit>0)f.hit--
+  if(f.born>0){f.born--;continue}
+  f.t++
+  let to:P|undefined,best=f.r?820:1e9
+  for(const p of party){const d=dist(p.x,p.y-28,f.x,f.y);if(d<best){best=d;to=p}}
+  const speed=stats[f.k][1]*(f.slow>0?.45:1)
+  if(f.slow>0)f.slow--
+  f.x+=f.vx;f.vx*=.86
+  if(!to)continue
+  const tx=to.x,ty=to.y-28,dx=tx-f.x,dy=ty-f.y,d=Math.max(1,best),ix=s.p.indexOf(to),gy=f.gy,side=Math.sign(dx)||1
+  let bites=true
+  if(f.k===REN){
+   // Drifts close, pulls back to warn, then lunges in a straight line. It only bites during the lunge, and is open afterwards.
+   bites=f.st===2
+   if(f.st===0){
+    const sway=Math.sin(f.t/26+f.e)*.4
+    f.x+=dx/d*speed-dy/d*sway;f.y+=dy/d*speed+dx/d*sway;f.ax=dx/d;f.ay=dy/d
+    if(d<175&&f.t>40){f.st=1;f.t=0}
+   }else if(f.st===1){f.x-=f.ax*1.1;f.y-=f.ay*1.1;if(f.t>20){f.st=2;f.t=0}}
+   else if(f.st===2){f.x+=f.ax*7.4*(f.slow>0?.5:1);f.y+=f.ay*7.4*(f.slow>0?.5:1);if(f.t>26){f.st=3;f.t=0}}
+   else if(f.t>30){f.st=0;f.t=0}
+  }else if(f.k===WISP){
+   const sway=Math.sin(f.t/9+f.e)*1.6
+   f.x+=dx/d*speed-dy/d*sway;f.y+=dy/d*speed+dx/d*sway;f.ax=side
+  }else if(f.k===BRUTE||f.k===CAPTAIN){
+   // Walks up, shakes to warn, charges in a straight line and ends with a blow that sends a wave along the ground.
+   if(f.st===0){f.x+=side*speed;f.y+=(gy-52-f.y)*.08;f.ax=side;if(Math.abs(dx)<300&&f.t>60){f.st=1;f.t=0}}
+   else if(f.st===1){if(f.t>30){f.st=2;f.t=0}}
+   else{f.x+=f.ax*7.2*(f.slow>0?.6:1);if(f.t>36){f.st=0;f.t=0;quake(s,f.x,gy)}}
+   if(f.k===CAPTAIN&&f.t%300===150&&s.foes.length<5+s.n)for(let q=0;q<2;q++)spawn(s,WISP,f.x+(q?90:-90),gy-60,f.a,f.b,gy,0)
+  }else if(f.k===HOWL){
+   const want=d<250?-1:d>390?1:0
+   f.x+=dx/d*speed*want;f.y+=(ty-40-f.y)*.02+Math.sin(f.t/22+f.e)*.5;f.ax=side
+   if(f.t%104===80)bolt(s,10,f.x,f.y,tx,ty,5)
+   // Cornered, it blinks to the far side of whoever is on it.
+   if(d<140&&f.t%60===30){f.x=Math.max(f.a+60,Math.min(f.b-60,tx+side*330));f.born=16}
+  }else if(f.k===WARDEN){
+   // Walks behind a shield that stops everything from the front, and turns slowly. Get behind it,
+   // or wait: after each shield rush it stands open for a moment and anything can hurt it.
+   bites=f.st!==2
+   if(f.st===0){
+    if(f.t%46===0)f.ax=side
+    f.x+=side*speed*(Math.abs(dx)>40?1:0)
+    if(f.t>150&&Math.abs(dx)<240){f.st=1;f.t=0;f.ax=side}
+   }else if(f.st===1){f.x+=f.ax*6*(f.slow>0?.5:1);if(f.t>22){f.st=2;f.t=0}}
+   else if(f.t>58){f.st=0;f.t=0}
+   f.y+=(gy-34-f.y)*.08
+  }else if(f.k===GNASH){
+   // Rests, shakes, then curls up and rolls. Nothing cracks it while it rolls: jump it and strike when it stops.
+   bites=f.st===2
+   f.y+=(gy-28-f.y)*.2
+   if(f.st===0){f.ax=side;if(f.t>80&&Math.abs(dx)<560){f.st=1;f.t=0}}
+   else if(f.st===1){if(f.t>22){f.st=2;f.t=0;f.ay=0}}
+   else{
+    f.x+=f.ax*6.4*(f.slow>0?.6:1)
+    if(f.x<=f.a+34||f.x>=f.b-34){f.ax=-f.ax;f.ay++;f.x=Math.max(f.a+36,Math.min(f.b-36,f.x))}
+    if(f.t>130||f.ay>=2){f.st=0;f.t=0}
+   }
+  }else if(f.k===BLOOM){
+   // A flower that stays shut until it spits three thorns. Strike it while it is open.
+   bites=false;f.ax=side
+   if(f.st===0){if(f.t>95){f.st=1;f.t=0}}
+   else if(f.st===1){if(f.t>24){f.st=2;f.t=0;for(const a of [-.22,0,.22])bolt(s,12,f.x,f.y-20,tx,ty,6.2,a)}}
+   else if(f.t>78){f.st=0;f.t=0}
+  }else if(f.k===IMP){
+   // Hops about and lobs coals that leave the ground burning.
+   f.vy+=.62;f.y=Math.min(gy,f.y+f.vy);f.ax=side
+   if(f.y>=gy){
+    f.vy=0
+    if(f.t%46===0){f.vy=-9;f.vx=(Math.abs(dx)<240?-side:Math.abs(dx)>380?side:0)*4.4}
+   }
+   if(f.t%105===70)s.shots.push(shot(14,f.x,f.y-44,Math.max(-7,Math.min(7,dx/52)),-8.3,150))
+  }else if(f.k===BEG){
+   // Circles overhead, then dives. It is after your coins, and flees with what it takes.
+   bites=false
+   if(f.st===0){
+    const hx=tx+Math.sin(f.t/38+f.e)*230,hy=ty-215+Math.cos(f.t/23+f.e)*26
+    f.x+=Math.max(-speed,Math.min(speed,(hx-f.x)*.06));f.y+=Math.max(-speed,Math.min(speed,(hy-f.y)*.06));f.ax=side
+    if(f.t>130){f.st=1;f.t=0;f.ay=dy/d*7.4;f.ax=dx/d*7.4}
+   }else if(f.st===1){
+    f.x+=f.ax*(f.slow>0?.5:1);f.y+=f.ay*(f.slow>0?.5:1)
+    if(d<radius(BEG)+18&&ix>=0&&!to.inv&&!to.roll){
+     const take=Math.min(4,to.coins)
+     if(take){for(const p of s.p)p.coins=Math.max(0,p.coins-take);f.c+=take;f.st=2;f.t=0;f.ax=-side;emit(s,EV.steal,ix,take)}
+     else hurt(s,ix,f.x)
+    }
+    if(f.st===1&&(f.t>36||f.y>gy-20)){f.st=0;f.t=Math.floor(rnd(s)*60);f.e=rnd(s)*6.28}
+   }else{f.x+=f.ax*3;f.y+=(gy-330-f.y)*.06;if(f.t>170){f.st=0;f.t=0}}
+  }else if(f.k===TRAITOR){
+   // Fights the way a champion does: keeps a distance, leaps, shoots in threes and sometimes rushes through.
+   f.vy+=.62;f.y=Math.min(gy,f.y+f.vy);if(f.y>=gy)f.vy=0
+   if(f.st===1){f.x+=f.ax*9.5;if(f.t>26){f.st=0;f.t=0}}
+   else{
+    const want=Math.abs(dx)<230?-1:Math.abs(dx)>330?1:0
+    f.x+=side*want*speed;f.ax=side
+    if(f.t%95===60&&f.y>=gy)f.vy=-13
+    if(f.t%64===35)for(const a of [-.2,0,.2])bolt(s,12,f.x,f.y-30,tx,ty,8,a)
+    if(f.t>260){f.st=1;f.t=0}
+   }
+  }else if(f.k===KING)king(s,f,to)
+  if(f.k!==KING)f.x=Math.max(f.a+10,Math.min(f.b-10,f.x))
+  const touch=f.k===TRAITOR||f.k===IMP?dist(tx,ty,f.x,f.y-30):d
+  if(bites&&!(f.k===KING&&f.st===2)&&touch<radius(f.k)*(f.k===KING?.8:1)+17&&ix>=0)hurt(s,ix,f.x)
+ }
+}
+function king(s:S,f:Foe,to:P){
+ const mid=(f.a+f.b)/2,gy=f.gy,tx=to.x,ty=to.y-28
+ const fan=(count:number,v:number)=>{for(let q=0;q<count;q++)bolt(s,10,f.x,f.y+20,tx,ty,v,(q-(count-1)/2)*.22)}
+ const call=(k:number,count:number)=>{if(s.foes.length<4+s.n)for(let q=0;q<count;q++)spawn(s,k,mid+(q%2?-1:1)*(260+q*40),gy-50,f.a,f.b,gy,0)}
+ f.ax=Math.sign(tx-f.x)||1
+ if(f.st===0||f.st===3){
+  const hard=f.st===3
+  f.x+=(mid+Math.sin(f.t/(hard?64:90))*400-f.x)*.05;f.y+=(gy-285+Math.sin(f.t/47)*40-f.y)*.05
+  if(f.t%(hard?78:112)===60)fan(hard?7:5,hard?5.4:4.6)
+  if(f.t%(hard?330:420)===200)call(hard?REN:WISP,2+(s.n>2?1:0))
+  // His claws come down and the ground carries the blow both ways.
+  if(f.t%(hard?200:310)===150){quake(s,f.x,gy);emit(s,EV.crash,Math.round(f.x),gy)}
+  if(hard&&f.t%260===130)for(let q=0;q<4+s.n;q++)s.shots.push(shot(11,f.a+120+rnd(s)*(f.b-f.a-240),gy-640-q*40,0,3,260))
+  if(!hard&&f.hp<=f.max/2){f.st=1;f.t=0;emit(s,EV.shield)}
+ }else if(f.st===1){
+  // The shield: nothing hurts him until the bell rings. Hold on.
+  f.x+=(mid-f.x)*.04;f.y+=(gy-285-f.y)*.04
+  if(f.t%52===26)s.shots.push(shot(11,tx+(rnd(s)-.5)*160,gy-660,0,3,260))
+  if(f.t>540){f.st=2;f.t=0;emit(s,EV.bell);for(const p of s.p)if(alive(p))p.hp=Math.min(HEARTS,p.hp+1)}
+ }else{
+  f.y+=(gy-110-f.y)*.1
+  if(f.t>300){f.st=3;f.t=0;emit(s,EV.stun)}
+ }
+}
+function shots(s:S,w:World,solids:number[][]){
+ for(let j=s.shots.length-1;j>=0;j--){
+  const b=s.shots[j]
+  b.x+=b.vx;b.y+=b.vy;b.t--
+  if(b.k===4)b.vy+=.11
+  if(b.k===0)b.vy+=.04
+  if(b.k===11)b.vy=Math.min(b.vy+.25,11)
+  if(b.k===14)b.vy+=.32
+  if(b.k===3)b.y+=Math.sin(b.t/5)*1.2
+  let gone=b.t<=0
+  if(!gone&&b.o>=0){
+   const r=(b.k===2?16:b.k===3?13:8)+b.big*8
+   for(const f of s.foes){
+    if(f.i===b.h||dist(f.x,f.y-(f.k===IMP||f.k===TRAITOR?28:0),b.x,b.y)>radius(f.k)+r)continue
+    if(!damage(s,f,b.d,b.o,b.x-b.vx*4))continue
+    if(b.k===3)f.slow=110
+    b.h=f.i
+    if(b.p-->0)continue
+    gone=true;break
+   }
+   if(!gone&&strike(s,w,b.x,b.y,r,b.d)&&b.k!==2)gone=true
+  }else if(!gone){
+   for(let i=0;i<s.p.length;i++){
+    const p=s.p[i]
+    if(alive(p)&&!p.inv&&!p.roll&&Math.abs(p.x-b.x)<20&&b.y>p.y-58&&b.y<p.y+4){hurt(s,i,b.x-b.vx);gone=true;break}
+   }
+  }
+  if(!gone)for(const [rx,ry,rw,rh] of solids)if(b.x>rx&&b.x<rx+rw&&b.y>ry&&b.y<ry+rh){gone=true;break}
+  if(gone){
+   // A coal bursts where it lands and the ground burns for a while.
+   if(b.k===14){const fy=under(w,b.x,b.y-40);if(fy<9000){s.fires.push([Math.round(b.x),fy,115]);emit(s,EV.crash,Math.round(b.x),fy)}}
+   s.shots.splice(j,1)
+  }
+ }
+}
+// What is kept when a campaign is saved between stages.
+export function pack(s:S){return JSON.stringify({v:2,lv:s.lv,seed:s.seed,tr:s.tr,total:s.total,saved:s.saved,falls:s.falls,p:s.p.map(keep)})}
+export function unpack(text:string):S|null{
+ try{
+  const v=JSON.parse(text)
+  // A climb saved before the road was rebuilt does not fit the new stages.
+  if(v.v!==2)return null
+  const s=create(v.p.map((q:number[])=>q[0]),v.seed,Math.max(0,Math.min(STAGES-1,v.lv|0)))
+  s.tr=v.tr;s.total=v.total|0;s.saved=v.saved|0;s.falls=v.falls|0
+  s.p.forEach((p,j)=>{const q=v.p[j];p.hp=Math.max(1,Math.min(HEARTS,q[1]|0));p.coins=q[2]|0;p.kills=q[3]|0;p.sp=q[4]|0;p.pow=q[5]|0;p.quick=q[6]|0})
+  enter(s);return s
+ }catch{return null}
+}

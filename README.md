@@ -4,13 +4,13 @@ A desktop browser game for two players. Use **Adventure** for cooperative puzzle
 
 ## The couriers and the Chronicle
 
-The valley has six champions, three from the Ember Court and three from the Tide Choir. **Chronicle** on the main menu opens their story as a comic: a prologue about the Long Steam and the pact called the Turning, one chapter and one profile card for each champion, and an epilogue. The six portraits at the bottom right of the menu open a champion's card directly.
+The valley has six champions, three from the Ember Court and three from the Tide Choir. The main screen lines all six up. Point at one for a line about them, or select one to open their profile card. **Chronicle** on the main screen opens their story as a comic: a prologue about the Long Steam and the pact called the Turning, one chapter and one profile card for each champion, and an epilogue. The six portraits at the bottom right of the menu open a champion's card directly.
 
 | Fire · Ember Court | Water · Tide Choir |
 |---|---|
 | Cinder, the Ember Fox | Ripple, the Tidal Sprite |
 | Vulcan, the Forge Knight | Marina, the Reef Corsair |
-| Sol, the Sun Mage | Glacier, the Frost Queen |
+| Sol, the Sun Mage | Glacier, the Frost Princess |
 
 Press Right, Space or click to reveal the next panel, Left to go back and Escape to close. A press while a caption is typing completes it. The book reopens on the page you left, and pages you have read appear at once. **Play as** on a card makes that champion your courier. **Read their story** in the courier picker opens the chosen champion's chapter and returns to the picker.
 
@@ -46,6 +46,88 @@ Choose **Adventure → Single player**. Press Tab to switch couriers. Both use A
 | Protect with Prism ward | G | L |
 
 Hold jump for more height. Both couriers can use platforms from below. Hold use on different shrines to exchange powers. Your controls and codename stay with your character. Click to ping, H opens the controls, R requests a fresh run and Escape opens the leave prompt. Both players must press R within five seconds online. A menu pauses same-keyboard play. Online play continues during menus.
+
+## Story mode: The Road to Hollowhorn
+
+The Rens have taken Princess Glacier up Mount Hollowhorn. Rens are hollow hoods with a single weeping eye: pieces torn from Morrath, who was once the seventh champion. He wanted to rule, left the other six to learn the magic that feeds on pain, and it changed him into the Hollow King. He wants Glacier's blood so his kind can breed faster. The other five champions climb eight stages to bring her home.
+
+Choose **Story** on the main screen, then one of the four buttons.
+
+| Button | What it starts |
+|---|---|
+| Create party | An online room for up to five players. Share the eight-letter code or the invite link. |
+| Join party | Enter a code from a host. |
+| Single player | One champion on this device. |
+| Same keyboard | Two champions on one keyboard, or keyboard and controllers. |
+
+Each player picks one of Cinder, Vulcan, Sol, Ripple and Marina. Glacier cannot be picked. Every champion fights differently: fire arrows, a forge hammer, sun orbs, slowing bubbles or a harpoon.
+
+### The eight stages
+
+Each stage opens with road to cross before any Ren appears, and each is built around a different trial.
+
+| Stage | Trial |
+|---|---|
+| 1 The Quiet Road | Ruins to climb, spikes, a barricade, a first cliff, ledges that fall away. |
+| 2 Lantern Woods | Sliding islands, then a hard climb past a blade for the key to a locked door. |
+| 3 The Weeping Mill | A plate on a pillar for each player (up to three). The door opens only while every plate is stood on. Old Tobin is freed here: he is the only one the party saves. |
+| 4 Brass Foothills | Dart boards that slide on rails. Strike every one to open the door. |
+| 5 The Broken Bridge | Gaps too wide to jump: climb to a post and throw a rope across. A lever at the top of a falling climb. |
+| 6 The Deep Cave | The one stage under the mountain: a low roof, bats, falling stones, crystals to light, and a friend who turns. |
+| 7 The Long Run | The Hollow Tide follows from the first step. It is slower than a clear run and never stops. If it reaches anyone, the stage starts again. |
+| 8 The Crown of Hollowhorn | A last hard climb, then Morrath. |
+
+### Creatures
+
+| Creature | How it fights |
+|---|---|
+| Ren | Pulls back and glows red, then lunges. It only bites during the lunge. |
+| Ren wisp | Small, fast, comes in swarms. |
+| Ren brute | Charges, ends with a wave along the ground to jump, and breaks into wisps. |
+| Ren howler | Throws shadow and blinks away when cornered. |
+| Ren warden | Blocks everything from the front. Roll behind it, or strike in the moment after its shield rush. |
+| Beggle | A flying scavenger after your coins. It dives, takes four and flees. Kill it to get them back. |
+| Gnasher | Rock with teeth. Nothing cracks it while it rolls: jump it and strike when it stops. |
+| Thornbloom | A flower that stays shut and cannot be hurt until it opens to spit three thorns. |
+| Cinder imp | Lobs coals that leave the ground burning. |
+
+Some creatures guard a stretch of road without locking the party in. Every third blow in a row lands harder.
+
+### Rules
+
+- **Hearts.** Each champion has five. A hit, a trap or a fall into a pit costs one. At zero the champion falls, says a last line and a friend answers. At the next camp the fallen stand again with three hearts and everyone else gains one. If all fall, the party wakes at the last camp.
+- **Coins.** A coin picked up by anyone goes into every purse. The foes that more players add carry no coins, so a party of five earns about what a solo player does.
+- **Pim the Peddler.** His stall looks the same on every stage. Press the drop key next to it (S, Right Shift or LB) to open his wares: a heart tonic, a sharper weapon, faster attacks or one of four spells. A champion holds one spell at a time and casts it with Ward.
+- **More players, harder road.** Each extra player adds about a third more foes, 40% more health on every foe and 65% more on the bosses. The Weeping Mill needs a plate held for each player.
+- **Camps.** The camp at the end of a stage shows the road map, what happened and what comes next, and it is the checkpoint. A local climb is saved at each camp and can be continued from the Story menu.
+
+To try one stage on its own, add `?stage=5` (any number from 1 to 8) to the address and start a new climb.
+
+### Controllers
+
+Any controller the browser reports with the standard layout works. On one keyboard the first controller plays Fire and the second plays Water, and a player without one keeps their keys. In single player and online, any connected controller is yours. The control hints under the level switch between key, Xbox-style and PlayStation glyphs to match what each player last used.
+
+| Action | Xbox layout | PlayStation layout |
+|---|---|---|
+| Move | Left stick or d-pad | Left stick or d-pad |
+| Jump | A, or d-pad up | Cross, or d-pad up |
+| Use a device or shoot | X or right trigger | Square or R2 |
+| Dash | B | Circle |
+| Ward | Y | Triangle |
+| Drop through an upper ledge | LB or d-pad down | L1 or d-pad down |
+| Switch courier in single player | RB | R1 |
+| Restart | View | Create |
+| Leave or resume | Menu | Options |
+
+In menus and the Chronicle the stick or d-pad moves between controls, the bottom button confirms and the right button goes back. Left and right turn Chronicle pages, change a map choice and move a volume slider. Codenames and room codes still need a keyboard.
+
+### Phones and tablets
+
+On a touch screen the game shows its own controls during play: drag anywhere on the left half of the screen to move, and use the buttons on the right to jump, use, dash, ward, drop and switch courier. Only the buttons the current map needs are shown. Touch controls drive one courier, so use Single player or an online room on a phone. Hold the phone sideways for the largest view.
+
+### Install and play offline
+
+The game can be installed from the browser's install or Add to Home Screen option, and then opens full screen without browser controls. After the first visit, single player, same-keyboard play and the Chronicle work without a connection. Music is stored the first time each track plays. Online rooms always need the server.
 
 ### Adventure
 
@@ -142,7 +224,11 @@ Stop both foreground processes with Ctrl+C. For longer hosting use one always-on
 
 ## Project structure
 
-- src/main.ts coordinates menus, game sessions and the animation loop. src/input.ts defines keyboard state and controls.
+- src/main.ts coordinates menus, game sessions and the animation loop. src/input.ts turns keys, controllers and touch into the same action bits.
+- src/quest holds Story mode: story.ts the champions' weapons, the trader's goods, the twelve stages and every line; world.ts builds a stage; sim.ts is the rules; draw.ts paints it; client.ts runs the screens; room.ts is the server room for up to five.
+- src/audio.ts holds the mix: music cross-fades through Howler, effects are built from code with ZzFX and menu sounds are short clips.
+- src/ui/glyphs.ts holds the key and button drawings, src/ui/touch.ts the on-screen controls and src/ui/motion.ts the menu motion and results confetti.
+- vite.config.ts makes the build installable and able to load offline. tools/ holds the scripts that rebuild the glyphs, menu sounds, portrait frame and app icons from their sources.
 - src/ui/characters.ts handles the courier selection interface. src/lore.ts holds the champions and the Chronicle text, src/heroes.ts draws the six champions and src/comic.ts paints Chronicle panels.
 - src/maps.ts registers maps in their saved ID order. src/levels/ holds reusable builders, campaign levels, races, expeditions and arenas.
 - src/sim.ts coordinates the shared deterministic simulation. src/simulation/ contains the puzzle circuit and arena rules.
@@ -158,5 +244,6 @@ The order in src/maps.ts is part of the save and multiplayer format. Keep existi
 - npm test searches for movement timings along authored waypoints and replays the winning inputs for all courses. It also covers both race seats, ties, falls, collision, swap consent and gear. Arena tests cover fire, cover, wards, cooldowns, respawns, zone control, pickups and ties. The Archive routes were solved and replayed with four timing seeds (0, 337, 9517 and 65535). Tests check blade warning windows separately. These runs demonstrate solutions for the tested seeds. They cannot detect every possible softlock.
 - Run node --experimental-strip-types tests/online.mjs against the started server. Run node tests/browser.mjs with Chrome installed for the browser flow, which also reads the Chronicle with the keyboard, checks that a held key turns one step, and that the book resumes. Set TEST_URL to another test origin without a trailing slash to exercise another instance. To run the optional local timed race replay, set REPLAYS to an existing writable directory before npm test and keep it set for node --experimental-strip-types tests/online.mjs. This timing-sensitive test is intended for loopback.
 - This is a playtest. Long-distance latency, non-Chromium browsers and high room counts still need user testing. Browser records are casual saves. No global competitive leaderboard or cloud profiles are included.
-- See ART.md for the generated art prompts and track credits. The bundled Orbitron, Space Grotesk and Outfit font licenses are in licenses.
+- See ART.md for the generated art prompts, the asset packs and track credits. The bundled font licences, the libraries' licences and the Kenney pack record are in licenses.
+- npm test also covers the controller mapping and stick deadzone. The browser test drives a virtual controller through play and menus and checks the touch controls on a phone-sized screen. A new build can show the previous art for one load, because art is stored for offline play; reload once after changing a picture.
 - Run node tests/perf.mjs for a 32-sample WebSocket echo and packet benchmark plus five seconds of Chrome frame callbacks. Set NET_ONLY=1 to skip Chrome. Set GUEST_URL to a temporary public origin when running tests/browser.mjs to test a local-to-public laser match. The clipboard is stubbed for this test.
