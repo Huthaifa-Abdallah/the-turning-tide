@@ -139,27 +139,27 @@ $('settings').onclick=options
 volume()
 document.addEventListener('pointerdown',music)
 document.addEventListener('keydown',music,{once:true})
-function mode(value:Mode){
- modeName=value
+const gameModes={
+ coop:{description:'Solve puzzles together or play both heroes solo.',host:'Create room'},
+ race:{description:'Dodge traps and beat a friend to the finish.',host:'Create race'},
+ story:{description:'Climb Mount Hollowhorn and rescue Princess Glacier.',host:'Create party'},
+ arena:{description:'Duel, capture the crown or collect shards.',host:'Create arena'}
+}
+let storyTab=false
+function mode(value:keyof typeof gameModes){
+ const selected=gameModes[value]
+ storyTab=value==='story'
+ modeName=value==='story'?'coop':value
  document.body.dataset.mode=value
- $('modeInfo').textContent={coop:'Solve puzzles together or play both heroes solo.',race:'Dodge traps and beat a friend to the finish.',arena:'Duel, capture the crown or collect shards.'}[value]
- $('solo').hidden=value!=='coop'
- storyTab=false;$('story').setAttribute('aria-pressed','false');$('join').innerHTML=icon('key')+'Join room'
- for(const id of ['coop','race','arena'])$(id).setAttribute('aria-pressed',String(id===value))
+ $('modeInfo').textContent=selected.description
+ $('solo').hidden=modeName!=='coop'
+ $('join').innerHTML=icon('key')+(storyTab?'Join party':'Join room')
+ for(const id of Object.keys(gameModes))$(id).setAttribute('aria-pressed',String(id===value))
  document.body.classList.toggle('versus',value==='arena')
- $('host').innerHTML=icon('plus')+({coop:'Create room',race:'Create race',arena:'Create arena'}[value])
+ $('host').innerHTML=icon('plus')+selected.host
  music()
 }
-for(const key of ['coop','race','arena'] as const)$(key).onclick=()=>mode(key)
-// Story is the fourth tab. The same four buttons below it start a party, join one, or play on this device.
-let storyTab=false
-$('story').onclick=()=>{
- mode('coop');storyTab=true
- document.body.dataset.mode='story'
- $('modeInfo').textContent='Climb Mount Hollowhorn and rescue Princess Glacier.'
- for(const id of ['story','coop'])$(id).setAttribute('aria-pressed',String(id==='story'))
- $('host').innerHTML=icon('plus')+'Create party';$('join').innerHTML=icon('key')+'Join party'
-}
+for(const key of ['coop','race','story','arena'] as const)$(key).onclick=()=>mode(key)
 function unlocked(){
  let n=0
  while(n<3&&read('earned'+(n+1)))n++
