@@ -25,7 +25,7 @@ body[data-mode=story]{--mode:#ffe29a}
 .hero-art .lineup-art{align-self:stretch}
 #panel.wide:has(.qpick){width:min(960px,96vw)}
 #sky{
- background:#0c0938 url(/crossing.png) center / cover no-repeat;
+ background:#06070d;
 }
 #home{
  position:relative;

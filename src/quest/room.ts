@@ -3,10 +3,11 @@ import {WebSocket,WebSocketServer} from 'ws'
 import {randomBytes,randomInt} from 'node:crypto'
 import type {IncomingMessage} from 'node:http'
 import type {Duplex} from 'node:stream'
-import {create,tick,advance,buy,type S} from './sim.ts'
+import {create,tick,advance,buy,STAGES,type S} from './sim.ts'
 import {goods} from './story.ts'
 type Seat={token:string,ws:WebSocket|null,name:string,pick:number,ready:boolean,mask:number,seen:number}
-type Room={id:string,seats:Seat[],s:S|null,until:number,clock:number}
+// lv is the stage the host chose to start on.
+type Room={id:string,seats:Seat[],s:S|null,until:number,clock:number,lv:number}
 const rooms=new Map<string,Room>()
 const capacity=Number(process.env.MAX_ROOMS||16)
 const wss=new WebSocketServer({noServer:true,maxPayload:512,perMessageDeflate:false})
@@ -22,7 +23,7 @@ function makeId(){
 }
 const clean=(v:unknown,i:number)=>(typeof v==='string'?v:'').replace(/[^\p{L}\p{N} ]/gu,'').trim().slice(0,12)||'Climber '+(i+1)
 function tell(r:Room){
- const msg={type:'room',playing:!!r.s,seats:r.seats.map(q=>({name:q.name,pick:q.pick,ready:q.ready,on:!!q.ws}))}
+ const msg={type:'room',playing:!!r.s,lv:r.lv,seats:r.seats.map(q=>({name:q.name,pick:q.pick,ready:q.ready,on:!!q.ws}))}
  for(const q of r.seats)send(q.ws,msg)
 }
 // Numbers are rounded on the way out. The server keeps the exact ones.
@@ -60,7 +61,7 @@ wss.on('connection',ws=>{
     if(rooms.size>=capacity)return fail(ws,'All rooms are busy. Try again soon.')
     let id=makeId()
     while(rooms.has(id))id=makeId()
-    room={id,seats:[],s:null,until:Infinity,clock:0};rooms.set(id,room)
+    room={id,seats:[],s:null,until:Infinity,clock:0,lv:0};rooms.set(id,room)
    }else{
     const found=rooms.get(String(msg.id))
     if(!found)return fail(ws,'No party with that code.')
@@ -84,8 +85,9 @@ wss.on('connection',ws=>{
   if(!r.s){
    if(msg.type==='pick'&&Number.isInteger(msg.h)&&msg.h>=0&&msg.h<5&&!r.seats.some(o=>o!==q&&o.pick===msg.h)){q.pick=msg.h;q.ready=false;tell(r)}
    else if(msg.type==='ready'&&q.pick>=0){q.ready=!q.ready;tell(r)}
+   else if(msg.type==='stage'&&i===0&&Number.isInteger(msg.lv)&&msg.lv>=0&&msg.lv<STAGES){r.lv=msg.lv;tell(r)}
    else if(msg.type==='start'&&i===0&&r.seats.every(o=>o.ready&&o.pick>=0)){
-    r.s=create(r.seats.map(o=>o.pick),randomInt(1,2**31));tell(r);snapshot(r)
+    r.s=create(r.seats.map(o=>o.pick),randomInt(1,2**31),r.lv);tell(r);snapshot(r)
    }
    return
   }

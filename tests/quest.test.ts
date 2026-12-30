@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {threat,open,EV,HIT,WHY,ROLL,SKILL,DOME,FALL,create,tick,advance,buy,blocked,pack,unpack,world,LEFT,RIGHT,JUMP,ATK,ACT,HEARTS,STAGES,type S,type P} from '../src/quest/sim.ts'
+import {threat,open,EV,HIT,WHY,ROLL,SKILL,DOME,FALL,create,tick,advance,retry,purse,buy,blocked,pack,unpack,world,LEFT,RIGHT,JUMP,ATK,ACT,HEARTS,STAGES,type S,type P} from '../src/quest/sim.ts'
 import {build,under,along,legAt,moverX,moverY,targetY,T,REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,KING,WARDEN,BLOOM,IMP} from '../src/quest/world.ts'
 import {goods,talk,stages,kits,skills,causes,foeTips,foeName} from '../src/quest/story.ts'
 
@@ -367,4 +367,25 @@ test('Foes hold the whole road, and every stage but the chase has one fight wher
  // The road guards are spread along it, not gathered at one place.
  const w=build(3,1,0),us=w.posts.map(p=>along(w,p[0],p[1])).sort((a,b)=>a-b)
  assert.ok(us[us.length-1]-us[0]>w.len*.4)
+})
+test('A climb can start on any stage, with coins for the stages below it',()=>{
+ assert.equal(purse(0),0)
+ for(let lv=0;lv<STAGES;lv++){
+  const s=create([0,3],5,lv),w=world(s)
+  assert.equal(s.lv,lv);assert.equal(s.stage,0)
+  assert.deepEqual(s.p.map(p=>[p.coins,p.hp]),[[purse(lv),HEARTS],[purse(lv),HEARTS]])
+  assert.equal(s.saved,lv>2?1:0,'past the mill Old Tobin is already free')
+  assert.ok(lv===0||purse(lv)>purse(lv-1))
+  // There is a stall to spend them at, wherever on the mountain it stands, and it sells.
+  const edge=goods.find(g=>g.id==='edge')!,q=s.p[0],was=[q.x,q.y,q.coins]
+  assert.ok(w.shop!==-1);q.x=w.shop;q.y=w.shopY;q.coins=Math.max(q.coins,25)
+  assert.equal(blocked(s,0,edge),'','the stall on stage '+(lv+1)+' sells');[q.x,q.y,q.coins]=was
+  // A restart of the stage gives the purse back, and the party can play from the first step.
+  s.p[0].coins=0;retry(s);assert.equal(s.p[0].coins,purse(lv))
+  for(let k=0;k<40;k++)tick(s,[RIGHT,0])
+  assert.ok(s.p[0].x>w.spawn[0]+100&&s.p[0].hp===HEARTS)
+ }
+ // A saved climb keeps its own coins, not the starting purse.
+ const kept=create([1],9,4);kept.p[0].coins=7
+ assert.equal(unpack(pack(kept))!.p[0].coins,7)
 })

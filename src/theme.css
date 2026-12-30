@@ -1,0 +1,201 @@
+/* ==== Ember and Tide ===========================================================================================
+   The look of every menu, window and bar. Two elements share each surface: fire holds the top left, water the
+   bottom right, and bone-white capitals in a sharp gothic roman sits between them on near-black.
+   - The button that goes forward is molten (fire). The other choice is deep water. Quiet ones are plain words.
+   - Plates have two cut corners: the top left and the bottom right.
+   - Headings start with one burning letter and rest on a line that is half ember, half tide.
+   This file is loaded last. It changes surfaces, type and states; sizes and layout stay with the files before it.
+   The story reader (dialog.book) keeps its own page. */
+@import '@fontsource/grenze/latin-600.css';
+@import '@fontsource/grenze/latin-700.css';
+@import '@fontsource/grenze/latin-800.css';
+@import '@fontsource/grenze/latin-900.css';
+:root{
+ --ember:#ff7a3c;--ember-hi:#ffc46b;--ember-lo:#b3260f;
+ --tide:#4fe0f5;--tide-hi:#c9fbff;--tide-lo:#1668d8;
+ --bone:#f4f0e8;--ash:#aeb6c8;--void:#06070d;--ink:#0d0f1a;--seam:#343b52;
+ --display:Grenze,Georgia,serif;
+ /* The older rules name their rim, glow and dark by these: now steel, ember and void. */
+ --rim:#69728a;--rim2:var(--bone);--rim3:#2a3044;--lamp:var(--ember);--night:#04050a;--gold:var(--ember-hi);--blue:var(--tide);
+ --split:linear-gradient(115deg,var(--ember),#5a2a2c 24%,var(--seam) 42%,var(--seam) 58%,#1f4a66 76%,var(--tide));
+}
+body{background:var(--void)}
+body{--mode:#5fe6f5}
+body[data-mode=race]{--mode:#ff9150}
+body[data-mode=story]{--mode:#8fb8ff}
+body[data-mode=arena]{--mode:#ff6f6f}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--bone);outline-offset:4px;box-shadow:none}
+
+/* ---- Windows ------------------------------------------------------------------------------------------------ */
+dialog:not(.book,.setup){
+ color:var(--bone);border:1px solid #0000;border-radius:2px;scrollbar-color:#4a536c #090a12;
+ background:
+  radial-gradient(58% 46% at 0 0,#ff7a3c30,#0000 72%) padding-box,
+  radial-gradient(58% 46% at 100% 100%,#4fe0f52b,#0000 72%) padding-box,
+  linear-gradient(165deg,#12141f,#08090f 58%) padding-box,
+  var(--split) border-box;
+ box-shadow:-26px -8px 70px -34px #ff7a3c8c,26px 8px 70px -34px #4fe0f58c,0 30px 100px #000e;
+}
+dialog:not(.book)::backdrop{background:radial-gradient(60% 80% at 0 50%,#5a160f59,#0000 60%),radial-gradient(60% 80% at 100% 50%,#0b3a6659,#0000 60%),#030409d9;backdrop-filter:blur(9px)}
+dialog:not(.book) h2{position:relative;font:800 clamp(27px,3.9vh,38px)/1 var(--display);letter-spacing:.07em;text-transform:uppercase;font-variant-numeric:lining-nums;color:var(--bone);margin:4px 0 10px;padding-bottom:22px;text-shadow:0 2px 0 #000,0 0 28px #ffffff1c}
+dialog:not(.book) h2::first-letter{font-size:1.36em;font-weight:900;color:var(--ember);text-shadow:0 2px 0 #000,0 0 22px #ff7a3c99}
+/* The line under a heading: an ember stroke from the left, a tide stroke from the right, and the two meeting in a split diamond. */
+dialog:not(.book) h2::before{content:none}
+dialog:not(.book) h2::after{content:'';position:absolute;left:50%;bottom:0;translate:-50% 0;width:min(300px,82%);height:18px;rotate:none;box-shadow:none;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 18' fill='none' stroke-linecap='round'%3E%3Cpath d='M4 9c-3-5 5-8 8-3 2 4-3 6-5 3M12 9c34 0 50-6 76-6 20 0 30 6 48 6' stroke='%23ff7a3c' stroke-width='1.5'/%3E%3Cpath d='M296 9c3 5-5 8-8 3-2-4 3-6 5-3M288 9c-34 0-50 6-76 6-20 0-30-6-48-6' stroke='%234fe0f5' stroke-width='1.5'/%3E%3Cpath d='M150 2l-7 7 7 7z' fill='%23ff7a3c'/%3E%3Cpath d='M150 2l7 7-7 7z' fill='%234fe0f5'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+dialog:not(.book) small{font-weight:800;font-size:12.5px;letter-spacing:.24em;color:var(--mode);text-shadow:0 1px 0 #000}
+dialog:not(.book)>small:first-child::before{background:linear-gradient(90deg,#0000,var(--ember))}
+dialog:not(.book)>small:first-child::after{background:linear-gradient(90deg,#0000,var(--tide))}
+dialog p,.mapinfo,.slider,.check{color:#dfe4ee}
+dialog:not(.book,.setup) .mapinfo{background:#04050a99;border-radius:2px;box-shadow:inset 0 0 0 1px #262c3f}
+.mapinfo b,output{color:var(--tide)}
+.guide b{color:#ff9a5c}
+.code{color:var(--bone);font-family:'Space Grotesk Variable',sans-serif;font-weight:700;font-size:27px;letter-spacing:.2em;text-shadow:-2px 0 14px #ff7a3c80,2px 0 14px #4fe0f580}
+kbd{background:#141826;border-color:#000;box-shadow:inset 0 0 0 1px #4a536c;border-radius:2px;color:var(--bone)}
+
+/* ---- Plates: the buttons that do something ------------------------------------------------------------------ */
+.action,.network button,.offline button,#go,.setup #cancel{
+ --cut:11px;--plate-rim:linear-gradient(135deg,var(--tide-hi),#2a7fd6 42%,#123a66);--plate-glow:#4fe0f5;
+ --plate-fill:radial-gradient(120% 90% at 50% 135%,#4fe0f547,#0000 62%),linear-gradient(#11263c,#0a1525 55%,#0c1c33);
+ position:relative;isolation:isolate;border:0;border-radius:0;background:none;box-shadow:none;
+ font-family:var(--display);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#e3fcff;text-shadow:0 1px 0 #000;
+ transition:transform .12s,filter .17s,color .17s}
+:is(.action,.network button,.offline button,#go,.setup #cancel)::before,:is(.action,.network button,.offline button,#go,.setup #cancel)::after{
+ content:'';position:absolute;z-index:-1;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+:is(.action,.network button,.offline button,#go,.setup #cancel)::before{inset:0;background:var(--plate-rim)}
+:is(.action,.network button,.offline button,#go,.setup #cancel)::after{inset:1.5px;background:var(--plate-fill)}
+:is(.action,.network button,.offline button,#go,.setup #cancel):enabled:is(:hover,:focus-visible){color:#fff;border:0;background:none;box-shadow:none;filter:brightness(1.2) drop-shadow(0 0 12px var(--plate-glow))}
+:is(.action,.network button,.offline button,#go,.setup #cancel):enabled:active{transform:translateY(2px);filter:brightness(.9);box-shadow:none}
+:is(.action,.network button,.offline button,#go,.setup #cancel):disabled{filter:saturate(.35) brightness(.8);box-shadow:none}
+/* Molten: the one that goes forward. */
+.action.gold,#host,#go,.versus .action.gold{
+ --plate-rim:linear-gradient(135deg,#fff3cf,#ff9a48 40%,#7d1408);--plate-glow:#ff7a3c;
+ --plate-fill:radial-gradient(120% 100% at 50% 128%,#ffd98a,#0000 60%),linear-gradient(#ff9648,#ee4f1e 56%,#b3260f);
+ color:#1b0703;text-shadow:0 1px 0 #ffcf9a8c;border:0;background:none;box-shadow:none}
+:is(.action.gold,#host,#go):enabled:is(:hover,:focus-visible){color:#120401;filter:brightness(1.1) drop-shadow(0 0 14px var(--plate-glow))}
+.action.gold:enabled:active,.action.gold:disabled{box-shadow:none}
+/* Plain: both elements only on the rim. */
+.offline button,.setup #cancel,.map-select button{
+ --plate-rim:var(--split);--plate-fill:linear-gradient(#141826,#0a0c15);--plate-glow:#aeb6c8;color:var(--bone)}
+dialog:not(.book,.setup) .action{font-size:19px;min-height:52px}
+#home .action{border-radius:0}
+/* Quiet words: Back, Cancel */
+dialog .local{font-family:'Outfit Variable',sans-serif;font-weight:700;letter-spacing:.2em;text-transform:uppercase;font-size:13.5px;color:var(--ash);border-radius:0;position:relative}
+dialog .local::after{background:linear-gradient(90deg,var(--ember),var(--tide));box-shadow:none;height:2px}
+dialog .local:enabled:hover,dialog .local:enabled:focus-visible{color:var(--bone);background:none}
+
+/* ---- Small square tools ------------------------------------------------------------------------------------- */
+.tool,#chronicle,body:not(.playing) header .tool{border:1px solid #3d4560;border-radius:2px;color:var(--bone);background:linear-gradient(#161a29,#090b13);box-shadow:inset 0 0 0 1px #000,0 2px 0 #000}
+.tool:enabled:hover,.tool:focus-visible,body:not(.playing) header .tool:hover{color:var(--tide-hi);border-color:var(--tide);background:linear-gradient(#12283c,#0a1322);box-shadow:inset 0 0 0 1px #000,0 2px 0 #000,0 0 18px #4fe0f566}
+.tool:enabled:active,#chronicle:active{transform:translateY(2px);box-shadow:inset 0 2px 6px #000}
+/* Fire leads out and back: leaving a game, and the book of the past. */
+#quit:enabled:hover,#quit:focus-visible,#chronicle:hover,#chronicle:focus-visible{color:var(--ember-hi);border-color:var(--ember);background:linear-gradient(#3a1810,#150a0a);box-shadow:inset 0 0 0 1px #000,0 2px 0 #000,0 0 18px #ff7a3c73}
+#chronicle{font-family:var(--display);font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:clamp(15px,1.15vw,21px);border-color:#5a3326}
+#chronicle svg{color:var(--ember)}
+
+/* ---- The bar over the game and the keys under it ------------------------------------------------------------ */
+.bar,.foot{background:linear-gradient(#0c0d16,#06070d)}
+.bar{border-bottom:1px solid;border-image:linear-gradient(90deg,var(--ember),#ff7a3c00 36%,#4fe0f500 64%,var(--tide)) 1;box-shadow:0 6px 18px #0009}
+.foot{border-top:1px solid;border-image:linear-gradient(90deg,var(--ember),#ff7a3c00 30%,#4fe0f500 70%,var(--tide)) 1;color:var(--ash)}
+.heading small{color:var(--mode);letter-spacing:.22em}
+.heading strong{font:800 23px/1 var(--display);letter-spacing:.07em;text-transform:uppercase;color:var(--bone);text-shadow:0 2px 0 #000}
+.heading strong::first-letter{font-size:1.3em;color:var(--ember)}
+.stat{color:#d3d9e6;font-variant-numeric:tabular-nums}
+@media(max-height:550px),(max-width:880px){.heading strong{font-size:16px}}
+
+/* ---- Tabs, fields and settings ------------------------------------------------------------------------------ */
+.tabs{background:#04050acc;border:1px solid #232838;border-radius:2px;box-shadow:none}
+.tabs button{font-family:var(--display);font-weight:700;letter-spacing:.08em;text-transform:uppercase;border-radius:0;color:var(--ash)}
+.tabs button:enabled:hover{color:var(--bone);background:#ffffff0d}
+.tabs [aria-pressed=true],#race[aria-pressed=true],#arena[aria-pressed=true]{--lit:var(--tide);color:var(--lit);text-shadow:0 0 14px color-mix(in srgb,var(--lit) 60%,#0000);
+ background:linear-gradient(#0000 55%,color-mix(in srgb,var(--lit) 26%,#0000));box-shadow:inset 0 -2px 0 var(--lit)}
+select,.field,.name{border:1px solid #000;border-radius:2px;color:var(--bone);background:linear-gradient(#05060b,#0e101b);box-shadow:inset 0 2px 6px #000,inset 0 0 0 1px #343b52}
+select{background:linear-gradient(45deg,#0000 50%,var(--tide) 50%) right 21px top 54%/7px 7px no-repeat,linear-gradient(-45deg,#0000 50%,var(--tide) 50%) right 14px top 54%/7px 7px no-repeat,linear-gradient(#05060b,#0e101b)}
+select:hover,select:focus-visible,.field:hover,.field:focus-visible,.name:hover,.name:focus-visible{box-shadow:inset 0 2px 6px #000,inset 0 0 0 1px var(--tide),0 0 16px #4fe0f540}
+.field{color:var(--bone)}.field::placeholder{color:#7d869c;font-family:'Outfit Variable',sans-serif;font-size:16px}
+fieldset{border:1px solid #000;border-radius:2px;background:linear-gradient(#0a0b13e6,#0e101be6);box-shadow:inset 0 0 0 1px #2a3044}
+legend{font-family:var(--display);font-weight:800;letter-spacing:.07em;text-transform:uppercase}
+/* A slider is a seam that runs from fire to water, and its knob a diamond split between them. */
+.slider input{height:6px;border-radius:0;border:0;background:linear-gradient(90deg,var(--ember-lo),var(--ember) 30%,#3a4157 50%,var(--tide) 70%,var(--tide-lo));box-shadow:0 0 0 1px #000,0 0 0 2px #262c3f}
+.slider input::-webkit-slider-thumb{width:17px;height:17px;border-radius:0;rotate:45deg;border:1px solid #000;background:linear-gradient(90deg,var(--ember-hi),var(--ember) 50%,var(--tide) 50%,var(--tide-hi));box-shadow:0 0 0 1px var(--bone),0 0 12px #ffffff59}
+.slider input::-moz-range-thumb{width:15px;height:15px;border-radius:0;rotate:45deg;border:1px solid #000;background:linear-gradient(90deg,var(--ember-hi),var(--ember) 50%,var(--tide) 50%,var(--tide-hi));box-shadow:0 0 0 1px var(--bone),0 0 12px #ffffff59}
+.slider input::-moz-range-progress{height:6px;border-radius:0;background:none}
+dialog:not(.book) :is(.slider,.check){border-bottom:1px solid #ffffff14}
+.check{border-top-color:#0000}
+.check input{border-radius:0;border:1px solid #000;background:#05060b;box-shadow:inset 0 0 0 1px #3d4560}
+.check input::before{background:linear-gradient(135deg,var(--tide-hi),var(--tide) 55%,var(--tide-lo));box-shadow:0 0 10px var(--tide)}
+.check input:checked{box-shadow:inset 0 0 0 1px var(--tide),0 0 12px #4fe0f540}
+
+/* ---- Seats, champions and stages ---------------------------------------------------------------------------- */
+.seat,.qseats li,.quip{border-radius:2px;border:1px solid #000;background:linear-gradient(#151927,#0b0d16);box-shadow:inset 0 0 0 1px #2f3650}
+.qseats li{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--element) 60%,#2f3650),inset 3px 0 0 var(--element)}
+.hero span,.qhero,.qstage{border-radius:2px;border-color:#000;background:linear-gradient(#151927,#0b0d16);box-shadow:inset 0 0 0 1px #2f3650,0 2px 0 #000}
+.hero:hover span{background:linear-gradient(#1c2133,#0e111c)}
+.hero input:checked+span,.qhero[aria-pressed=true],.qstage[aria-pressed=true]{background:linear-gradient(#0000 40%,color-mix(in srgb,var(--element) 26%,#0000)),linear-gradient(#151927,#0b0d16);box-shadow:inset 0 0 0 1px var(--element),inset 0 -3px 0 var(--element),0 2px 0 #000,0 0 20px color-mix(in srgb,var(--element) 38%,#0000)}
+.qstage b{font-family:'Space Grotesk Variable',sans-serif;font-size:14px}
+.qhero b{font-family:var(--display);font-weight:800;font-size:16px;letter-spacing:.07em;text-transform:uppercase}
+.qhero.lost{background:#090a11;box-shadow:inset 0 0 0 1px #232838}
+.qwho{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.07em;text-transform:uppercase}
+.qwho em{font-family:'Outfit Variable',sans-serif;text-transform:none;letter-spacing:0}
+.qfrom{color:var(--bone)}.qfrom::first-letter{color:var(--ember)}
+.qskill,.qstart{border-radius:0;background:linear-gradient(90deg,color-mix(in srgb,var(--element) 13%,#0b0d16),#0b0d1600)}
+.qstage.done::after{background-color:#ff8a4a}
+.bio canvas,.qhero .portrait,.hero .portrait,.qhero .lineup-art{border-radius:1px}
+.qmap{border-radius:2px;border:1px solid #2a3044;box-shadow:0 0 0 1px #000}
+.qsum>div{border-radius:2px;border:1px solid #000;background:linear-gradient(#0a0b13e6,#0e101be6);box-shadow:inset 0 0 0 1px #2a3044}
+.qsum h3{font-family:var(--display);font-size:22px;letter-spacing:.05em;text-transform:uppercase;color:var(--bone);text-shadow:0 2px 0 #000}
+.qsum dt{color:var(--ash)}.qsum dd{color:var(--bone)}
+#toast,#tip{color:var(--bone);font-weight:600;border-radius:2px;border:1px solid #0000;background:linear-gradient(#12141f,#08090f) padding-box,var(--split) border-box;box-shadow:0 8px 26px #000c}
+
+/* ---- The first screen --------------------------------------------------------------------------------------- */
+#crowd{position:absolute;inset:0;width:100%;height:100%;cursor:default}
+/* The couriers under the menu: heads and shoulders in cut frames, fire to the left and water to the right. */
+#cast .face{padding:0;border:0;border-radius:0;box-shadow:none;overflow:visible;clip-path:polygon(18% 0,100% 0,100% 82%,82% 100%,0 100%,0 18%);background:var(--ember);transition:transform .16s,filter .16s}
+#cast .face:nth-child(n+4){background:var(--tide)}
+#cast .face .portrait{clip-path:polygon(18% 0,100% 0,100% 82%,82% 100%,0 100%,0 18%);scale:.93}
+#cast .face:hover,#cast .face:focus-visible{transform:translateY(-5px) scale(1.08);filter:brightness(1.15) drop-shadow(0 0 10px #ffffff66)}
+#home{background:linear-gradient(#0000 68%,#05060dd9)}
+#wordmark{filter:drop-shadow(0 5px 0 #05060d) drop-shadow(0 8px 26px #05060dcc)}
+.play-options{text-shadow:0 1px 3px #000}
+.modes{gap:clamp(3px,.36vw,7px);margin:0 0 -1px}
+.modes button{--tile:var(--tide);font-family:var(--display);font-weight:700;font-size:1em;letter-spacing:.09em;text-transform:uppercase;color:var(--ash);border:1px solid #2f3650;border-bottom-color:#0000;border-radius:0;background:linear-gradient(#10121ce6,#090a12f2)}
+.modes #race{--tile:var(--ember)}
+.modes #story{--tile:#7fb0ff}
+.modes #arena{--tile:#ff5d4d}
+.modes button:hover{color:var(--bone)}
+.modes [aria-pressed=true]{color:var(--bone);font-weight:800;border-color:var(--tile);border-bottom-color:#0000;text-shadow:0 0 16px var(--tile),0 1px 0 #000;
+ background:linear-gradient(color-mix(in srgb,var(--tile) 46%,#0b0d16),#0b0d16 92%);box-shadow:inset 0 3px 0 var(--tile),0 -8px 26px -6px color-mix(in srgb,var(--tile) 55%,#0000)}
+.modes [aria-pressed=true] svg{color:var(--tile);filter:drop-shadow(0 0 6px var(--tile))}
+.modes [aria-pressed=true]:after{content:none}
+.play-dock{border:1px solid #0000;border-radius:0;background:radial-gradient(70% 90% at 0 100%,#ff7a3c24,#0000 70%) padding-box,radial-gradient(70% 90% at 100% 100%,#4fe0f524,#0000 70%) padding-box,linear-gradient(#0b0d16f2,#07080ef7) padding-box,var(--split) border-box;box-shadow:0 18px 44px #000b}
+#modeInfo{color:#dfe4ee}
+.network button,.offline button{font-size:1.02em;border:0;border-radius:0;background:none;box-shadow:none}
+.offline button{font-size:.9em;font-weight:700}
+.offline svg{color:var(--mode)}
+#host{color:#1b0703}
+#cast small{color:var(--bone);font-family:var(--display);font-weight:700;font-size:clamp(13px,.95vw,18px);letter-spacing:.24em}
+#cast small:before{background:linear-gradient(90deg,#0000,var(--ember))}
+#cast small:after{background:linear-gradient(90deg,#0000,var(--tide))}
+
+/* ---- Choosing couriers (the full screen before a chamber) ---------------------------------------------------- */
+#panel.setup{color:var(--bone);background:radial-gradient(ellipse at 0 52%,#8a2a1666,#0000 50%),radial-gradient(ellipse at 100% 52%,#0d4f8a66,#0000 50%),#06070df7}
+.map-strip{background:linear-gradient(#10121c,#0a0b13) padding-box,var(--split) border-box;border:1px solid #0000;border-radius:0}
+.map-select button{position:relative;isolation:isolate;border:1px solid #3d4560;border-radius:2px;background:linear-gradient(#161a29,#090b13);color:var(--bone)}
+.map-select button:hover{border-color:var(--tide);background:linear-gradient(#12283c,#0a1322)}
+#meta{border-left-color:#2a3044}
+.medals span:nth-child(2){color:var(--ember-hi)}
+.setup fieldset{border-radius:0;border:1px solid color-mix(in srgb,var(--element) 55%,#1a1d2a);background:radial-gradient(90% 60% at 50% 0,color-mix(in srgb,var(--element) 15%,#0000),#0000 70%),linear-gradient(#0e101a,#090a12);box-shadow:none}
+.setup legend{font-family:var(--display);font-size:clamp(18px,1.5vw,26px);font-weight:800}
+.setup .hero span{border-radius:0;border:1px solid #2f3650;background:#090a12;box-shadow:none;font-family:var(--display);font-size:clamp(16px,1.2vw,21px);font-weight:800;letter-spacing:.07em;text-transform:uppercase}
+.setup .hero input:checked+span{background:var(--element);color:#05060d;border-color:var(--element);box-shadow:0 0 24px color-mix(in srgb,var(--element) 36%,#0000)}
+.setup .bio canvas{border-radius:0}
+.setup .bio .chosen{font:800 clamp(21px,1.7vw,31px) var(--display);letter-spacing:.04em}
+.setup .chips li{border-radius:0}
+.setup .name{border-radius:0;background:#05060b}
+#go{border-radius:0}
+
+/* Less motion: states still change, but at once */
+@media(prefers-reduced-motion:reduce){.action,.network button,.offline button,#go{transition:none}}
+.still :is(.action,.network button,.offline button,#go){transition:none}
+/* Small windows: the plates' corners shrink so the words keep their room */
+@media(max-aspect-ratio:4/5),(max-height:550px){.action,.network button,.offline button,#go,.setup #cancel{--cut:7px;letter-spacing:.02em}.modes button{font-size:.9em;letter-spacing:.03em}}

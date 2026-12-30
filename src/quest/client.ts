@@ -1,6 +1,6 @@
 // Story mode on the page: choosing champions, the online lobby, play, the trader's stall, the road map and the ending.
 // The rules live in sim.ts. A local game steps them here; an online game shows what the server sends.
-import {create,tick,advance,buy,blocked,price,pack,unpack,world,threat,EV,HIT,ACT,DOME,HEARTS,STAGES,type S} from './sim.ts'
+import {create,tick,advance,buy,blocked,price,purse,pack,unpack,world,threat,EV,HIT,ACT,DOME,HEARTS,STAGES,type S} from './sim.ts'
 import {drawQuest,loadQuestArt,heightOf,type View} from './draw.ts'
 import {add,spray,step,weather,room as space} from './fx.ts'
 import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,skills,spellName,speaker,lastWords,farewell,bellLines,pimHello,foeTips,causes,type Line} from './story.ts'
@@ -23,7 +23,7 @@ type Run={s:S,net:boolean,me:number[],names:string[],seen:number,stage:number,lv
  stop:number,held:number[],warned:Set<number>,beep:number,tips:number[],nudge:{k:number,left:number},
  // known are foes already seen arriving. hopped and skilled turn true once this player has used the second jump and the ability, so their hints stop.
  known:Set<number>,hopped:boolean,skilled:boolean}
-let run:Run|null=null,socket:WebSocket|null=null,room={id:'',token:'',you:0,seats:[] as Seat[],playing:false},auth:S|null=null,authAt=0,acc=0,sent=-1,sentAt=0,retries=0
+let run:Run|null=null,socket:WebSocket|null=null,room={id:'',token:'',you:0,seats:[] as Seat[],playing:false,lv:0},auth:S|null=null,authAt=0,acc=0,sent=-1,sentAt=0,retries=0
 const view:View={sparks:[],line:null,banner:null,hint:'',me:[],names:[],shake:0,flash:0,cy:0,words:[],rings:[],blame:null,sting:{side:0,age:9999},swung:[],recoil:[],tide:false,keys:[],height:0}
 // Where each champion last had their feet down, so the view follows the climb and not every jump.
 let foot:number[]=[]
@@ -38,18 +38,35 @@ const faces=(row:number,chosen:number,taken:number[])=>'<div class="qpick">'+her
 const pitch='<p class="qlead">The Rens have taken Princess Glacier up Mount Hollowhorn. Climb eight stages, each with its own trial, and bring her home.</p>'
 // What a chosen champion brings besides the weapon: the ability that is theirs alone.
 const gift=(h:number)=>'<p class="qskill" style="--element:'+skills[h].col+'"><b>'+skills[h].name+'</b> '+skills[h].text+' Ready again after '+Math.round(skills[h].cd/60)+' seconds.</p>'
+// ---- choosing a stage ---------------------------------------------------------------------------------------
+// A climb can start on any of the eight stages. The ones cleared on this device are kept as bits and carry a gold tick.
+const cleared=()=>Number(shell.read('qdone'))|0
+const clear=(lv:number)=>shell.save('qdone',String(cleared()|1<<lv))
+const stageRow=(chosen:number)=>'<div class="qstages" role="group" aria-label="Stage to start on">'+stages.map((st,k)=>
+ '<button class="qstage'+(cleared()>>k&1?' done':'')+'" data-lv="'+k+'" aria-pressed="'+(k===chosen)+'" aria-label="Stage '+(k+1)+', '+st.name+(cleared()>>k&1?', cleared':'')+'" title="Stage '+(k+1)+' · '+st.name+' · '+st.trial+'" style="--element:'+st.rock[1]+'">'+
+ '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="'+stations[k][1]+'" transform="translate(3.4 3.4) scale(.72)"/></svg><b>'+(k+1)+'</b><i>'+stations[k][0]+'</i></button>').join('')+'</div>'
+// What the chosen stage is, and what a party that starts above the valley carries.
+const stageNote=(lv:number,who='You start')=>'<p class="qstart" style="--element:'+stages[lv].rock[1]+'"><b>Stage '+(lv+1)+' · '+stages[lv].name+'</b> '+stages[lv].about+(lv?' '+who+' with '+purse(lv)+' coins for Pim’s stall.':'')+'</p>'
+const goLabel=(lv:number)=>lv?'Begin at stage '+(lv+1)+' · '+stations[lv][0]:'Begin the climb'
 export function openLocal(players:number){
  const picks=[Number(shell.read('qpick0')??0)%5,Number(shell.read('qpick1')??3)%5].slice(0,players)
  if(players>1&&picks[0]===picks[1])picks[1]=(picks[0]+1)%5
  const saved=unpack(shell.read('quest'+players)||'')
  // For testing a stage on its own: add ?stage=7 to the address to start a new climb there.
- const asked=Number(new URLSearchParams(location.search).get('stage')),first=asked>=1&&asked<=STAGES?asked-1:0
- const paint=()=>{
+ const asked=Number(new URLSearchParams(location.search).get('stage'))
+ let first=asked>=1&&asked<=STAGES?asked-1:0
+ // A climb saved before stages could be chosen was climbed in order: everything below it was cleared.
+ if(shell.read('qdone')===null&&saved)shell.save('qdone',String(cleared()|(1<<saved.lv)-1))
+ const paint=(focus='')=>{
   shell.modal('qlocal','<small>Story mode · '+(players>1?'Same keyboard':'Single player')+'</small><h2>The Road to Hollowhorn</h2>'+pitch+
    picks.map((h,i)=>'<h3 class="qwho" style="color:'+heroTint[h]+'">'+(players>1?'Player '+(i+1)+' · ':'')+heroName[h]+' <em>'+kits[h].hint+'</em></h3>'+gift(h)+faces(i,h,picks)).join('')+
-   '<p class="qnote">Five hearts each. Coins are shared. Everyone can jump a second time in the air. '+(players<5?'One champion you leave behind will cross your path.':'')+'</p>'+
-   shell.btn('qgo','Begin the climb')+(saved&&saved.lv>0?shell.btn('qresume','Continue from stage '+(saved.lv+1)+' · '+stages[saved.lv].name,'action'):'')+shell.btn('qcancel','Cancel','local'),'wide')
-  document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>{picks[Number(b.dataset.row)]=Number(b.dataset.h);paint()})
+   '<h3 class="qwho qfrom">Start at</h3>'+stageRow(first)+stageNote(first)+
+   '<p class="qnote">Five hearts each. Coins are shared. Everyone can jump a second time in the air. '+(players<5?'One champion you leave behind will cross your path.':'')+(saved&&saved.lv>0?' A new climb takes the place of your saved one at its first camp.':'')+'</p>'+
+   shell.btn('qgo',goLabel(first))+(saved&&saved.lv>0?shell.btn('qresume','Continue from stage '+(saved.lv+1)+' · '+stages[saved.lv].name,'action'):'')+shell.btn('qcancel','Cancel','local'),'wide')
+  document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>{picks[Number(b.dataset.row)]=Number(b.dataset.h);paint('.qhero[data-row="'+b.dataset.row+'"][aria-pressed=true]')})
+  document.querySelectorAll<HTMLButtonElement>('.qstage').forEach(b=>b.onclick=()=>{first=Number(b.dataset.lv);paint('.qstage[aria-pressed=true]')})
+  // The screen is drawn again after every choice: put the focus back on what was chosen.
+  if(focus)document.querySelector<HTMLElement>(focus)?.focus()
   $('qcancel').onclick=()=>shell.home()
   $('qgo').onclick=()=>{picks.forEach((h,i)=>shell.save('qpick'+i,String(h)));begin(create(picks,crypto.getRandomValues(new Uint32Array(1))[0],first),false,picks.map((_,i)=>i),[])}
   if(saved&&saved.lv>0)$('qresume').onclick=()=>begin(saved,false,saved.p.map((_,i)=>i),[])
@@ -75,7 +92,7 @@ export function openOnline(kind:'create'|'join'|'resume',code=''){
   if(msg.type==='error'){const text=String(msg.reason);socket=null;ws.close();leave(text);return}
   if(msg.type==='seat'){room.id=msg.id;room.token=msg.token;room.you=msg.you;retries=0;history.replaceState(null,'','#story-'+room.id)}
   if(msg.type==='room'){
-   room.seats=msg.seats;room.playing=msg.playing
+   room.seats=msg.seats;room.playing=msg.playing;room.lv=msg.lv|0
    if(!room.playing){run=null;lobby()}
    else if(run)run.names=room.seats.map(q=>q.name)
   }
@@ -92,6 +109,7 @@ export function openOnline(kind:'create'|'join'|'resume',code=''){
   leave('The connection to the party was lost.')
  }
 }
+let picked=false
 function lobby(){
  const me=room.seats[room.you],host=room.you===0,taken=room.seats.map(q=>q.pick)
  const link=location.origin+location.pathname+'#story-'+room.id
@@ -100,9 +118,14 @@ function lobby(){
   '<button class="edit" id="qlink">Copy invite link</button>'+
   '<ul class="qseats">'+room.seats.map((q,i)=>'<li style="--element:'+(q.pick>=0?heroTint[q.pick]:'#8fa6c2')+'">'+(q.pick>=0?portrait(...heroWho[q.pick]):'<i class="portrait empty"></i>')+'<b>'+esc(q.name)+(i===room.you?' (you)':'')+'</b><span>'+(q.pick>=0?heroName[q.pick]+' · '+kits[q.pick].weapon:'Choosing…')+'</span><em>'+(!q.on?'Away':q.ready?'Ready':'Not ready')+'</em></li>').join('')+'</ul>'+
   (me.pick>=0?gift(me.pick):'')+faces(0,me.pick,taken)+
+  // The host chooses where the party starts. Everyone else sees the choice.
+  (host?'<h3 class="qwho qfrom">Start at</h3>'+stageRow(room.lv)+stageNote(room.lv,'Everyone starts'):room.lv?stageNote(room.lv,'Everyone starts'):'')+
   '<p class="qnote">More climbers bring more Rens. Coins are shared, so nobody is left poor.'+(room.seats.length<5?' One champion nobody chooses will cross your path.':'')+'</p>'+
-  shell.btn('qready',me.ready?'Not ready':'Ready','action'+(me.ready?'':' gold'))+(host?shell.btn('qgo','Begin the climb','action'+(ready?' gold':'')):'<p class="qnote">The host begins the climb when everyone is ready.</p>')+shell.btn('qcancel','Leave party','local'),'wide')
+  shell.btn('qready',me.ready?'Not ready':'Ready','action'+(me.ready?'':' gold'))+(host?shell.btn('qgo',goLabel(room.lv),'action'+(ready?' gold':'')):'<p class="qnote">The host begins the climb when everyone is ready.</p>')+shell.btn('qcancel','Leave party','local'),'wide')
  document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>send({type:'pick',h:Number(b.dataset.h)}))
+ document.querySelectorAll<HTMLButtonElement>('.qstage').forEach(b=>b.onclick=()=>{picked=true;send({type:'stage',lv:Number(b.dataset.lv)})})
+ // The lobby is drawn again when the server answers: the host's focus goes back to the stage they chose.
+ if(picked){picked=false;document.querySelector<HTMLElement>('.qstage[aria-pressed=true]')?.focus()}
  $('qlink').onclick=async()=>{try{await navigator.clipboard.writeText(link);shell.toast('Invite link copied.')}catch{shell.toast(link)}}
  $('qready').onclick=()=>{if(me.pick<0)shell.toast('Choose a champion first.');else send({type:'ready'})}
  $('qcancel').onclick=()=>leave()
@@ -382,15 +405,15 @@ function road(done:number,at:number,tints:string[]){
   '<path d="M0 330L88 286 206 304 330 246 430 268 520 204 602 222 664 118 720 176V330Z" fill="#172350"/>'+
   '<path d="'+line(pts)+'" fill="none" stroke="#050a1c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'+
   '<path d="'+line(pts)+'" fill="none" stroke="#6a7a9c" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" stroke-linejoin="round"/>'+
-  '<path d="'+line(pts.slice(0,at+1))+'" fill="none" stroke="#ffd98a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'+
+  '<path d="'+line(pts.slice(0,at+1))+'" fill="none" stroke="#ff8a4a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'+
   pts.map(([x,y],k)=>{
    const st=stages[k],[short,sign]=stations[k],hue=st.rock[1],cleared=k<done,now=k===at&&!cleared||k===at&&done>=STAGES
    return '<g class="st '+(cleared?'done':now?'here':'far')+'" transform="translate('+x+' '+y+')"><title>Stage '+(k+1)+' · '+st.name+' · '+st.trial+'</title>'+
     (now?'<circle class="now" r="28" fill="none" stroke="#9bf7f3" stroke-width="2.5"/>':'')+
     '<circle r="22" fill="#050a1c"/><circle class="disc" r="18.5" fill="'+hue+'"/><circle r="18.5" fill="none" stroke="#050a1c" stroke-opacity=".35" stroke-width="5"/>'+
     '<path class="sign" d="'+sign+'" transform="translate(-10.8 -10.8) scale(.9)" fill="none" stroke="#0a0f24" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'+
-    '<circle r="22" fill="none" stroke="'+(cleared?'#ffd98a':now?'#9bf7f3':'#5a6a8a')+'" stroke-width="2.5"/>'+
-    (cleared?'<circle cx="16" cy="-16" r="7.5" fill="#ffd98a" stroke="#050a1c" stroke-width="2"/><path d="M12.4 -16l2.6 2.8L19.6 -19" fill="none" stroke="#2f1a12" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>':'')+
+    '<circle r="22" fill="none" stroke="'+(cleared?'#ff8a4a':now?'#9bf7f3':'#5a6a8a')+'" stroke-width="2.5"/>'+
+    (cleared?'<circle cx="16" cy="-16" r="7.5" fill="#ff8a4a" stroke="#050a1c" stroke-width="2"/><path d="M12.4 -16l2.6 2.8L19.6 -19" fill="none" stroke="#2f1a12" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>':'')+
     // Whoever is in the party stands at the station ahead, in their own colours.
     (now?tints.map((col,n)=>'<circle cx="'+((n-(tints.length-1)/2)*13)+'" cy="-36" r="5.5" fill="'+col+'" stroke="#050a1c" stroke-width="2"/>').join(''):'')+
     '<text class="nm" y="40" text-anchor="middle">'+short+'</text></g>'
@@ -399,6 +422,7 @@ function road(done:number,at:number,tints:string[]){
 function camp(s:S){
  const r=run!,next=s.lv+1,host=!r.net||room.you===0,st=stages[s.lv],to=stages[next]
  const fallen=s.p.filter(p=>p.dead).map(p=>heroName[p.h])
+ clear(s.lv)
  if(!r.net){const copy=structuredClone(s);advance(copy);shell.save('quest'+r.me.length,pack(copy))}
  shell.modal('qmap','<small>Camp · stage '+(s.lv+1)+' cleared</small><h2>The Road to Hollowhorn</h2>'+road(next,next,s.p.map(p=>heroTint[p.h]))+
   '<div class="qsum"><div><small style="color:'+st.rock[1]+'">'+stations[s.lv][0]+' · cleared</small><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Height</dt><dd>'+heightOf(s.lv,world(s).exitY).toLocaleString('en')+' m up</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd></dl>'+
@@ -410,6 +434,7 @@ function camp(s:S){
 }
 function ending(s:S){
  const r=run!
+ clear(STAGES-1)
  if(!r.net)shell.save('quest'+r.me.length,'')
  shell.modal('qend','<small>The Crown of Hollowhorn</small><h2>The princess is free</h2>'+road(STAGES,STAGES-1,s.p.map(p=>heroTint[p.h]))+
   '<p>Morrath is gone and the mountain is quiet. Glacier walks home with the ones who came for her.</p>'+

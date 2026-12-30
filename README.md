@@ -4,7 +4,7 @@ A desktop browser game for two players. Use **Adventure** for cooperative puzzle
 
 ## The couriers and the Chronicle
 
-The valley has six champions, three from the Ember Court and three from the Tide Choir. The main screen lines all six up. Point at one for a line about them, or select one to open their profile card. **Chronicle** on the main screen opens their story as a comic: a prologue about the Long Steam and the pact called the Turning, one chapter and one profile card for each champion, and an epilogue. The six portraits at the bottom right of the menu open a champion's card directly.
+The valley has six champions, three from the Ember Court and three from the Tide Choir. The main screen shows all six crowded together, the Ember Court on the left and the Tide Choir on the right, with their portraits in a row under the menu. Point at one for a line about them, or select one to open their profile card. **Chronicle** on the main screen opens their story as a comic: a prologue about the Long Steam and the pact called the Turning, one chapter and one profile card for each champion, and an epilogue. The six portraits at the bottom right of the menu open a champion's card directly.
 
 | Fire · Ember Court | Water · Tide Choir |
 |---|---|
@@ -126,9 +126,11 @@ Some creatures guard a stretch of road without locking the party in. Every third
 - **Coins.** A coin picked up by anyone goes into every purse. The foes that more players add carry no coins, so a party of five earns about what a solo player does.
 - **Pim the Peddler.** His stall looks the same on every stage. Press the drop key next to it (S, Right Shift or LB) to open his wares: a heart tonic, a sharper weapon, faster attacks or one of four spells (Flame ring, Mending light, Stone ward and Blade storm, all cast at close range). A champion holds one spell at a time and casts it with Ward.
 - **More players, harder road.** Each extra player adds about a third more foes, 40% more health on every foe and 65% more on the bosses. The Weeping Mill needs a plate held for each player.
-- **Camps.** The camp at the end of a stage shows the road map and is the checkpoint. The map has a station for each stage with a short name (Road, Woods, Mill, Forge, Bridge, Cave, Run, Crown), a sign and the colour of that stage's ground. Cleared stations are ringed in gold, and the party's colours stand at the station ahead. A local climb is saved at each camp and can be continued from the Story menu.
+- **Camps.** The camp at the end of a stage shows the road map and is the checkpoint. The map has a station for each stage with a short name (Road, Woods, Mill, Forge, Bridge, Cave, Run, Crown), a sign and the colour of that stage's ground. Cleared stations are ringed in ember, and the party's colours stand at the station ahead. A local climb is saved at each camp and can be continued from the Story menu.
 
-To try one stage on its own, add `?stage=5` (any number from 1 to 8) to the address and start a new climb.
+- **Choosing a stage.** The screen where champions are chosen has a row named **Start at** with the eight stages. Pick any of them and the climb begins there; stage 1 is chosen by default. A party that starts above the valley carries 30 coins each for every stage it skipped, to spend at Pim's stall, and past the Weeping Mill Old Tobin counts as freed. Stages cleared on this device carry an ember tick. In an online party the host chooses the stage and everyone else is told. A new local climb takes the place of the saved one at its first camp.
+
+Adding `?stage=5` (any number from 1 to 8) to the address chooses that stage in advance and lets tests read the running game.
 
 ### Controllers
 
@@ -256,6 +258,8 @@ Stop both foreground processes with Ctrl+C. For longer hosting use one always-on
 - src/audio.ts holds the mix: music cross-fades through Howler, effects are built from code with ZzFX and menu sounds are short clips.
 - src/ui/glyphs.ts holds the key and button drawings, src/ui/touch.ts the on-screen controls and src/ui/motion.ts the menu motion and results confetti.
 - vite.config.ts makes the build installable and able to load offline. tools/ holds the scripts that rebuild the glyphs, menu sounds, portrait frame and app icons from their sources.
+- src/theme.css is the look of every menu, window and bar, loaded last: near-black surfaces shared by fire (top left, and the button that goes forward) and water (bottom right, and the other choice), with headings in Grenze capitals. src/ui/wordmark.ts draws the title in the same face.
+- src/ui/crowd.ts paints the main screen's picture and the menu portraits from the champions' sprites.
 - src/ui/characters.ts handles the courier selection interface. src/lore.ts holds the champions and the Chronicle text, src/heroes.ts draws the six champions and src/comic.ts paints Chronicle panels.
 - src/maps.ts registers maps in their saved ID order. src/levels/ holds reusable builders, campaign levels, races, expeditions and arenas.
 - src/sim.ts coordinates the shared deterministic simulation. src/simulation/ contains the puzzle circuit and arena rules.

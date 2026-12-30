@@ -1,6 +1,7 @@
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import './menu.css'
+import './theme.css'
 import {wordmark} from './ui/wordmark.ts'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
@@ -14,6 +15,7 @@ import {setMix,song,playing,sfx,ui,type Sfx} from './audio.ts'
 import {glyph,drawn,type Glyph} from './ui/glyphs.ts'
 import {type Kit} from './ui/touch.ts'
 import {enter,turnIn,pop,burst} from './ui/motion.ts'
+import {paintFaces,paintCrowd} from './ui/crowd.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
 function paintLineup(now:number){
@@ -31,6 +33,7 @@ function paintLineup(now:number){
  }
 }
 $('wordmark').innerHTML=wordmark
+paintFaces()
 const icons:Record<string,string>={
  compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
  flag:'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0',
@@ -841,6 +844,8 @@ function animate(now:number){
  acc=Math.min(100,acc+delta);lastTime=now
  if(live&&panel.open)live(prefs.motion?now/1000:1.3,delta)
  paintLineup(now)
+ // The picture behind the main screen rests while a game or a window covers it.
+ if(!document.body.classList.contains('playing'))paintCrowd(now/1000,prefs.motion&&!panel.open)
  steer(now)
  if(prefs.stats){
   frames++

@@ -20,7 +20,7 @@
     "@fontsource-variable/manrope": "5.3.0",
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",
-    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/grenze": "^6.0.2",
     "@fontsource/orbitron": "^5.3.1",
     "@types/canvas-confetti": "^1.9.0",
     "@types/howler": "2.2.13",

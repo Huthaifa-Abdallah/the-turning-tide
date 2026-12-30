@@ -84,7 +84,7 @@ try{
  await a.focus(slot(0,'attack'));await a.keyboard.press('Enter');await a.mouse.click(8,8)
  assert.equal(await a.innerText('#bsay'),'Attack (Player 1) is now Left mouse.')
  await a.click(slot(1,'act'));await a.keyboard.press('KeyH');await a.keyboard.press('Escape')
- assert.equal(await a.innerText('#panel h2'),'Controls')
+ assert.equal(await a.textContent('#panel h2'),'Controls')
  await shot(a,'controls')
  await a.click('#breset');await a.click('#byes')
  assert.equal((await a.innerText(slot(0,'jump'))).trim(),'W')

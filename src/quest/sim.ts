@@ -68,12 +68,15 @@ function rnd(s:S){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.see
 export const world=(s:S)=>build(s.lv,s.n,s.tr)
 const keep=(p:P)=>[p.h,p.hp,p.coins,p.kills,p.sp,p.pow,p.quick]
 function player(h:number):P{return {h,x:0,y:0,vx:0,vy:0,f:1,g:false,hp:HEARTS,inv:0,cd:0,roll:0,rcd:0,sp:0,scd:0,pow:0,quick:0,ward:0,dead:0,away:false,m:0,pm:0,coins:0,kills:0,sx:0,sy:0,sw:0,coy:0,buf:0,pad:0,combo:0,ct:0,on:0,whirl:0,air:1,ab:0,abt:0,lag:0}}
+// A climb that starts above the valley brings the coins a party would have earned on the stages below, to spend at the stall.
+export const purse=(lv:number)=>30*Math.max(0,lv)
 // picks holds one hero number per player. With fewer than five, one champion nobody chose turns traitor.
+// Starting past the mill, Old Tobin is counted as freed, as the story tells it.
 export function create(picks:number[],seed:number,lv=0):S{
  const free=[0,1,2,3,4].filter(h=>!picks.includes(h))
- const s:S={lv,n:picks.length,tr:free.length?free[seed%free.length]:-1,seed:seed>>>0||1,t:0,total:0,cam:0,p:picks.map(player),foes:[],shots:[],coins:[],
+ const s:S={lv,n:picks.length,tr:free.length?free[seed%free.length]:-1,seed:seed>>>0||1,t:0,total:0,cam:0,p:picks.map(h=>({...player(h),coins:purse(lv)})),foes:[],shots:[],coins:[],
   enc:0,act:0,wave:0,gates:[],runes:[],levers:[],cages:[],crates:[],drops:[],gems:[],keys:[],targets:[],ropes:[],crumb:[],posted:[],fires:[],tide:0,said:0,
-  stage:0,st:0,ev:[],evn:0,fid:0,saved:0,falls:0,got:0,slain:0,cp:''}
+  stage:0,st:0,ev:[],evn:0,fid:0,saved:lv>2?1:0,falls:0,got:0,slain:0,cp:''}
  enter(s);return s
 }
 // Places everyone at the start of the current stage and resets what belongs to it.
@@ -107,7 +110,8 @@ export const price=(p:P,g:{id:string,cost:number[]})=>g.id==='edge'?g.cost[p.pow
 export function blocked(s:S,i:number,g:{id:string,cost:number[],spell?:number}){
  const p=s.p[i],w=world(s)
  if(!p||p.dead||p.away)return 'You have fallen.'
- if(w.shop<0||Math.abs(p.x-w.shop)>230||Math.abs(p.y-w.shopY)>220)return 'Come to the stall.'
+ // A stall can stand left of where the stage began, on a leg that turned back: only -1 means there is none.
+ if(w.shop===-1||Math.abs(p.x-w.shop)>230||Math.abs(p.y-w.shopY)>220)return 'Come to the stall.'
  if(g.id==='tonic'&&p.hp>=HEARTS)return 'Hearts are full.'
  if(g.id==='edge'&&p.pow>=3)return 'As sharp as it gets.'
  if(g.id==='quick'&&p.quick)return 'Already yours.'

@@ -1,3 +1,4 @@
+// Buttons and headings are shown in capitals by the stylesheet, so their words are read with textContent, not innerText.
 // Story mode in real browsers: a solo climb with keys, the trader's stall, and a party of two in an online room.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
@@ -18,7 +19,7 @@ try{
  // Solo: choose a champion, start, walk into the first fight and win some coins.
  const a=await open('?stage=1')
  await a.click('#story')
- assert.equal(await a.innerText('#host'),'Create party')
+ assert.equal(await a.textContent('#host'),'Create party')
  await a.click('#solo')
  await a.waitForSelector('.qhero.lost:has-text("Taken by the Rens")')
  assert.equal(await a.locator('.qhero:enabled').count(),5,'five champions can be chosen and Glacier cannot')
@@ -51,14 +52,25 @@ try{
  await a.click('#qleave');await a.waitForSelector('#home:visible')
  await a.context().close()
  console.log('Solo climb, champion choice, first fight and leaving passed.')
+ // Any stage can be chosen as the start. A climb that starts high brings coins for the stall.
+ const b=await open('?stage=1')
+ await b.click('#story');await b.click('#solo')
+ assert.equal(await b.locator('.qstage').count(),8)
+ assert.equal(await b.getAttribute('.qstage[data-lv="0"]','aria-pressed'),'true')
+ assert.equal(await b.textContent('#qgo'),'Begin the climb')
+ await b.click('.qstage[data-lv="7"]')
+ await b.waitForSelector('.qstart:has-text("The Crown of Hollowhorn"):has-text("210 coins")')
+ assert.match(await b.textContent('#qgo'),/Begin at stage 8/)
+ assert.equal(await b.evaluate(()=>document.activeElement.dataset.lv),'7','the chosen stage keeps the focus')
+ if(process.env.SHOTS)await b.screenshot({path:process.env.SHOTS+'/stages.png'})
+ await b.click('#qgo');await b.waitForSelector('#game:visible')
+ assert.deepEqual(await b.evaluate(()=>{const s=window.questState();return [s.lv,s.p[0].coins,s.saved]}),[7,210,1])
  // The stall on the last stage stands near the start: walk to it and open it.
- const b=await open('?stage=8')
- await b.click('#story');await b.click('#solo');await b.click('#qgo');await b.waitForSelector('#game:visible')
  await hold(b,['KeyD'],2500)
  await b.keyboard.press('KeyS')
  await b.waitForSelector('text=Pim’s stall')
  assert.equal(await b.locator('.goods .ware').count(),7)
- assert.equal(await b.locator('.goods .ware.can').count()+await b.locator('#qbuy:enabled').count(),0,'nothing can be bought with an empty purse')
+ assert.ok(await b.locator('.goods .ware.can').count()>0,'the purse buys something at the stall')
  await b.click('#qback')
  await b.context().close()
  // The camp after a stage shows the road map and what happened, and climbing on starts the next stage.
@@ -76,6 +88,7 @@ try{
  // Leaving at a camp keeps the climb, and it can be continued from the menu.
  await c.keyboard.press('Escape');await c.click('#qleave');await c.waitForSelector('#home:visible')
  await c.click('#local');await c.waitForSelector('#qresume:has-text("Continue from stage 4")')
+ assert.deepEqual(await c.locator('.qstage.done').evaluateAll(l=>l.map(b=>b.dataset.lv)),['2'],'the stage cleared carries a tick')
  await c.click('#qresume');await c.waitForSelector('#game:visible')
  // Beating the king ends the story.
  await c.evaluate(()=>{const s=window.questState();s.lv=7;s.stage=3})
@@ -95,6 +108,12 @@ try{
  await guest.waitForSelector('.qhero[data-h="1"]:disabled')
  await guest.click('.qhero[data-h="3"]');await guest.waitForSelector('.qseats li:has-text("Ripple")')
  assert.equal(await host.isDisabled('#qgo'),true,'the climb cannot start before everyone is ready')
+ // The host chooses the stage to start on, and the guest is told.
+ assert.equal(await guest.locator('.qstage').count(),0,'only the host chooses the stage')
+ await host.click('.qstage[data-lv="2"]')
+ await host.waitForSelector('.qstage[data-lv="2"][aria-pressed=true]')
+ assert.match(await host.textContent('#qgo'),/Begin at stage 3/)
+ await guest.waitForSelector('.qstart:has-text("Stage 3 · The Weeping Mill"):has-text("60 coins")')
  await host.click('#qready');await guest.click('#qready')
  await host.waitForSelector('#qgo:enabled');await host.click('#qgo')
  await host.waitForSelector('#game:visible');await guest.waitForSelector('#game:visible')
@@ -110,6 +129,7 @@ try{
  await host.waitForTimeout(400)
  const seen=p=>p.evaluate(()=>{const s=window.questState();return [s.lv,s.n,s.p.map(q=>q.h).join(),s.p.map(q=>q.coins).join()].join('|')})
  assert.equal(await seen(host),await seen(guest),'both players hold the same stage, party and purses')
+ assert.match(await seen(host),/^2\|2\|/,'the party started on the stage the host chose')
  // The guest drops out and comes back to the same seat.
  await guest.reload();await guest.waitForSelector('#home:visible')
  await host.context().close();await guest.context().close()

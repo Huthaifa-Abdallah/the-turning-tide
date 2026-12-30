@@ -811,7 +811,7 @@ function hud(c:Ctx,s:S,v:View,now:number){
   c.globalAlpha=a;c.textAlign='center'
   c.fillStyle='#040718b8';c.fillRect(0,236,1280,150)
   c.fillStyle='#9bf7f3';c.font='800 17px "Space Grotesk Variable",sans-serif';c.fillText(v.banner.top.toUpperCase().split('').join('\u2009'),640,272)
-  c.fillStyle='#fff1cb';c.font='900 54px Cinzel,serif';c.fillText(v.banner.main,640,328)
+  c.fillStyle='#fff1cb';c.font='900 56px Grenze,serif';c.fillText(v.banner.main,640,328)
   c.fillStyle='#e1ecff';c.font='500 20px "Outfit Variable",sans-serif';c.fillText(v.banner.sub,640,364)
   c.globalAlpha=1
  }
@@ -832,7 +832,7 @@ function hud(c:Ctx,s:S,v:View,now:number){
  }
  if(s.stage===2){
   c.fillStyle='#040718'+(Math.min(200,s.st*2)).toString(16).padStart(2,'0');c.fillRect(0,0,1280,720)
-  c.textAlign='center';c.fillStyle='#ff9ab0';c.font='900 50px Cinzel,serif';c.fillText(v.tide?'The Tide caught you':'All have fallen',640,330)
+  c.textAlign='center';c.fillStyle='#ff9ab0';c.font='900 52px Grenze,serif';c.fillText(v.tide?'The Tide caught you':'All have fallen',640,330)
   c.fillStyle='#e1ecff';c.font='500 22px "Outfit Variable",sans-serif';c.fillText('The road waits. You wake at the last camp.',640,372)
   const last=v.tide?'It never stops. Keep moving, and leave the fights behind.':v.blame?v.blame.title+'. '+v.blame.tip:''
   if(last){c.fillStyle='#ffd98a';c.font='600 20px "Outfit Variable",sans-serif';c.fillText(last,640,412)}

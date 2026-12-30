@@ -14,7 +14,7 @@ Use case: stylized-concept. For an original indie fantasy pixel-art platformer, 
 
 The three original instrumental tracks in public were made with Sound. Lantern Waltz is cistern.mp3, The Brass Engine is forge.mp3 and Rooftop Rally is race.mp3. Starting Line (sprint.wav), the Race tab loop on the home screen, is built from code by tools/race-menu-music.mjs.
 
-public/couriers.png was created with the built-in image generator.
+public/couriers.png, the earlier sheet of round portraits made with the built-in image generator, was removed on 2026-12-30. The portraits are now cut from the champions' own sprites (see below).
 
 Use case: stylized concept, game UI asset atlas. A polished 3 columns by 2 rows contact sheet filling a landscape 3:2 image. Exactly six equally sized SQUARE portraits in a perfect grid. Each head centered in its own cell and fully visible. Cells touch edge to edge with no gaps, no border at all. NO TEXT NO LETTERS NO UI. Gorgeous hand-crafted detailed pixel art expressive chibi fantasy temple spirit courier portraits for a high-end indie pixel platformer RPG. Bold chunky dark pixel outline, luminous creamy ceramic masks with big animated eyes, little cloaks and dramatically different personalities and expressions, colored rim light. Head and shoulders close-ups only, dark navy magical environments with scattered bright particles behind them, consistent coherent art direction. Top row three different FIRE CHARACTERS: top left playful winking orange fox-eared hood with a red scarf and a huge happy grin, top center fierce dark crimson armored knight, pale angry mask with little gold horns, bright gold eyes and furrowed eyebrows, top right smug sunny yellow and orange small wizard with huge purple brim hat, one big gold star and curved smiling eyes. Bottom row three different WATER CHARACTERS: bottom left cute teal rounded droplet hoodie with surprised shy round eyes and tiny 'o' mouth, bottom center mischievous dark cobalt nautical explorer with fins and one round golden monocle and a crooked grin, bottom right serene young frosty mint ice oracle wearing a spiky ice crystal crown, crescent eyes, two little dark blue markings on cheeks. These are original nonhuman ceramic little spirits. Warm and cool color schemes. Faces read clearly at thumbnail size. Keep each portrait central in its exact square.
 
@@ -24,7 +24,9 @@ Use case: stylized concept. A beautiful original 16:9 pixel art retro game arena
 
 # Champions and Chronicle panels
 
-The six in-game champions, the main screen line-up, the Chronicle panels and the profile showcases are drawn in code. No image was generated for them. The main screen stands the six on public/temple.png. src/heroes.ts draws the sprites, src/comic.ts composes panels from those sprites, the backdrops above and small props drawn in the same file. public/couriers.png is still used for the round portraits.
+The six in-game champions, the main screen line-up, the Chronicle panels and the profile showcases are drawn in code. No image was generated for them. src/heroes.ts draws the sprites, src/comic.ts composes panels from those sprites, the backdrops above and small props drawn in the same file.
+
+The main screen's picture is painted by src/ui/crowd.ts from the same sprites: the forge half of public/realms.png on the left, public/temple.png on the right, a slanted seam between them, and the six champions crowded in front, each court stacked on its own side so the ones behind look over the shoulders of the ones in front. On an upright phone all six share one pile under the title. The same file paints the sheet of six heads and shoulders that every menu portrait uses. The earlier main screen painting, public/crossing.png, was removed on 2026-12-30.
 
 Rules the sprites follow, so new art can match them.
 
@@ -60,7 +62,7 @@ SUBJECT for each champion.
 - Marina, the Reef Corsair: confident and rakish. A storm-blue captain's coat with gold buttons and split swallow tails, a navy tricorn with gold trim pinned with a small ship's wheel and a shell charm, pale blue reef fins at the sides of the head, a gold monocle on a chain over one eye, the other eye narrowed in a grin, a leather cross-belt with an anchor buckle. One hand on the hip. A ribbon of living water coils around the boots.
 - Glacier, the Frost Princess: tall and calm. A crown of clear ice spires with a blue gem at the brow, a long veil of pale mint hair, a white gown with a mint frost hem cut in crystal points, a snowflake brooch, eyes closed into two serene curved lines. Hands folded. Slow snow drifts upward around her.
 
-The round portraits in public/couriers.png still come from the earlier set. Once the six cut-outs are approved, crop each head into the same three by two sheet so the portraits match.
+The portraits are painted from the sprites by `paintFaces` in src/ui/crowd.ts. Once the six cut-outs are approved, paint that three by two sheet from the cut-outs instead so the portraits match.
 
 # Story mode creatures and props
 
@@ -110,7 +112,7 @@ Three CC0 packs by Kenney (www.kenney.nl) were added on 2026-12-26. The full rec
 | Interface Sounds 1.0 | Eight menu sounds | public/ui/*.wav, built by tools/sounds.mjs |
 | Fantasy UI Borders 1.0 | Gold frame around champion portraits | public/ui/frame.png, built by tools/frame.mjs |
 
-Kenney's UI Pack was reviewed and left out: its bright rounded buttons do not match the game's navy and gold interface. Glyphs keep the pack's shapes. White areas take the colour of the text around them, so a hint shows in its courier's colour, and the coloured Xbox and PlayStation face buttons keep their own colours.
+Kenney's UI Pack was reviewed and left out: its bright rounded buttons do not match the game's dark fire-and-water interface. Glyphs keep the pack's shapes. White areas take the colour of the text around them, so a hint shows in its courier's colour, and the coloured Xbox and PlayStation face buttons keep their own colours.
 
 Sound effects during play are not files. src/audio.ts builds them from ZzFX parameter lists, one per cue (jump, hurt, swap, dash, ward, seal, device and the win notes). To change a cue, edit its list; the ZzFX designer at https://killedbyapixel.github.io/ZzFX/ plays a list as you edit it.
 
