@@ -1,16 +1,10 @@
 # Arena field notes
 
-## Integration audit
-
-Classic maps use a pair of element-indexed starts and flags in src/levels/arenas.ts and src/sim.ts. src/simulation/arena.ts targets 1-i, src/draw.ts displays a pair, src/wire.ts packs two acknowledgements and src/server.ts admits two seats on /play. The main picker, input masks and victory dialogs also use Fire/Water indices. Story has its own progression and /quest protocol.
-
-Leave all these paths and saved level numbers intact. Route Last Player Standing through /arena with stable numeric IDs, separate cosmetic and marker slots, a shared fixed-step simulation, and its own snapshot schema. First verify movement, scoring and rooms. Then build weapon, map and monster tests on the same simulation and exercise the integrated browser UI. Keep the local two-player variant running the same rules.
-
 ## Play
 
 Choose **Arena → Create arena → Last player standing**. Copy the invite or give friends the eight-character code. Everyone picks a courier and readies up. The host starts when all seats are ready. You can pick the same courier. Your P number stays distinct. Classic Arena retains the original two-player rules and ten-character codes.
 
-Competitive uses a fixed pickup order and timers. Party randomizes drops and enables traps and monsters. Change the preset first, then customize the player limit, 3/5/7/9 rounds, 45/60/90/120 seconds, stage rotation, weapon pool, tonics, hazards and ambushes. Rule changes clear ready checks. Switching maps or editing rules during a match is disabled. Use the results screen to rematch or return to the lobby.
+Competitive uses a fixed pickup order and timers. Party randomizes drops and enables traps, monsters, map events and bonuses. Change the preset first, then customize the player limit, 3/5/7/9 rounds, 45/60/90/120 seconds, stage rotation, weapon pool, tonics, bonuses, map events, hazards and ambushes. Rule changes clear ready checks. Switching maps or editing rules during a match is disabled. Use the results screen to rematch or return to the lobby.
 
 | Action | Online or P1 | Local P2 | Standard controller |
 | --- | --- | --- | --- |
@@ -24,45 +18,98 @@ Competitive uses a fixed pickup order and timers. Party randomizes drops and ena
 | Discard for pistol | Q | U | LT |
 | Spectate next survivor | Tab or click | Shared view | RB |
 
-The new same-screen mode assigns the first controller to P2. Keyboard defaults follow the existing binding slots. R, left Shift and U are shortcuts when unbound. Left click is reserved for Arena fire. In Settings, turn off Ambient motion to reduce particles and animation. Arena hit shake is opt-in. The new mode targets desktop keyboard/mouse and standard gamepads.
+Same-screen play assigns the first controller to P2. Keyboard defaults follow the existing binding slots. R, left Shift and U are shortcuts when unbound. Left click is reserved for Arena fire. Settings includes Reduced Arena effects, Ambient motion, High contrast and Show codenames. Arena hit shake is opt-in. Last Player Standing targets desktop keyboard/mouse and standard gamepads.
 
 ## Match and balance
 
-One life at 100 HP. Three-second countdown. Simultaneous eliminations can draw. At timeout the ring closes until everyone outside takes damage, including the exact center once fully closed. One point per survivor win. After regulation only tied leaders play again. After three drawn tiebreaks compare player damage then eliminations, then share the win if still identical.
+Each player has one life and 150 HP. Tonics restore up to 30 HP. Win the most rounds. Simultaneous eliminations can draw. Timeout closes a damaging ring until even its center is unsafe. Only tied leaders play tiebreaks. Three drawn tiebreaks settle by damage, then eliminations, then shared victory.
 
-The server holds a disconnected seat for 15 seconds. Its fighter stops receiving inputs and stays vulnerable. Host ownership moves immediately. Offline players skip new rounds and cannot win the match while offline. An explicit exit releases the seat immediately. Late joins spectate until the next eligible round. Sessions are in memory and disappear on a server restart.
+**Stay in the room.** A lost connection reserves a private seat for 40 seconds. The fighter stops receiving inputs but remains vulnerable. Timers keep running. In a duel the next round waits for recovery or expiry. Larger matches continue while at least two remain online. Offline fighters skip new rounds. A connected player takes over the host controls when necessary. Use Reconnect on the original browser, or open the invitation there. Moving a seat to another tab closes its previous connection. The public invitation only carries the room code. Explicit leave releases a seat immediately. After expiry, join the same code as a fresh fighter and watch until the next eligible round. A host can return from standings to the waiting lobby. Empty rooms last about a minute. Rooms live in server memory and a restart ends them.
 
-Tune src/arena/weapons.ts and src/arena/maps.ts. Time units are 60 Hz ticks. Projectiles sweep from the hand through the muzzle. Each pellet stops on its first collision. Melee hits every visible target in the arc once. Brass lifts block shots and carry riders, one-way ledges pass bullets, walls and crates stop both, crates break after 70 damage. Fighters pass through each other. Closest claimant wins a pickup, with rotating priority on exact ties. Tonics restore up to 25 HP. Guns auto-reload and return to pistol after exhausting reserves.
+**Choose your timing.** The pistol has a real magazine with unlimited reserves. Shoot accurately on the run. The SMG spreads under sustained fire. The shotgun favors close range. The sniper locks its aim for the last four ticks of its nine-tick charge. Sidestep the thin red line. Sweep a crowd with the axe, step forward and break crates with the pickaxe, or push an enemy farther away with the spear tip. Lifts, walls and crates intercept fire. Aqua ledges let shots through. Each swing can hit each exposed opponent once.
 
-Fang lunges, Wisp dives and Golem strikes a radius. Portals warn for 66 ticks. Two enemies maximum, each active for up to 18 seconds. No new portals during overtime. Monsters award no points or loot. An environmental or monster elimination credits the last player who damaged the victim within four seconds. Hits on monsters count toward accuracy. Damage in the standings counts only player damage.
+All pickups use the same six or seven anchors per map. Watch the beam for one second, then press Collect. The nearest eligible claimant wins. Exact ties rotate. Moving onto a pad too early can redirect its arrival. A duel has up to two regular drops and a full room has up to four. Unclaimed drops rotate after 18 seconds including preview. Competitive rotates pads and weapons in order. Party shuffles them on the server. Healing, bonuses, hazards, map events and ambushes have their own switches.
 
-## Verification
+| Temporary benefit | Duration | Rule |
+| --- | --- | --- |
+| Weapon | 12 seconds | Replaces the previous weapon. Discard, expiry or an empty reserve and magazine restore the pistol. |
+| Tideguard | 6 seconds | Absorbs 25 damage. Excess damage reaches HP. Pits and overtime bypass it. |
+| Gale Feather | 8 seconds | One extra jump after the double jump. |
+| Forge Spark | 7 seconds | One extra dash after at least 16 ticks. Walls still stop you. |
 
-Run npm test and npm run build, then npm start. With the server running, use the following commands from the project root. Set TEST_URL to override the default local port 4173. Browser tests use installed Chrome and virtual standard gamepads.
+One bonus at a time. A different bonus replaces it. Death and round resets clear all temporary benefits. The server resolves each live tick in this order.
+
+1. Update event geometry, expire timers, process discard and move fighters.
+2. Resolve pickup presses. Preserve the pistol's magazine and remaining reload while stowed. A new weapon inherits recovery and has at least eight ticks of equip delay.
+3. Advance attacks, reloads and projectiles. Only an active melee swing, committed sniper shot or ongoing burst finishes past expiry. Already fired shots remain in flight. Recovery overlaps reload, and a tap in the last six ticks can queue a shot.
+4. Resolve traps, monsters, damage and round outcomes. The last attacker keeps knockout credit for four seconds.
+
+**Dodge the warning.** Fang marks a lane for 0.45 s. Wisp commits to a dive after 0.58 s. Golem gives 0.75 s to jump clear of its ground slam. Get your feet at least 30 pixels above it or leave the marked area. Punish the recovery. Portals warn for 66 ticks. At most two creatures can be active, each for up to 18 seconds. No new portals in overtime. Monster hits count toward accuracy. Only player damage counts in the standings.
+
+Map events preview for 1.4 seconds and last up to six seconds. Look for the Courtyard bell steps, alternating Brassworks pistons, the Aqueduct spillway, Moonspire prism lift, Rift supply drop and falling Hall masonry. Occupied cover is skipped. No new events start in overtime.
+
+## Editing and measurement
+
+- `src/arena/balance.ts` holds HP, item durations, shield values, cooldowns and event windows. Set `power` in ticks, normally 10–15 seconds times 60. `weapons.ts` holds damage, ranges, intervals and magazines. `strike.ts` owns the blade geometry shared by the simulation and renderer.
+- `maps.ts`, `moments.ts`, `drops.ts` and `encounters.ts` define terrain, event schedules, safe pads and AI. `scenery.ts`, `creatures.ts`, `draw.ts` and `hud.ts` handle visuals.
+- `room.ts`, `wire.ts`, `client.ts` and `controls.ts` handle connections, snapshots, reconciliation and input. Protocol v2 requires old clients to refresh. Simulation runs at 60 Hz with approximately 30 snapshots per second.
+
+### Reproducible checks
+
+Run `npm test`, `npm run build` and `npm start`. Use a second terminal from the repository root with the built server running. Set TEST_URL to override port 4173. The Chrome tests use Playwright and virtual gamepads.
 
 ~~~sh
 node --experimental-strip-types tests/battle-online.mjs
 node tests/battle-browser.mjs
+node --experimental-strip-types tests/battle-match.mjs
+node --experimental-strip-types tests/battle-lifecycle.mjs
 node --experimental-strip-types tests/battle-perf.mjs
+node --experimental-strip-types tests/battle-balance.mjs
 node --experimental-strip-types tests/online.mjs
 node tests/browser.mjs
 node tests/story.mjs
+node tests/arena-review.mjs
+node tests/arena-replay.mjs
 ~~~
 
-The /arena server advances at 60 Hz and normally sends 30 snapshots per second plus immediate transition updates. Frames carry numeric IDs, input acknowledgements and an epoch. Inputs from previous phases are ignored. The browser replays pending movement after each correction, displays an immediate muzzle cue and interpolates remote entities with a 50 ms buffer. The server resolves all hits. No hitscan or client damage reports.
+The lifecycle test runs a separate loopback server with an accelerated clock. The review script launches its own built server on port 4377. The replay tool builds its own development page. Add `--practice` to open the playable frame inspector. Select scenarios with 1–6, step with the arrow keys and toggle geometry with D. These controls are absent from the shipped client. Screenshots go to `../../arena-review/after` by default. Set SHOTS to change the location. The comparison gallery uses a sibling `before` folder when available.
 
-## Initial measurements
+### Weapon measurements
 
-The production build, TypeScript checks and 108 automated tests passed. Two independent Chrome sessions exercised mouse aim, resizing, fullscreen, a virtual controller, reconnect and reduced motion. Five WebSocket clients each observed all five fighters jump and shoot. The checks also covered host transfer, late entry, stale packets, rematch and the original game modes.
+Time from trigger to defeat in seconds with perfect fire at 36 px and no displacement. The baseline is a0664c9 at 100 HP. Updated values use 150 HP. Gap is measured from the last shot of an empty magazine to the first shot of the next, including recovery and charge. Wind and gap use ticks.
 
-On an Intel Core i5-4570 at 3.20 GHz, Node 22.13.1 took 0.15 ms median and 0.582 ms at the 95th percentile for a stressed room step with serialization on alternate ticks. Headless Chrome 159 at 1280×720 averaged 100 FPS over 300 measured frames after warmup. Median frame interval was 10 ms, p95 10.1 ms and maximum 10.3 ms. The isolated drawing benchmark uses five fighters, moving lifts, three pickups, two monsters, 96 shots and 40 effects. It excludes network, UI and full game-loop overhead.
+| Weapon | Before | After | Wind | Gap | 40 px sustained DPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pistol | 1.98 | 2.33 | 0 | 36 | 56 |
+| SMG | 1.45 | 2.00 | 0 | 49 | 56 |
+| Shotgun | 1.70 | 1.40 | 0 | 57 | 90 |
+| Sniper | 1.68 | 1.45 | 9 | 78 | 60 |
+| Heavy axe | 2.13 | 1.72 | 13 | — | 84 |
+| Burst rifle | 2.10 | 2.20 | 0 | 51 | 61 |
+| Pickaxe | 1.65 | 1.33 | 8 | — | 85 |
+| Spear | 2.32 | 1.50 | 6 | — | 84 |
 
-On loopback with 35–65 ms simulated upstream delay, scheduled input to observed acknowledgement took 115 ms median and 129 ms p95 over 60 inputs. The measurement includes test scheduling, polling and server ticks. Four fighters plus a spectator averaged 991 bytes per snapshot in that sample. Check real internet connections and older laptop GPUs separately.
+The balance script also tracks a stationary, moving and evasive target at 40, 250 and 700 px. Over ten seconds at 250 px the moving-target pistol hit rate was 40%, SMG 43%, sniper 100% and burst 39%. Against faster evasive motion at that distance the sniper dropped to 38%. At 700 px it fell to 0% against the fastest motion. These runs track without leading the target and hold the starting range constant. The output includes the fraction of time spent charging, striking or reloading. That measure excludes recovery. Movement stays available while firing. Aim locks and the pickaxe step are deliberate commitments.
 
-The point-blank test holds fire at 36 pixels against a stationary 100 HP target with no knockback. Seconds from first trigger to defeat include wind-up. Spread, cover, missed shots, recovery and approach time matter in a real match.
+### Automated playtest and performance
 
-| Pistol | SMG | Shotgun | Sniper | Heavy axe | Burst rifle | Pickaxe | Spear |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1.98 | 1.45 | 1.70 | 1.68 | 2.13 | 2.10 | 1.65 | 2.32 |
+Production build, type checking and 133 checks passed. The browser and socket suites exercised two to five independent seats, a complete five-player match and rematch, same-screen play, virtual controller, focus loss, zoom, fullscreen, high contrast, reduced effects, spectator entry, lobby return, host migration, simultaneous reconnect, overtime and token expiry. Three leave/rejoin cycles used the same invite, including a host departure. Adventure, Race, Classic Arena and Story were checked separately. Frame inspection for pickaxe, spear and sniper at simulated 60, 100 and 144 Hz placed the first visible hit within 7 ms across the samples.
 
-For the first playtest, compare the SMG and melee at close range in five-player rooms, note any repeatable spawn advantage, and try the same match with ambushes off and on. The timing test alone cannot establish competitive balance.
+Measurements on an Intel Core i5-4570 at 3.20 GHz, Node 22.13.1 and Chrome 159.0.8154.113 in headless mode. All values are milliseconds. Frame intervals use requestAnimationFrame timestamps. Draw submission measures CPU time spent issuing Canvas commands. The server benchmark measures a step with serialization on alternate ticks after warmup.
+
+| Run | Median | p95 | p99 | Worst | Over 25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Five-player client before, 400 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
+| Five-player client after, 400 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
+| Five-player Party later, 400 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
+| Isolated render before, 300 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
+| Isolated render after, 300 frames | 10 | 10.1 | 10.1 | 10.2 | 0 |
+| Draw submission after | 1.5 | 2.2 | 5 | 6.2 | 0 |
+| Server before, 1,300 ticks | 0.140 | 0.271 | 0.432 | 2.23 | 0 |
+| Server after, 1,300 ticks | 0.179 | 0.356 | 1.740 | 11.75 | 0 |
+
+The full loop ran in a 1280×840 browser with one client and four scripted peers in Brassworks. The isolated 1280×720 stress scene adds 96 projectiles, 40 effects, two monsters, lifts, four pickups and a piston event. The earlier scene had three pickups and no piston. An earlier post-upgrade stress run recorded a 28.6 ms server outlier. These short samples cannot rule out stutter on other hardware.
+
+For four fighters plus a spectator, mean snapshot payload went from 991 to 873 bytes, excluding WebSocket framing. A first pass measured 1,247 bytes before trimming unused default values and server-only scheduling data. Observed loopback echo median / p95 was 0.75 / 0.98 ms. With 35–65 ms of simulated upstream delay, scheduled input to observed acknowledgement took 119 / 133 ms median / p95, compared with 115 / 129 before. That includes test scheduling, polling and server ticks. None of these measurements estimates a friend's internet ping.
+
+**Next human playtest.** Play one three-round Competitive match and one Party match with the same friends. Can everyone recognize their own marker during a pileup? Is there time to dodge each creature on a real connection? Does taking a spear, pickaxe or sniper feel worth leaving cover? Record the map, number of players, weapon and round time for unfair spawns or stalls. Automated play cannot decide competitive balance.
