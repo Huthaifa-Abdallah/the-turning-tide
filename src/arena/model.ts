@@ -94,7 +94,7 @@ export function fighter(id: number, slot: number, name: string, skin: number) {
     cd: 0,
     wind: 0,
     burst: 0,
-    flash: 0,
+    flash: 0,away:0,
   }
 }
 export type Player = ReturnType<typeof fighter>

@@ -52,7 +52,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
      (
        p,
      ) => `<div class="ar-seat" style="--marker:${colors[p.slot]}">${face(p.skin)}<strong>P${p.slot + 1} &nbsp; ${p.name} ${!local && p.id === me ? '· You' : ''}</strong>
- <span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`,
+ <span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · '+p.away+'s' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`,
    )
    .join('')}
  ${s.players
@@ -137,7 +137,7 @@ export function results(ui: UI, s: Match, me: number, send: Send, leave: () => v
        `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${p.name}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.round((100 * p.hits) / p.shots) + '%' : '—'}</span>`,
    )
    .join('')}</div>
- <div class="ar-actions"><button id="ar-leave">Leave</button>${s.host === me ? `<button class="action" id="ar-lobby">Return to lobby</button><button id="ar-rematch" class="action gold" ${s.players.filter((p) => p.online).length < 2 ? 'disabled' : ''}>Rematch</button>` : 'Waiting for the host…'}</div>`,
+ <div class="ar-actions"><button id="ar-leave">Leave</button>${s.host === me ? `<button class="action" id="ar-lobby">Return to lobby</button><button id="ar-rematch" class="action gold" ${s.players.length<2||s.players.some(p=>!p.online) ? 'disabled' : ''}>Rematch</button>` : 'Waiting for the host…'}</div>`,
     'arena-panel',
   )
   el('ar-leave').onclick = leave

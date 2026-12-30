@@ -23,7 +23,7 @@ export function reset(s: Match) {
   s.winner = s.round = s.draws = s.t = 0
   s.leaders = []
   s.reason = ''
-  s.players = s.players.filter((p) => p.online).map((p) => fighter(p.id, p.slot, p.name, p.skin))
+  s.players = s.players.map(p=>({...fighter(p.id,p.slot,p.name,p.skin),online:p.online,away:p.away}))
 }
 export function begin(s: Match) {
   s.epoch++

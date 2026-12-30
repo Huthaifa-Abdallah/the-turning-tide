@@ -15,6 +15,16 @@ const playing = (s: Match) => s.phase !== 'lobby' && s.phase !== 'final'
 const live = (p: Player) => p.hp > 0
 const get = (s: Match, id: number) => s.players.find((p) => p.id === id)
 const storage = 'tide-arena'
+function ticket(id:string){
+ try{return localStorage.getItem(storage+'-'+id)||''}catch{return ''}
+}
+function remember(id:string,token:string){
+ try{
+  if(token)localStorage.setItem(storage+'-'+id,token)
+  else localStorage.removeItem(storage+'-'+id)
+  localStorage.setItem(storage+'-last',id)
+ }catch{}
+}
 const dt = 1000 / 60
 function save(value: string) {
   try {
@@ -68,6 +78,7 @@ export function setupArena(ui: UI) {
     if (!active) return
     active = false
     onStage = false
+    if(!local&&!reason&&token&&ticket(code)===token)remember(code,'')
     save('')
     send('leave')
     ws?.close()
@@ -193,18 +204,25 @@ export function setupArena(ui: UI) {
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/arena')
     ws = socket
     socket.onopen = () => {
-      if (socket === ws) send(type, { id: code, token, v: 1 })
+      if (socket === ws) send(type, { id: code, token, v: 2 })
     }
     socket.onmessage = (e) => {
       if (socket !== ws) return
       const msg = JSON.parse(e.data)
+      if(msg.type==='expired'){
+        ws=null;socket.close();remember(code,'');save('');token=''
+        ui.modal('arena-connect','<h2>Seat expired</h2><p>Rejoin this room as a new fighter. A match in progress lets you watch until the next round.</p><button class="action gold" id="ar-fresh">Join '+code+'</button><button id="ar-back">Back</button>')
+        el('ar-fresh').onclick=()=>connect('join')
+        el('ar-back').onclick=exit
+        return
+      }
       if (msg.type === 'error') return leave(msg.reason)
       if (msg.type === 'seat') {
         me = msg.player
         token = msg.token
         code = msg.id
         retry = 0
-        save(JSON.stringify({ code, token }))
+        remember(code,token);save(JSON.stringify({ code, token }))
         window.history.replaceState(null, '', location.pathname + '#arena-' + code)
         displayed = ''
         onStage = false
@@ -216,13 +234,16 @@ export function setupArena(ui: UI) {
     socket.onclose = (e) => {
       if (ws !== socket) return
       ws = null
-      if (!token || e.code === 4001 || ++retry > 7)
+      if (!token || e.code === 4001 || ++retry > 31)
         return leave(e.code === 4001 ? 'This seat moved to another tab.' : 'Connection lost. Rejoin with your code.')
       input.clear()
-      ui.toast('Reconnecting to Arena…')
+      ui.modal('arena-connect','<h2>Reconnecting…</h2><p>Room '+code+' · Your seat is held for 40 seconds after the server detects a disconnect.</p><button id="ar-retry" class="action gold">Reconnect now</button><button id="ar-stop">Back</button>')
+      el('ar-retry').onclick=()=>{if(!ws)connect('resume')}
+      el('ar-stop').onclick=()=>leave('Connection closed. You can rejoin from Arena.')
+      const saved=token
       setTimeout(
         () => {
-          if (active && !local && !ws && token) connect('resume')
+          if (active && !local && !ws && token===saved) connect('resume')
         },
         Math.min(1500, 250 * retry),
       )
@@ -259,14 +280,15 @@ export function setupArena(ui: UI) {
         `<small>ARENA &nbsp; / &nbsp; ONLINE</small><h2>Join your friends</h2><form id="ar-form"><input class="field" id="ar-code" aria-label="Room code" placeholder="Room code" required maxlength="10"><button class="action gold" id="ar-enter">Join arena</button></form><p>Eight characters for Last Player Standing. Classic codes have ten.</p><button id="ar-cancel">Back</button>`,
       )
       const field = el('ar-code') as HTMLInputElement
-      field.value = id
+      try{field.value=id||localStorage.getItem(storage+'-last')||''}catch{field.value=id}
+      if(ticket(field.value))el('ar-enter').textContent='Reconnect'
       field.focus()
       el('ar-form').onsubmit = (e) => {
         e.preventDefault()
         const code = field.value.trim().toUpperCase()
         if (code.length === 10) return ui.classic(code)
         if (!/^[A-F0-9]{8}$/.test(code)) return ui.toast('Check your room code.')
-        start('join', code)
+        const t=ticket(code); start(t?'resume':'join',code,t)
       }
       el('ar-cancel').onclick = () => ui.home()
       return
@@ -419,7 +441,9 @@ export function setupArena(ui: UI) {
           '   Dash    ·    ' +
           key(0, 'attack') +
           '   Collect    ·    R   Reload'
-    if (el('keys').textContent !== next) el('keys').textContent = next
+    const away=s.players.find(p=>!p.online)
+    const message=away?'P'+(away.slot+1)+' reconnecting · '+away.away+'s left':watching?next+' · Play next eligible round':next
+    if(el('keys').textContent!==message)el('keys').textContent=message
     const left = Math.ceil(Math.abs(s.rules.seconds - s.t / 60))
     const label =
       (s.t > s.rules.seconds * 60 ? 'OT  ' : '') +

@@ -7,6 +7,7 @@ import { fighter, match, rules, type Match, type Intent } from './model.ts'
 import { begin, reset, step } from './sim.ts'
 import { pack } from './wire.ts'
 
+const graceMs=40000
 type Frame = Intent & { n: number }
 function seat(id: number) {
   return {
@@ -59,7 +60,8 @@ function remove(r: Room, a: Seat) {
   r.s.players = r.s.players.filter((p) => p.id !== a.id)
   a.ws = null
   owner(r)
-  if (!r.seats.length) rooms.delete(r.id)
+  if(!r.seats.length){ reset(r.s);r.expires=Date.now()+60000 }
+  if(r.s.phase==='lobby')r.s.players.forEach(p=>p.ready=false)
 }
 wss.on('connection', (ws, req) => {
   req.socket.setNoDelay(true)
@@ -79,9 +81,10 @@ wss.on('connection', (ws, req) => {
     if (!room || !me || me.ws !== ws) return
     me.ws = null
     clear(me)
-    me.until = Date.now() + 15000
+    me.until = Date.now() + graceMs
     const p = room.s.players.find((p) => p.id === me!.id)!
     p.online = p.ready = false
+    p.away=graceMs/1000
     owner(room)
     broadcast(room)
   })
@@ -100,7 +103,7 @@ wss.on('connection', (ws, req) => {
     }
     if (!msg || typeof msg.type !== 'string') return fail(ws, 'Invalid message.')
     if (!room || !me) {
-      if (msg.v !== 1) return fail(ws, 'Refresh to update your game.')
+      if (msg.v !== 2) return fail(ws, 'Refresh to update your game.')
       if (msg.type === 'create') {
         if (rooms.size >= cap) return fail(ws, 'Arena is busy. Try again soon.')
         let id = randomBytes(4).toString('hex').toUpperCase()
@@ -111,16 +114,18 @@ wss.on('connection', (ws, req) => {
       if (!room) return fail(ws, 'Room expired or code incorrect.')
       const s = room.s
       if (msg.type === 'resume') {
-        me = room.seats.find((q) => q.token === msg.token)
-        if (!me) return fail(ws, 'Seat expired. Join again.')
+        me = room.seats.find((q) => q.token === msg.token && (q.ws || q.until>Date.now()))
+        if (!me){send(ws,{type:'expired'});ws.close(1008);return}
         const old = me.ws
         me.ws = null
         old?.close(4001)
         clear(me)
-        s.players.find((p) => p.id === me!.id)!.online = true
+        Object.assign(s.players.find(p=>p.id===me!.id)!,{online:true,away:0})
+        me.until=0
       } else if (msg.type === 'join' || msg.type === 'create') {
         if (room.seats.length >= s.rules.limit)
-          return fail(ws, 'Room full. A disconnected seat is held for 15 seconds.')
+          {const held=room.seats.filter(a=>!a.ws)
+           return fail(ws,held.length?'Room full. A seat is reserved for '+Math.ceil((Math.min(...held.map(a=>a.until))-Date.now())/1000)+'s. Reconnect on the original device.':'Room full. All fighters are connected.')}
         me = seat(room.next++)
         const slot = [0, 1, 2, 3, 4].find((i) => !s.players.some((p) => p.slot === i))!
         const skin = Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6 ? msg.skin : slot
@@ -173,16 +178,16 @@ wss.on('connection', (ws, req) => {
       }
       return
     }
-    if (msg.type === 'lobby' && host && s.phase === 'final') {
-      r.seats = r.seats.filter((a) => a.ws)
+    if (msg.type === 'lobby' && host && (s.phase === 'final'||s.players.length===1)) {
+      r.seats.forEach(clear)
       reset(s)
     } else if (
       msg.type === 'rematch' &&
       host &&
       s.phase === 'final' &&
-      s.players.filter((p) => p.online).length >= 2
+      s.players.length>=2 && s.players.every(p=>p.online)
     ) {
-      r.seats = r.seats.filter((a) => a.ws)
+      r.seats.forEach(clear)
       reset(s)
       begin(s)
     } else if (s.phase === 'lobby') {
@@ -206,17 +211,21 @@ wss.on('connection', (ws, req) => {
 export function tickRooms() {
   const now = Date.now()
   for (const r of rooms.values()) {
-    for (const a of r.seats)
-      if (!a.ws && now >= a.until) {
+    if(!r.seats.length){if(now>=r.expires)rooms.delete(r.id);continue}
+    let changed=false
+    for (const a of r.seats) if(!a.ws){
+      const p=r.s.players.find(p=>p.id===a.id)!
+      const left=Math.max(0,Math.ceil((a.until-now)/1000))
+      if(left!==p.away){p.away=left;changed=true}
+      if(now>=a.until){
         remove(r, a)
-        broadcast(r)
+        changed=true
       }
+    }
+    if(changed)broadcast(r)
     const s = r.s
     if (s.phase === 'lobby' || s.phase === 'final') {
-      if (now > r.expires) {
-        rooms.delete(r.id)
-        for (const a of r.seats) if (a.ws) fail(a.ws, 'Room expired.')
-      }
+
       continue
     }
     const epoch = s.epoch,
@@ -230,6 +239,8 @@ export function tickRooms() {
       }
       if (a.last && a.miss++ < 6) inputs.set(a.id, a.last)
     }
+    // Active timers keep running. Delay a duel's next round until a reserved seat returns or expires.
+    if(s.phase==='result'&&s.frames===1&&s.players.length===2&&s.players.some(p=>!p.online))continue
     step(s, inputs)
     if (epoch !== s.epoch) {
       r.seats.forEach(clear)
