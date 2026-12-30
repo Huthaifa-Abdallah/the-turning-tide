@@ -1,3 +1,4 @@
+import { gift } from './balance.ts'
 import { sfx } from '../audio.ts'
 import { profile } from '../maps.ts'
 import { fighter, match, field, FIRE, type Match, type Intent, type Player } from './model.ts'
@@ -14,16 +15,26 @@ type Command = Intent & { n: number }
 const playing = (s: Match) => s.phase !== 'lobby' && s.phase !== 'final'
 const live = (p: Player) => p.hp > 0
 const get = (s: Match, id: number) => s.players.find((p) => p.id === id)
-const storage = 'tide-arena'
-function ticket(id:string){
- try{return localStorage.getItem(storage+'-'+id)||''}catch{return ''}
+// Advance a confirmed wind-up once per predicted input, including replay after reconciliation.
+function predict(p: Player, cmd: Intent, s: Match, t: number) {
+  move(p, cmd, field(s, t + 1), field(s, t))
+  if (p.active) p.active--
+  else if (p.wind && !--p.wind) p.active = weapons[p.gun].active
 }
-function remember(id:string,token:string){
- try{
-  if(token)localStorage.setItem(storage+'-'+id,token)
-  else localStorage.removeItem(storage+'-'+id)
-  localStorage.setItem(storage+'-last',id)
- }catch{}
+const storage = 'tide-arena'
+function ticket(id: string) {
+  try {
+    return localStorage.getItem(storage + '-' + id) || ''
+  } catch {
+    return ''
+  }
+}
+function remember(id: string, token: string) {
+  try {
+    if (token) localStorage.setItem(storage + '-' + id, token)
+    else localStorage.removeItem(storage + '-' + id)
+    localStorage.setItem(storage + '-last', id)
+  } catch {}
 }
 const dt = 1000 / 60
 function save(value: string) {
@@ -78,7 +89,7 @@ export function setupArena(ui: UI) {
     if (!active) return
     active = false
     onStage = false
-    if(!local&&!reason&&token&&ticket(code)===token)remember(code,'')
+    if (!local && !reason && token && ticket(code) === token) remember(code, '')
     save('')
     send('leave')
     ws?.close()
@@ -135,6 +146,10 @@ export function setupArena(ui: UI) {
         ui.show()
         onStage = true
       }
+      ui.canvas.parentElement!.style.setProperty(
+        '--arena-art',
+        'url(/' + ['temple', 'realms', 'realms', 'eclipse', 'eclipse', 'temple'][s.map] + '.png)',
+      )
       el('title').textContent = stages[s.map].name
       el('chapter').textContent = s.leaders.length
         ? 'ARENA  /  TIEBREAK'
@@ -147,21 +162,39 @@ export function setupArena(ui: UI) {
       if (e.id <= serial) continue
       serial = e.id
       const sound =
-        e.type === 'fire'
-          ? weapons[e.value].sound
-          : e.type === 'impact'
-            ? 'clank'
-            : e.type === 'warning'
-              ? 'alert'
-              : e.type === 'item' || e.type === 'heal'
-                ? 'coin'
-                : e.type
-      if (!sounded.has(sound)) {
+        e.type === 'precision'
+          ? e.owner === me
+            ? 'coin'
+            : null
+          : e.type === 'power'
+            ? gift(e.value).sound
+            : e.type === 'danger'
+              ? (['snarl', 'dive', 'rumble'] as const)[e.value]
+              : e.type === 'falling'
+                ? 'bell'
+                : e.type === 'trail'
+                  ? null
+                  : e.type === 'fire'
+                    ? weapons[e.value].sound
+                    : e.type === 'impact'
+                      ? 'clank'
+                      : e.type === 'warning'
+                        ? 'alert'
+                        : e.type === 'item' || e.type === 'heal'
+                          ? 'coin'
+                          : e.type
+      if (sound && !sounded.has(sound)) {
         sfx(sound)
         sounded.add(sound)
       }
       if (e.type === 'fire' && e.owner === me) ghosts.shift()
-      if (e.type !== 'fire' && e.type !== 'warning') fx.push({ ...e, at: now })
+      const cluster =
+        e.type === 'hit' &&
+        fx.find(
+          (v) => v.type === 'hit' && v.owner === e.owner && now - v.at < 100 && Math.hypot(v.x - e.x, v.y - e.y) < 27,
+        )
+      if (cluster) cluster.value += e.value
+      else if (e.type !== 'warning' && e.type !== 'danger' && e.type !== 'falling') fx.push({ ...e, at: now })
     }
     if (fx.length > 40) fx.splice(0, fx.length - 40)
   }
@@ -172,6 +205,7 @@ export function setupArena(ui: UI) {
     const transition = current.epoch !== s.epoch
     previous = transition ? s : current
     current = s
+    if (!onStage && s.phase === 'live') serial = s.serial
     if (transition || !playing(s) || !onStage) display()
     history.push({ s, at: now })
     if (history.length > 8) history.shift()
@@ -186,8 +220,7 @@ export function setupArena(ui: UI) {
     const next = { ...p }
     let t = s.t
     for (const cmd of pending) {
-      const old = field(s, t)
-      move(next, cmd, field(s, ++t), old)
+      predict(next, cmd, s, t++)
     }
     // Reconcile gameplay immediately. Ease small visual corrections over a few frames.
     if (prediction && Math.hypot(prediction.x - next.x, prediction.y - next.y) < 40) {
@@ -209,11 +242,20 @@ export function setupArena(ui: UI) {
     socket.onmessage = (e) => {
       if (socket !== ws) return
       const msg = JSON.parse(e.data)
-      if(msg.type==='expired'){
-        ws=null;socket.close();remember(code,'');save('');token=''
-        ui.modal('arena-connect','<h2>Seat expired</h2><p>Rejoin this room as a new fighter. A match in progress lets you watch until the next round.</p><button class="action gold" id="ar-fresh">Join '+code+'</button><button id="ar-back">Back</button>')
-        el('ar-fresh').onclick=()=>connect('join')
-        el('ar-back').onclick=exit
+      if (msg.type === 'expired') {
+        ws = null
+        socket.close()
+        remember(code, '')
+        save('')
+        token = ''
+        ui.modal(
+          'arena-connect',
+          '<h2>Seat expired</h2><p>Rejoin this room as a new fighter. A match in progress lets you watch until the next round.</p><button class="action gold" id="ar-fresh">Join ' +
+            code +
+            '</button><button id="ar-back">Back</button>',
+        )
+        el('ar-fresh').onclick = () => connect('join')
+        el('ar-back').onclick = exit
         return
       }
       if (msg.type === 'error') return leave(msg.reason)
@@ -222,7 +264,8 @@ export function setupArena(ui: UI) {
         token = msg.token
         code = msg.id
         retry = 0
-        remember(code,token);save(JSON.stringify({ code, token }))
+        remember(code, token)
+        save(JSON.stringify({ code, token }))
         window.history.replaceState(null, '', location.pathname + '#arena-' + code)
         displayed = ''
         onStage = false
@@ -237,13 +280,20 @@ export function setupArena(ui: UI) {
       if (!token || e.code === 4001 || ++retry > 31)
         return leave(e.code === 4001 ? 'This seat moved to another tab.' : 'Connection lost. Rejoin with your code.')
       input.clear()
-      ui.modal('arena-connect','<h2>Reconnecting…</h2><p>Room '+code+' · Your seat is held for 40 seconds after the server detects a disconnect.</p><button id="ar-retry" class="action gold">Reconnect now</button><button id="ar-stop">Back</button>')
-      el('ar-retry').onclick=()=>{if(!ws)connect('resume')}
-      el('ar-stop').onclick=()=>leave('Connection closed. You can rejoin from Arena.')
-      const saved=token
+      ui.modal(
+        'arena-connect',
+        '<h2>Reconnecting…</h2><p>Room ' +
+          code +
+          ' · Your seat is held for 40 seconds after the server detects a disconnect.</p><button id="ar-retry" class="action gold">Reconnect now</button><button id="ar-stop">Back</button>',
+      )
+      el('ar-retry').onclick = () => {
+        if (!ws) connect('resume')
+      }
+      el('ar-stop').onclick = () => leave('Connection closed. You can rejoin from Arena.')
+      const saved = token
       setTimeout(
         () => {
-          if (active && !local && !ws && token===saved) connect('resume')
+          if (active && !local && !ws && token === saved) connect('resume')
         },
         Math.min(1500, 250 * retry),
       )
@@ -280,15 +330,23 @@ export function setupArena(ui: UI) {
         `<small>ARENA &nbsp; / &nbsp; ONLINE</small><h2>Join your friends</h2><form id="ar-form"><input class="field" id="ar-code" aria-label="Room code" placeholder="Room code" required maxlength="10"><button class="action gold" id="ar-enter">Join arena</button></form><p>Eight characters for Last Player Standing. Classic codes have ten.</p><button id="ar-cancel">Back</button>`,
       )
       const field = el('ar-code') as HTMLInputElement
-      try{field.value=id||localStorage.getItem(storage+'-last')||''}catch{field.value=id}
-      if(ticket(field.value))el('ar-enter').textContent='Reconnect'
+      try {
+        field.value = id || localStorage.getItem(storage + '-last') || ''
+      } catch {
+        field.value = id
+      }
+      field.oninput = () => {
+        el('ar-enter').textContent = ticket(field.value.trim().toUpperCase()) ? 'Reconnect' : 'Join arena'
+      }
+      field.dispatchEvent(new Event('input'))
       field.focus()
       el('ar-form').onsubmit = (e) => {
         e.preventDefault()
         const code = field.value.trim().toUpperCase()
         if (code.length === 10) return ui.classic(code)
         if (!/^[A-F0-9]{8}$/.test(code)) return ui.toast('Check your room code.')
-        const t=ticket(code); start(t?'resume':'join',code,t)
+        const t = ticket(code)
+        start(t ? 'resume' : 'join', code, t)
       }
       el('ar-cancel').onclick = () => ui.home()
       return
@@ -355,7 +413,7 @@ export function setupArena(ui: UI) {
       if (pending.length > 48) pending.shift()
       lastX = prediction.x
       lastY = prediction.y
-      move(prediction, cmd, field(s, t + 1), field(s, t))
+      predict(prediction, cmd, s, t)
       const w = weapons[prediction.gun]
       if (
         cmd.bits & FIRE &&
@@ -441,9 +499,16 @@ export function setupArena(ui: UI) {
           '   Dash    ·    ' +
           key(0, 'attack') +
           '   Collect    ·    R   Reload'
-    const away=s.players.find(p=>!p.online)
-    const message=away?'P'+(away.slot+1)+' reconnecting · '+away.away+'s left':watching?next+' · Play next eligible round':next
-    if(el('keys').textContent!==message)el('keys').textContent=message
+    const padMode = input.controllerActive()
+    const away = s.players.find((p) => !p.online)
+    const message = away
+      ? 'P' + (away.slot + 1) + ' reconnecting · ' + away.away + 's left'
+      : watching
+        ? next + ' · Play next eligible round'
+        : padMode && !local
+          ? 'Right stick  Aim   ·   RT  Fire   ·   X  Collect   ·   Y  Reload   ·   LT  Discard'
+          : next
+    if (el('keys').textContent !== message) el('keys').textContent = message
     const left = Math.ceil(Math.abs(s.rules.seconds - s.t / 60))
     const label =
       (s.t > s.rules.seconds * 60 ? 'OT  ' : '') +
@@ -463,9 +528,10 @@ export function setupArena(ui: UI) {
       ui.prefs.motion && slow < 25,
       ui.prefs.contrast,
       ui.prefs.labels,
-      key(0, 'attack'),
-      local ? key(1, 'act') : '',
+      !local && padMode ? 'X' : key(0, 'attack'),
+      local ? (padMode ? 'X' : key(1, 'act')) : '',
       ui.prefs.shake,
+      ui.prefs.reduced,
     )
     ghosts = ghosts.filter((g) => now < g.until)
     for (const g of ghosts) {

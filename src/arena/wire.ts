@@ -32,11 +32,14 @@ const mob = codec<Monster>([
   'cd',
   'life',
   'angle',
+  'strike',
+  'start',
+  'reach',
 ])
 const item = codec<Item>(['x', 'y', 'gun', 'wait'])
-const event = codec<Event>(['id', 'x', 'y', 'type', 'value', 'owner'])
+const event = codec<Event>(['id', 'x', 'y', 'type', 'value', 'owner', 'angle'])
 export function pack(s: Match, acks: Record<number, number>) {
-  const { seed, players, bullets, monsters, items, events, ...meta } = s
+  const { seed, deck, bag, locks, players, bullets, monsters, items, events, ...meta } = s
   return {
     type: 'frame',
     acks,
@@ -53,6 +56,9 @@ export function unpack(frame: ReturnType<typeof pack>): Match {
   return {
     ...meta,
     seed: 0,
+    deck: [],
+    bag: [],
+    locks: [],
     players: players.map(player.read),
     bullets: bullets.map(bullet.read),
     monsters: monsters.map(mob.read),

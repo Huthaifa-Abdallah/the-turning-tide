@@ -1,3 +1,4 @@
+import { balance } from './balance.ts'
 import './arena.css'
 import { portrait } from '../ui/characters.ts'
 import { heroNames } from '../maps.ts'
@@ -13,7 +14,7 @@ export type UI = {
   show: () => void
   classic: (kind: string) => void
   canvas: HTMLCanvasElement
-  prefs: { motion: boolean; labels: boolean; contrast: boolean; shake: boolean }
+  prefs: { motion: boolean; labels: boolean; contrast: boolean; shake: boolean; reduced: boolean }
 }
 export const el = (id: string) => document.getElementById(id)!
 export const key = (i: number, k: keyof (typeof bindings)[number]) => label(bindings[i][k][0])
@@ -25,6 +26,9 @@ export function guide(local: boolean) {
  ${local ? 'P2 uses the first controller, or ' + key(1, 'left') + ' / ' + key(1, 'right') + ' to move, ' + key(1, 'jump') + ' to jump, ' + key(1, 'roll') + ' to dash, ' + key(1, 'attack') + ' to fire with facing assist, ' + key(1, 'act') + ' to collect, ' + key(1, 'spell') + ' to reload and ' + key(1, 'ability') + ' to drop.<br>' : ''}
  <b>Controller</b> · Right stick aims · RT fires · A jumps · B dashes · X collects · Y reloads · LB drops<br>
  Discard a weapon for the pistol with ${key(0, 'ability')}${local ? ' (P2 uses U)' : ''} or LT.<br>
+ ${balance.hp} HP · Tonics heal up to ${balance.tonic}. Weapons last ${balance.power / 60}s. A new power replaces your old one.<br>
+ Tideguard absorbs ${balance.shield} damage. Gale Feather gives a third jump. Forge Spark grants a second dash.<br>
+ Dodge the marked lane for Fang and Wisp. Jump above the Golem’s ground slam.<br>
  Aqua ledges let shots through. Brass lifts, stone and crates block fire. Break crates with attacks.</div>`
 }
 type Send = (type: string, data?: object) => void
@@ -41,6 +45,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
   const name = document.activeElement?.id,
     scroll = el('panel').scrollTop
   const panel = el('panel')
+  const openGuide = !!panel.querySelector('.ar-guide[open]')
   const pending = Array.from(panel.querySelectorAll<HTMLInputElement>('.ar-nick')).map((v) => [v.id, v.value])
   ui.modal(
     'arena-lobby',
@@ -52,7 +57,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
      (
        p,
      ) => `<div class="ar-seat" style="--marker:${colors[p.slot]}">${face(p.skin)}<strong>P${p.slot + 1} &nbsp; ${p.name} ${!local && p.id === me ? '· You' : ''}</strong>
- <span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · '+p.away+'s' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`,
+ <span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · ' + p.away + 's' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`,
    )
    .join('')}
  ${s.players
@@ -69,9 +74,9 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
  <div class="ar-select">${local ? '' : select('Players', 'limit', [2, 3, 4, 5])}${select('Rounds', 'rounds', [3, 5, 7, 9])}${select('Time', 'seconds', ['45 sec', '60 sec', '90 sec', '120 sec'], [45, 60, 90, 120])}
  ${select('Battleground', 'map', ['Rotate maps', ...stages.map((a) => a.name)], [-1, 0, 1, 2, 3, 4, 5])}
  ${select('Weapon drops', 'pool', ['Core arsenal', 'All weapons', 'Melee', 'Pistols only'], ['standard', 'all', 'melee', 'pistols'])}</div>
- <div class="ar-checks">${toggle('monsters', 'Ambushes')}${toggle('hazards', 'Hazards')}${toggle('healing', 'Healing')}</div>
- <div class="ar-sub">${r.party ? 'Random weapons and pickup times' : 'Fixed weapons and pickup times'} · 100 HP</div></div></section>
- ${guide(local)}
+ <div class="ar-checks">${toggle('monsters', 'Ambushes')}${toggle('hazards', 'Hazards')}${toggle('healing', 'Healing')}${toggle('bonuses', 'Bonuses')}${toggle('moments', 'Map events')}</div>
+ <div class="ar-sub">${r.party ? 'Random weapons and pickup times' : 'Fixed weapons and pickup times'} · ${balance.hp} HP · ${balance.power / 60}s weapons</div></div></section>
+ <details class="ar-guide" ${openGuide ? 'open' : ''}><summary>Controls &amp; field guide</summary>${guide(local)}</details>
  <div class="ar-actions"><button id="ar-leave">Leave</button>
  ${local ? '' : `<button id="ar-ready" class="action ${host ? '' : 'gold'}">${mine.ready ? 'Ready ✓ · Undo' : 'Ready up'}</button>`}
  ${host ? `<button id="ar-start" class="action gold" ${local || ready ? '' : 'disabled'}>Start match</button>` : ''}</div>`,
@@ -128,16 +133,16 @@ export function results(ui: UI, s: Match, me: number, send: Send, leave: () => v
   const champ = s.players.find((p) => p.id === s.winner)
   ui.modal(
     'arena-final',
-    `<small>ARENA &nbsp; / &nbsp; ${s.reason}</small><h2>${champ ? 'P' + (champ.slot + 1) + ' · ' + champ.name + ' wins!' : 'Shared victory'}</h2>
+    `<small>ARENA &nbsp; / &nbsp; ${s.reason}</small><h2>${champ ? 'P' + (champ.slot + 1) + ' · ' + champ.name + ' wins!' : s.winner ? 'Winner left the room' : 'Shared victory'}</h2>
  <div class="ar-summary"><b>Fighter</b><b>Wins</b><b>KOs</b><b>Damage</b><b>Hits</b>
  ${[...s.players]
    .sort((a, b) => b.wins - a.wins || b.damage - a.damage)
    .map(
      (p) =>
-       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${p.name}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.round((100 * p.hits) / p.shots) + '%' : '—'}</span>`,
+       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${p.name}${p.online ? '' : ' · Away ' + p.away + 's'}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.round((100 * p.hits) / p.shots) + '%' : '—'}</span>`,
    )
    .join('')}</div>
- <div class="ar-actions"><button id="ar-leave">Leave</button>${s.host === me ? `<button class="action" id="ar-lobby">Return to lobby</button><button id="ar-rematch" class="action gold" ${s.players.length<2||s.players.some(p=>!p.online) ? 'disabled' : ''}>Rematch</button>` : 'Waiting for the host…'}</div>`,
+ <div class="ar-actions"><button id="ar-leave">Leave</button>${s.host === me ? `<button class="action" id="ar-lobby">Return to lobby</button><button id="ar-rematch" class="action gold" ${s.players.length < 2 || s.players.some((p) => !p.online) ? 'disabled' : ''}>Rematch</button>` : 'Waiting for the host…'}</div>`,
     'arena-panel',
   )
   el('ar-leave').onclick = leave

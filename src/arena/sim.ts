@@ -1,3 +1,5 @@
+import { seedDrops } from './drops.ts'
+import { timeline } from './moments.ts'
 import { stages } from './maps.ts'
 import {
   effect,
@@ -8,13 +10,12 @@ import {
   idle,
   overtime,
   place,
-  prize,
   random,
   type Match,
   type Intent,
 } from './model.ts'
 import { move } from './move.ts'
-import { hurt, pickups, projectiles, weaponStep, type Hit } from './combat.ts'
+import { expire, hurt, pickups, projectiles, weaponStep, type Hit } from './combat.ts'
 import { dangers, encounters } from './encounters.ts'
 
 export function reset(s: Match) {
@@ -22,8 +23,15 @@ export function reset(s: Match) {
   s.phase = 'lobby'
   s.winner = s.round = s.draws = s.t = 0
   s.leaders = []
+  s.moment = null
+  s.items = []
+  s.monsters = []
+  s.bullets = []
+  s.events = []
+  s.feed = []
+  s.feedAt = []
   s.reason = ''
-  s.players = s.players.map(p=>({...fighter(p.id,p.slot,p.name,p.skin),online:p.online,away:p.away}))
+  s.players = s.players.map((p) => ({ ...fighter(p.id, p.slot, p.name, p.skin), online: p.online, away: p.away }))
 }
 export function begin(s: Match) {
   s.epoch++
@@ -39,15 +47,11 @@ export function begin(s: Match) {
   s.wear = []
   s.feed = []
   s.map = s.rules.map < 0 ? (s.map + 1) % stages.length : s.rules.map
-  const map = stages[s.map],
-    blocks = field(s)
+  s.moment = null
+  s.nextMoment = 360 + Math.floor(random(s) * 210)
+  s.feedAt = []
+  const blocks = field(s)
   s.nextSpawn = 540 + Math.floor(random(s) * 330)
-  s.items = []
-  map.items.forEach(([x, y], i) => {
-    const gun = i === 2 ? -1 : prize(s, i)
-    if (gun < 0 && (i !== 2 || !s.rules.healing)) return
-    s.items.push({ x, y, gun, wait: gun < 0 ? 450 : 90 })
-  })
   let i = 0
   // Rotate the paired spawns together in duels.
   const count = s.players.filter((p) => p.online && (!s.leaders.length || s.leaders.includes(p.id))).length
@@ -56,6 +60,7 @@ export function begin(s: Match) {
     place(p, index, s, blocks)
     if (p.hp) i++
   }
+  seedDrops(s)
 }
 function final(s: Match, id: number, reason: string) {
   s.winner = id
@@ -97,6 +102,7 @@ export function step(s: Match, inputs: Map<number, Intent>) {
   }
   const old = field(s)
   s.t++
+  timeline(s)
   const blocks = field(s),
     buttons = new Map<number, number>(),
     hits: Hit[] = []
@@ -109,8 +115,10 @@ export function step(s: Match, inputs: Map<number, Intent>) {
     if (p.hurt) p.hurt--
     if (p.credit) p.credit--
     const cmd = inputs.get(p.id) ?? { ...idle, angle: p.angle }
+    expire(p, s.t)
+    if (cmd.bits & 512) p.queued = 0
     buttons.set(p.id, cmd.bits & ~p.last)
-    if (p.gun && !p.wind && !p.burst && buttons.get(p.id)! & FALLBACK) {
+    if (p.gun && !p.active && !p.wind && !p.burst && buttons.get(p.id)! & FALLBACK) {
       equip(p, 0)
       p.cd = Math.max(p.cd, 10)
     }

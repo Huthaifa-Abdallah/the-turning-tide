@@ -1,9 +1,13 @@
+import { platforms } from './moments.ts'
+import { balance } from './balance.ts'
 import { stages, geometry, type Block } from './maps.ts'
 import { pools, weapons } from './weapons.ts'
 export const colors = ['#ff9963', '#58eaff', '#efacff', '#adff81', '#ffe083']
 export const presets = {
   competitive: {
     party: false,
+    bonuses: false,
+    moments: false,
     limit: 5,
     rounds: 5,
     map: -1,
@@ -15,6 +19,8 @@ export const presets = {
   },
   party: {
     party: true,
+    bonuses: true,
+    moments: true,
     limit: 5,
     rounds: 5,
     map: -1,
@@ -30,6 +36,8 @@ export function rules(v: Partial<Rules>, count = 2): Rules {
   const pick = (n: unknown, choices: number[], d: number) => (typeof n === 'number' && choices.includes(n) ? n : d)
   return {
     party: v.party === true,
+    bonuses: v.bonuses === true,
+    moments: v.moments === true,
     limit: Math.max(count, pick(v.limit, [2, 3, 4, 5], 5)),
     rounds: pick(v.rounds, [3, 5, 7, 9], 5),
     map: pick(
@@ -88,13 +96,26 @@ export function fighter(id: number, slot: number, name: string, skin: number) {
     attacker: 0,
     credit: 0,
     gun: 0,
-    ammo: 12,
+    ammo: weapons[0].capacity,
     reserve: -1,
     reload: 0,
     cd: 0,
     wind: 0,
     burst: 0,
-    flash: 0,away:0,
+    flash: 0,
+    away: 0,
+    until: 0,
+    pistol: weapons[0].capacity,
+    pistolReload: 0,
+    heat: 0,
+    queued: 0,
+    active: 0,
+    struck: [] as number[],
+    bonus: 0,
+    bonusUntil: 0,
+    shield: 0,
+    flair: 0,
+    flinch: 0,
   }
 }
 export type Player = ReturnType<typeof fighter>
@@ -125,20 +146,44 @@ export type Monster = {
   cd: number
   life: number
   angle: number
+  strike: number
+  start: number
+  reach: number
 }
-export type Item = { x: number; y: number; gun: number; wait: number }
+export type Item = { x: number; y: number; gun: number; wait: number; delivery?: boolean; born?: number }
 export type Phase = 'lobby' | 'countdown' | 'live' | 'result' | 'final'
 export type Event = {
   id: number
   x: number
   y: number
-  type: 'impact' | 'hit' | 'heal' | 'item' | 'warning' | 'kill' | 'fire'
+  type:
+    | 'impact'
+    | 'hit'
+    | 'heal'
+    | 'item'
+    | 'warning'
+    | 'kill'
+    | 'fire'
+    | 'power'
+    | 'danger'
+    | 'falling'
+    | 'precision'
+    | 'trail'
   value: number
   owner: number
+  angle: number
 }
 export function match(seed = 1, options: Rules = presets.competitive) {
   return {
     seed,
+    deck: [] as number[],
+    bag: [] as number[],
+    lastDrop: 0,
+    dropCount: 0,
+    locks: [] as number[],
+    moment: null as null | { start: number; side: number },
+    nextMoment: 0,
+    feedAt: [] as number[],
     rules: { ...options },
     players: [] as Player[],
     host: 1,
@@ -169,32 +214,43 @@ export function random(s: Match) {
   s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0
   return s.seed / 4294967296
 }
-export function effect(s: Match, at: { x: number; y: number }, type: Event['type'], value = 0, owner = 0) {
-  s.events.push({ id: ++s.serial, x: Math.round(at.x), y: Math.round(at.y), type, value, owner })
+export function effect(s: Match, at: { x: number; y: number }, type: Event['type'], value = 0, owner = 0, angle = 0) {
+  s.events.push({ id: ++s.serial, x: Math.round(at.x), y: Math.round(at.y), type, value, owner, angle })
   if (s.events.length > 24) s.events.shift()
 }
-export const field = (s: Match, t = s.t) => geometry(s.map, t, s.rules.hazards, s.broken)
+export const field = (s: Match, t = s.t) => platforms(s, t, geometry(s.map, t, s.rules.hazards, s.broken))
 export const overtime = (s: Match) => s.t - s.rules.seconds * 60
 export const radius = (s: Match) => Math.max(0, 770 - overtime(s) * 0.78)
-export function equip(p: Player, gun: number) {
+export function equip(p: Player, gun: number, t = 0) {
+  if (!p.gun) {
+    p.pistol = p.ammo
+    p.pistolReload = p.reload
+  }
   const w = weapons[gun]
-  Object.assign(p, { gun, ammo: w.capacity, reserve: w.reserve, reload: 0, wind: 0, burst: 0, flash: 0 })
-}
-export function prize(s: Match, index: number) {
-  const pool = pools[s.rules.pool]
-  return pool.length
-    ? pool[(s.rules.party ? Math.floor(random(s) * pool.length) : s.round + index - 1) % pool.length]
-    : -1
+  Object.assign(p, {
+    gun,
+    ammo: gun ? w.capacity : p.pistol,
+    reserve: w.reserve,
+    reload: gun ? 0 : p.pistolReload,
+    wind: 0,
+    burst: 0,
+    flash: 0,
+    heat: 0,
+    active: 0,
+    queued: 0,
+    struck: [],
+    until: gun ? t + balance.power : 0,
+  })
 }
 export function place(p: Player, index: number, s: Match, blocks: Block[]) {
   const [x, y] = stages[s.map].starts[index]
-  const { id, slot, name, skin, wins, kills, damage, hits, shots, online } = p
-  Object.assign(p, fighter(id, slot, name, skin), { wins, kills, damage, hits, shots, online })
+  const { id, slot, name, skin, wins, kills, damage, hits, shots, online, away } = p
+  Object.assign(p, fighter(id, slot, name, skin), { wins, kills, damage, hits, shots, online, away })
   if (!online || (s.leaders.length && !s.leaders.includes(id))) return
   Object.assign(p, {
     x,
     y,
-    hp: 100,
+    hp: Number(balance.hp),
     angle: x > 640 ? Math.PI : 0,
     grace: 6,
     ground: blocks.findIndex((b) => b.y === y && x >= b.x && x <= b.x + b.w),

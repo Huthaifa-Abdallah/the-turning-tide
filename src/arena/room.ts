@@ -7,7 +7,7 @@ import { fighter, match, rules, type Match, type Intent } from './model.ts'
 import { begin, reset, step } from './sim.ts'
 import { pack } from './wire.ts'
 
-const graceMs=40000
+const graceMs = 40000
 type Frame = Intent & { n: number }
 function seat(id: number) {
   return {
@@ -60,8 +60,11 @@ function remove(r: Room, a: Seat) {
   r.s.players = r.s.players.filter((p) => p.id !== a.id)
   a.ws = null
   owner(r)
-  if(!r.seats.length){ reset(r.s);r.expires=Date.now()+60000 }
-  if(r.s.phase==='lobby')r.s.players.forEach(p=>p.ready=false)
+  if (!r.seats.length) {
+    reset(r.s)
+    r.expires = Date.now() + 60000
+  }
+  if (r.s.phase === 'lobby') r.s.players.forEach((p) => (p.ready = false))
 }
 wss.on('connection', (ws, req) => {
   req.socket.setNoDelay(true)
@@ -84,7 +87,8 @@ wss.on('connection', (ws, req) => {
     me.until = Date.now() + graceMs
     const p = room.s.players.find((p) => p.id === me!.id)!
     p.online = p.ready = false
-    p.away=graceMs/1000
+    p.queued = 0
+    p.away = graceMs / 1000
     owner(room)
     broadcast(room)
   })
@@ -108,24 +112,36 @@ wss.on('connection', (ws, req) => {
         if (rooms.size >= cap) return fail(ws, 'Arena is busy. Try again soon.')
         let id = randomBytes(4).toString('hex').toUpperCase()
         while (rooms.has(id)) id = randomBytes(4).toString('hex').toUpperCase()
-        room = { id, s: match(randomInt(2 ** 32)), seats: [], clock: 0, next: 1, expires: Date.now() + 1200000 }
+        room = { id, s: match(randomInt(2 ** 32)), seats: [], clock: 0, next: 1, expires: 0 }
         rooms.set(id, room)
       } else room = rooms.get(msg.id)
       if (!room) return fail(ws, 'Room expired or code incorrect.')
       const s = room.s
       if (msg.type === 'resume') {
-        me = room.seats.find((q) => q.token === msg.token && (q.ws || q.until>Date.now()))
-        if (!me){send(ws,{type:'expired'});ws.close(1008);return}
+        me = room.seats.find((q) => q.token === msg.token && (q.ws || q.until > Date.now()))
+        if (!me) {
+          send(ws, { type: 'expired' })
+          ws.close(1008)
+          return
+        }
         const old = me.ws
         me.ws = null
         old?.close(4001)
         clear(me)
-        Object.assign(s.players.find(p=>p.id===me!.id)!,{online:true,away:0})
-        me.until=0
+        Object.assign(s.players.find((p) => p.id === me!.id)!, { online: true, away: 0, queued: 0 })
+        me.until = 0
       } else if (msg.type === 'join' || msg.type === 'create') {
-        if (room.seats.length >= s.rules.limit)
-          {const held=room.seats.filter(a=>!a.ws)
-           return fail(ws,held.length?'Room full. A seat is reserved for '+Math.ceil((Math.min(...held.map(a=>a.until))-Date.now())/1000)+'s. Reconnect on the original device.':'Room full. All fighters are connected.')}
+        if (room.seats.length >= s.rules.limit) {
+          const held = room.seats.filter((a) => !a.ws)
+          return fail(
+            ws,
+            held.length
+              ? 'Room full. A seat is reserved for ' +
+                  Math.ceil((Math.min(...held.map((a) => a.until)) - Date.now()) / 1000) +
+                  's. Reconnect on the original device.'
+              : 'Room full. All fighters are connected.',
+          )
+        }
         me = seat(room.next++)
         const slot = [0, 1, 2, 3, 4].find((i) => !s.players.some((p) => p.slot === i))!
         const skin = Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6 ? msg.skin : slot
@@ -163,11 +179,15 @@ wss.on('connection', (ws, req) => {
           n > a.seq + 600 ||
           !Number.isInteger(bits) ||
           bits < 0 ||
-          bits > 511 ||
+          bits > 1023 ||
           !Number.isFinite(angle) ||
           Math.abs(angle) > 3.142
         )
           continue
+        if (bits & 512) {
+          a.queue.length = 0
+          p.queued = 0
+        }
         a.queue.push({ n, bits, angle })
         a.seq = n
       }
@@ -178,14 +198,15 @@ wss.on('connection', (ws, req) => {
       }
       return
     }
-    if (msg.type === 'lobby' && host && (s.phase === 'final'||s.players.length===1)) {
+    if (msg.type === 'lobby' && host && (s.phase === 'final' || s.players.length === 1)) {
       r.seats.forEach(clear)
       reset(s)
     } else if (
       msg.type === 'rematch' &&
       host &&
       s.phase === 'final' &&
-      s.players.length>=2 && s.players.every(p=>p.online)
+      s.players.length >= 2 &&
+      s.players.every((p) => p.online)
     ) {
       r.seats.forEach(clear)
       reset(s)
@@ -204,28 +225,34 @@ wss.on('connection', (ws, req) => {
         begin(s)
       else return
     } else return
-    r.expires = Date.now() + 1200000
+
     broadcast(r)
   })
 })
 export function tickRooms() {
   const now = Date.now()
   for (const r of rooms.values()) {
-    if(!r.seats.length){if(now>=r.expires)rooms.delete(r.id);continue}
-    let changed=false
-    for (const a of r.seats) if(!a.ws){
-      const p=r.s.players.find(p=>p.id===a.id)!
-      const left=Math.max(0,Math.ceil((a.until-now)/1000))
-      if(left!==p.away){p.away=left;changed=true}
-      if(now>=a.until){
-        remove(r, a)
-        changed=true
-      }
+    if (!r.seats.length) {
+      if (now >= r.expires) rooms.delete(r.id)
+      continue
     }
-    if(changed)broadcast(r)
+    let changed = false
+    for (const a of r.seats)
+      if (!a.ws) {
+        const p = r.s.players.find((p) => p.id === a.id)!
+        const left = Math.max(0, Math.ceil((a.until - now) / 1000))
+        if (left !== p.away) {
+          p.away = left
+          changed = true
+        }
+        if (now >= a.until) {
+          remove(r, a)
+          changed = true
+        }
+      }
+    if (changed) broadcast(r)
     const s = r.s
     if (s.phase === 'lobby' || s.phase === 'final') {
-
       continue
     }
     const epoch = s.epoch,
@@ -240,11 +267,17 @@ export function tickRooms() {
       if (a.last && a.miss++ < 6) inputs.set(a.id, a.last)
     }
     // Active timers keep running. Delay a duel's next round until a reserved seat returns or expires.
-    if(s.phase==='result'&&s.frames===1&&s.players.length===2&&s.players.some(p=>!p.online))continue
+    if (
+      s.phase === 'result' &&
+      s.frames === 1 &&
+      s.players.filter((p) => p.online).length < 2 &&
+      s.players.some((p) => !p.online)
+    )
+      continue
     step(s, inputs)
     if (epoch !== s.epoch) {
       r.seats.forEach(clear)
-      r.expires = now + 1200000
+
       broadcast(r)
     } else if (++r.clock % 2 === 0) broadcast(r)
   }

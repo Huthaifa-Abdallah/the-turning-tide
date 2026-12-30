@@ -1,6 +1,12 @@
+import { pose } from './creatures.ts'
+import { scenery, terrain, momentArt } from './scenery.ts'
+import { hud, plate, text } from './hud.ts'
+import { gift, balance, GUARD, FEATHER, SPARK, TONIC } from './balance.ts'
+import { blade, ray } from './strike.ts'
+import { shock, warnings } from './encounters.ts'
 import { hero } from '../heroes.ts'
 import { colors, field, overtime, radius, type Match, type Player, type Monster, type Event } from './model.ts'
-import { phaseOf, stages, type Block } from './maps.ts'
+import { stages, type Block } from './maps.ts'
 import { weapons } from './weapons.ts'
 import { trapBeat } from './encounters.ts'
 import { clamp } from './move.ts'
@@ -10,34 +16,11 @@ const dark = '#080f22',
   cream = '#fff3d4',
   gold = '#ffda83',
   red = '#ff5472',
-  mint = '#63ffd2'
+  mint = '#63ffd2',
+  blue = '#72faff'
 const box = (c: Ctx, x: number, y: number, w: number, h: number, color: string) => {
   c.fillStyle = color
   c.fillRect(Math.round(x), Math.round(y), w, h)
-}
-function text(
-  c: Ctx,
-  x: number,
-  y: number,
-  value: string,
-  color = cream,
-  size = 16,
-  align: CanvasTextAlign = 'center',
-  limit = 1100,
-) {
-  c.fillStyle = color
-  c.textAlign = align
-  c.font = '700 ' + size + 'px "Outfit Variable",sans-serif'
-  c.fillText(value, x, y, limit)
-}
-function plate(c: Ctx, x: number, y: number, w: number, h: number, color: string) {
-  c.beginPath()
-  c.roundRect(x, y, w, h, 8)
-  c.fillStyle = '#060f24ef'
-  c.fill()
-  c.lineWidth = 1.5
-  c.strokeStyle = color
-  c.stroke()
 }
 function ring(c: Ctx, x: number, y: number, r: number, color: string, width = 3, start = 0, end = Math.PI * 2) {
   c.beginPath()
@@ -46,87 +29,23 @@ function ring(c: Ctx, x: number, y: number, r: number, color: string, width = 3,
   c.lineWidth = width
   c.stroke()
 }
-const sky = document.createElement('canvas'),
-  art = new Map<string, HTMLImageElement>()
-sky.width = 1280
-sky.height = 720
-let last = ''
-function backdrop(s: Match, contrast: boolean) {
-  const stage = stages[s.map],
-    a = stage.art,
-    file = ['temple', 'realms', 'realms', 'eclipse', 'eclipse', 'temple'][a]
-  let im = art.get(file)
-  if (!im) {
-    im = new Image()
-    im.src = '/' + file + '.png'
-    art.set(file, im)
-  }
-  const key = a + ':' + im.naturalWidth + ':' + contrast
-  if (last === key) return
-  last = key
-  const c = sky.getContext('2d')!
+// Weapons use the same local coordinate system for HUD, pickups and hands.
+function crest(c: Ctx, x: number, y: number, size: number, t: number) {
   c.save()
-  box(c, 0, 0, 1280, 720, dark)
-  if (a >= 4) {
-    c.translate(1280, 0)
-    c.scale(-1, 1)
+  c.translate(x, y)
+  c.scale(size, size)
+  c.rotate(t)
+  for (const col of [gold, blue]) {
+    ring(c, 0, 0, 40, col, 4, 0.08, 2.94)
+    ring(c, 0, 0, 47, col, 2, 0.25, 1.98)
+    for (let j = 0; j < 5; j++) {
+      const a = j * 0.43 + 0.5
+      box(c, 52 * Math.cos(a) - 2, 52 * Math.sin(a) - 2, 4, 4, col)
+    }
+    c.rotate(Math.PI)
   }
-  if (im.naturalWidth) {
-    const h = im.naturalHeight / (file === 'realms' ? 2 : 1)
-    c.drawImage(im, 0, a === 2 ? h : 0, im.naturalWidth, h, 0, 0, 1280, 720)
-  }
-  box(c, 0, 0, 1280, 720, ['#00274055', '#490f2466', '#05123055', '#26104455', '#4c062860', '#3e102582'][a])
-  const gradient = c.createLinearGradient(0, 0, 0, 720)
-  gradient.addColorStop(0, '#030921ef')
-  gradient.addColorStop(0.35, '#08133136')
-  gradient.addColorStop(1, '#0508219c')
-  c.fillStyle = gradient
-  c.fillRect(0, 0, 1280, 720)
-  if (contrast) box(c, 0, 0, 1280, 720, '#02071599')
   c.restore()
 }
-function terrain(c: Ctx, b: Block, i: number, s: Match, tint: string) {
-  if (!b.w) return
-  const { x, y, w, h, kind } = b
-  box(c, x - 2, y - 2, w + 4, h + 4, '#040816')
-  if (kind === 'crate') {
-    box(c, x, y, w, h, '#83482c')
-    for (let j = 3; j < w; j += 11) box(c, x + j, y, 7, h, '#b66833')
-    for (const dy of [2, 43]) {
-      box(c, x, y + dy, w, 8, '#52352a')
-      box(c, x, y + dy, w, 3, gold)
-    }
-    for (let j = 0; j < 8; j++) {
-      box(c, x + 4 + j * 5, y + 10 + j * 4, 6, 5, gold)
-      box(c, x + 4 + j * 5, y + 38 - j * 4, 6, 5, gold)
-    }
-    if (s.wear[i]) box(c, x, y + 24, (w * s.wear[i]) / 70, 5, dark)
-    return
-  }
-  const warn = kind === 'bridge' && s.rules.hazards && phaseOf(s.t, i) >= 422
-  const edge = warn ? red : kind === 'lift' ? gold : kind === 'wall' ? tint : '#8df6ff'
-  box(c, x, y, w, h, '#172241')
-  if (kind === 'wall') {
-    for (let j = 6; j < h; j += 19)
-      for (let k = 0; k < w; k += 46) {
-        const width = Math.min(43, w - k),
-          height = Math.min(16, h - j)
-        box(c, x + k, y + j, width, height, '#28385a')
-        box(c, x + k, y + j, width, 3, '#415379')
-        box(c, x + k + 5, y + j + 4, Math.min(11, width), 2, '#364669')
-      }
-  } else {
-    for (let j = 8; j < w - 10; j += 24) {
-      box(c, x + j, y + 6, 13, 7, '#324660')
-      box(c, x + j, y + 6, 5, 6, edge)
-    }
-    if (kind === 'lift') box(c, x, y + h - 3, w, 3, edge)
-  }
-  box(c, x, y, w, 4, edge)
-  box(c, x, y + 4, w, 3, edge + '66')
-  if (warn) text(c, x + w / 2, y - 8, '!  BREAKING', red, 14)
-}
-// Weapons use the same local coordinate system for HUD, pickups and hands.
 function weapon(c: Ctx, k: number) {
   const w = weapons[k],
     color = w.color
@@ -136,6 +55,11 @@ function weapon(c: Ctx, k: number) {
     box(c, 11, 4, 7, 10, '#ac6839')
     box(c, 6, -4, length - 6, 6, color)
     box(c, 6, -4, length - 7, 2, cream)
+    if (k === 3) {
+      box(c, -9, -6, 17, 15, '#7b303a')
+      box(c, 40, -3, 15, 6, cream)
+      box(c, 52, -6, 5, 12, dark)
+    }
     if (k === 3 || k === 5) {
       box(c, 13, -10, 15, 5, dark)
       box(c, 22, -10, 6, 4, color)
@@ -160,7 +84,7 @@ function weapon(c: Ctx, k: number) {
   }
 }
 const sprites = new Map<string, HTMLCanvasElement>()
-function courier(c: Ctx, p: Player, time: number, motion: boolean) {
+function courier(c: Ctx, p: Player, time: number, motion: boolean, blocks: Block[]) {
   const air = p.ground < 0,
     run = Math.abs(p.dx) > 0.2
   const pose = air ? (p.dy < 0 ? 'up' : 'down') : run ? 'run' : 'idle'
@@ -184,6 +108,21 @@ function courier(c: Ctx, p: Player, time: number, motion: boolean) {
   }
   c.save()
   c.translate(p.x, p.y)
+  if (motion && p.dash)
+    for (let j = 3; j >= 1; j--) {
+      c.globalAlpha = 0.09 * (4 - j)
+      c.drawImage(sprite, -82 - Math.sign(p.dx) * j * 17, -92)
+    }
+  c.globalAlpha = 1
+  if (p.shield) ring(c, 0, -26, 35, '#79fff9', 2)
+  if (p.flair > 10 || p.bonus === FEATHER)
+    for (const d of [-1, 1])
+      for (let j = 0; j < 6; j++) box(c, d * (16 + j * 4) - 2, -24 - j * (p.flair ? 5 : 2), 5, 20 - j * 3, '#eddaff')
+  if (p.bonus === SPARK || (p.flair > 0 && p.flair <= 10) || (motion && p.land))
+    for (const d of [-1, 1])
+      for (let j = 0; j < 5; j++)
+        box(c, d * (10 + j * 5), -4 - (j % 2) * 5, 5, 3, p.bonus === SPARK || p.flair ? gold : '#a8b8cd')
+
   if (!p.hp) {
     c.globalAlpha = p.dead / 32
     c.translate(0, p.dead - 32)
@@ -192,7 +131,9 @@ function courier(c: Ctx, p: Player, time: number, motion: boolean) {
   c.save()
   c.scale(Math.cos(p.angle) < 0 ? -1 : 1, 1)
   if (motion) {
-    c.rotate(p.hurt ? -0.18 : p.wind ? 0.13 : p.flash ? -0.09 : 0)
+    c.rotate(
+      p.hurt ? p.flinch * Math.sign(Math.cos(p.angle)) * 0.2 : p.wind ? -0.22 : p.active ? 0.27 : p.flash ? -0.1 : 0,
+    )
     c.scale(p.land ? 1.12 : 1, p.land ? 0.82 : 1)
   }
   c.drawImage(sprite, -82, -92)
@@ -202,22 +143,78 @@ function courier(c: Ctx, p: Player, time: number, motion: boolean) {
     return
   }
   c.translate(0, -22)
-  c.rotate(p.angle)
-  const w = weapons[p.gun]
+  const w = weapons[p.gun],
+    flip = Math.cos(p.angle) < 0 ? -1 : 1
   if (p.hurt > 4) ring(c, 0, 0, 30, red, 3)
-  if (!w.speed && (p.wind || p.flash)) {
-    ring(c, 0, 0, w.range, p.wind ? gold : cream, p.wind ? 3 : 6, -w.spread, w.spread)
-    c.rotate(p.wind ? -w.spread * (1 - p.wind / w.wind) : w.spread * (1 - p.flash / 5))
-  } else if (p.wind) box(c, 10, -1, 270, 2, red)
-  if (p.flash && w.speed) {
-    box(c, p.gun === 3 ? 49 : 34, -3, 13, 6, cream)
-    c.translate(-3, 0)
+  if (!w.speed && (p.wind || p.active || p.flash)) {
+    const frame = p.active ? w.active - p.active : p.wind ? 0 : w.active - 1
+    const b = blade(p, p.wind && p.gun === 7 ? w.active - 1 : frame, blocks)
+    if (p.active && p.gun !== 7) {
+      for (let j = 1; j <= Math.min(frame, 5); j++) {
+        const trail = blade(p, frame - j, blocks)
+        c.strokeStyle = w.color + '88'
+        c.lineWidth = 4
+        c.beginPath()
+        c.moveTo(trail.dx * 0.63, trail.dy * 0.63)
+        c.lineTo(trail.dx, trail.dy)
+        c.stroke()
+      }
+    }
+    const pull = p.wind / w.wind
+    c.rotate(b.angle + (p.wind && p.gun !== 7 ? flip * (0.72 * pull - 0.36) : 0))
+    const reach = p.wind
+      ? Math.min(b.dist, p.gun === 7 ? 31 + 24 * pull : 75 - 22 * pull)
+      : p.active
+        ? b.dist
+        : Math.min(b.dist, 44)
+    if (p.wind && p.gun === 7) {
+      box(c, 0, -1, b.dist, 2, w.color + '80')
+      box(c, b.dist - 2, -4, 3, 8, w.color)
+    }
+    c.scale(1, flip)
+    if (reach > 12) {
+      box(c, -9, -4, reach, 8, dark)
+      box(c, -8, -2, reach - 2, 4, '#f3a551')
+      box(c, 5, -5, 10, 10, cream)
+      box(c, Math.min(28, reach - 12), -5, 9, 10, cream)
+      if (p.gun === 7) {
+        for (let j = 0; j < 7; j++) box(c, reach - 21 + 3 * j, -7 + j, 3, 14 - 2 * j, j > 4 ? cream : w.color)
+      } else {
+        for (let j = -5; j <= 5; j++) {
+          const k = Math.abs(j)
+          box(c, reach - 10 - k * k * 0.48, j * 4, 10 - k, 4, k === 5 ? cream : w.color)
+          if (p.gun === 4) box(c, reach - 20, j * 3, 13, 4, w.color)
+        }
+      }
+      if (p.active) {
+        box(c, reach - 7, -2, 10, 4, cream)
+        box(c, reach - 3, -6, 3, 12, cream)
+      }
+    }
+  } else {
+    c.rotate(p.angle)
+    if (p.wind) {
+      const len = ray(blocks, p.x, p.y - 22, p.angle, w.range).dist
+      box(c, 0, -1, len, 2, p.wind <= 4 ? '#ff6262' : '#ffbc9266')
+      box(c, len - 2, -4, 3, 8, cream)
+    }
+    if (w.speed && p.cd && !p.flash && p.gun === 3) {
+      const r = p.cd / w.interval
+      c.rotate(-flip * r * 0.19)
+      c.translate(-r * 9, 0)
+    }
+    if (w.speed && p.flash) {
+      const length = p.gun === 3 ? 53 : p.gun === 1 ? 34 : p.gun === 0 ? 27 : 38
+      box(c, length, -3, p.gun === 2 ? 19 : 10, 6, cream)
+      if (p.gun === 2) for (let j = -2; j <= 2; j++) box(c, length + 8, j * 4, 14 - 3 * Math.abs(j), 3, gold)
+      c.translate(-p.flash * (p.gun === 2 ? 1.6 : 0.7), 0)
+    }
+    c.scale(1, flip)
+    weapon(c, p.gun)
   }
-  if (Math.cos(p.angle) < 0) c.scale(1, -1)
-  weapon(c, p.gun)
   c.restore()
 }
-function monster(c: Ctx, m: Monster, t: number) {
+function monster(c: Ctx, m: Monster, t: number, blocks: Block[]) {
   c.save()
   c.translate(m.x, m.y - 22)
   if (m.warn) {
@@ -228,50 +225,33 @@ function monster(c: Ctx, m: Monster, t: number) {
     c.restore()
     return
   }
-  const heavy = m.kind === 2,
-    fly = m.kind === 1
-  if (m.wind) {
-    if (heavy) ring(c, 0, 0, 118, red, 5)
-    else {
+  const heavy = m.kind === 2
+  if (m.wind || m.attack) {
+    const charge = 1 - m.wind / warnings[m.kind]
+    if (heavy) {
+      const [left, right] = shock(m, blocks)
+      box(c, -left, -8, left + right, 30, '#ff365026')
+      box(c, -left, 18, left + right, 4, red)
+      box(c, -left * charge, 15, (left + right) * charge, 6, cream)
+      for (const dir of [-1, 1])
+        for (let i = 10; i < (dir < 0 ? left : right) * charge; i += 13) {
+          box(c, i * dir, 9 - (i % 5), 4, 9, gold)
+          box(c, (i + 4) * dir, 5 - (i % 5), 4, 5, cream)
+        }
+      text(c, 0, -53, '↑ JUMP', cream, 15)
+    } else {
       c.save()
       c.rotate(m.angle)
-      box(c, 0, -5, fly ? 264 : 165, 10, '#ff496760')
-      box(c, 0, -1, fly ? 264 : 165, 2, red)
+      box(c, 0, -36, m.reach, 72, '#ff365029')
+      box(c, 0, -2, m.reach, 4, red)
+      box(c, 0, -1, m.reach * charge, 2, cream)
+      ring(c, m.reach, 0, 36, red, 2, -Math.PI / 2, Math.PI / 2)
+      ring(c, 0, 0, 36, m.attack ? cream : red, 2, Math.PI / 2, 1.5 * Math.PI)
+      ring(c, m.reach, 0, 12, red, 2)
       c.restore()
     }
   }
-  const color = m.hurt ? cream : m.wind ? red : fly ? '#e5acff' : heavy ? '#ff9963' : '#9df984'
-  const beat = Math.sin(t * (fly ? 19 : heavy ? 6 : 14))
-  c.save()
-  c.scale(Math.cos(m.angle) < 0 ? -1 : 1, m.wind ? 0.8 : 1)
-  c.translate(0, fly ? beat * 4 : m.attack ? -4 : Math.abs(beat) * -3)
-  if (m.attack) c.rotate(0.22)
-  for (const dir of [-1, 1]) {
-    if (fly)
-      for (let k = 0; k < 5; k++)
-        box(c, dir * (14 + k * 5) - 3, -10 + beat * k * 5, 6, 24 - k * 4, k === 4 ? cream : color)
-    else {
-      box(c, dir * 10 - 5 + beat * dir * 5, 11, 10, 10, dark)
-      box(c, dir * 10 - 5 + beat * dir * 5, 17, 10, 4, color)
-      if (heavy) {
-        box(c, dir * 23 - 9, -12, 18, 22, dark)
-        box(c, dir * 23 - 7, -11, 14, 15, color)
-      }
-    }
-    box(c, dir * 13 - 3, -24, 6, 15, color)
-  }
-  const w = heavy ? 23 : 16
-  box(c, -w, -16, w * 2, 33, dark)
-  box(c, -w + 3, -14, w * 2 - 6, 26, heavy ? '#833f47' : fly ? '#803cb3' : '#33786a')
-  box(c, -w + 1, -15, w * 2 - 2, 6, color)
-  box(c, -10, -7, 24, 12, dark)
-  for (const x of [-5, 7]) {
-    box(c, x, -5, 6, m.wind ? 8 : 4, cream)
-    box(c, x, 5, 4, 6, cream)
-  }
-  c.restore()
-  box(c, -20, -34, 40, 4, dark)
-  box(c, -20, -34, (40 * m.hp) / [46, 32, 86][m.kind], 4, color)
+  pose(c, m, t)
   c.restore()
 }
 export type Fx = Event & { at: number }
@@ -288,25 +268,24 @@ export function paint(
   prompt: string,
   secondPrompt = '',
   shake = false,
+  reduced = false,
 ) {
   const c = canvas.getContext('2d')!,
     map = stages[s.map],
-    time = motion ? now / 1000 : 0,
+    time = motion && !reduced ? now / 1000 : 0,
     tint = map.tint
   c.save()
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.imageSmoothingEnabled = false
-  backdrop(s, contrast)
-  c.drawImage(sky, 0, 0)
+  scenery(c, s, time, contrast)
+  const blocks = field(s)
   c.save()
   if (shake && motion) {
     const hurt = s.players.find((p) => p.id === view)?.hurt || 0
     c.translate(Math.round(Math.sin(now * 0.065) * hurt * 0.28), Math.round(Math.cos(now * 0.11) * hurt * 0.2))
   }
-  if (motion)
-    for (let k = 0; k < 34; k++)
-      box(c, (k * 79 + time * 9) % 1280, 710 - ((k * 47 + time * 16) % 660), 3, 3, tint + 'aa')
-  field(s).forEach((b, i) => terrain(c, b, i, s, tint))
+  momentArt(c, s)
+  blocks.forEach((b, i) => terrain(c, b, i, s))
   if (s.rules.hazards)
     map.traps.forEach(([x, y], i) => {
       const beat = trapBeat(s.t, i)
@@ -324,15 +303,25 @@ export function paint(
           )
     })
   for (const a of s.items) {
-    const col = a.gun < 0 ? mint : weapons[a.gun].color
+    if (!a.gun || a.wait > balance.dropWarning) continue
+    const col = a.gun < 0 ? gift(a.gun).color : weapons[a.gun].color
     box(c, a.x - 27, a.y - 6, 54, 6, col)
     if (a.wait) {
-      text(c, a.x, a.y - 10, Math.ceil(a.wait / 60) + 's', cream, 14)
-      continue
+      box(c, a.x - 12, a.y - 100, 24, 98, col + '34')
+      box(c, a.x - 2, a.y - 116, 4, 108, col)
+      ring(c, a.x, a.y - 37, 24, col, 3, -1.57, 4.72 - (a.wait / balance.dropWarning) * 6.28)
+      c.globalAlpha = 0.52
     }
     const y = a.y - 35 + Math.sin(time * 3) * 4
     plate(c, a.x - 24, y - 21, 48, 40, col)
-    if (a.gun < 0) {
+    if (a.gun === GUARD) {
+      for (let j = 0; j < 12; j++) box(c, a.x - 12 + j, y - 11 + 2 * j, 24 - j * 2, 3, col)
+      box(c, a.x - 2, y - 9, 4, 12, cream)
+    } else if (a.gun === FEATHER) {
+      for (let j = 0; j < 10; j++) box(c, a.x - 12 + j * 2, y + 8 - 2 * j, 4 + Math.min(j, 9 - j) * 2, 4, col)
+    } else if (a.gun === SPARK) {
+      for (let j = 0; j < 14; j++) box(c, a.x + 3 - j + (j >= 7 ? 6 : 0), y - 14 + 2 * j, 7, 3, col)
+    } else if (a.gun < 0) {
       box(c, a.x - 4, y - 14, 8, 26, col)
       box(c, a.x - 13, y - 5, 26, 8, col)
     } else {
@@ -343,15 +332,33 @@ export function paint(
       weapon(c, a.gun)
       c.restore()
     }
-    const near = s.players.find(
-      (p) => (secondPrompt || p.id === view) && p.hp && Math.hypot(p.x - a.x, p.y - a.y) < 49,
+    c.globalAlpha = 1
+    const near =
+      !a.wait &&
+      s.players.find((p) => (secondPrompt || p.id === view) && p.hp && Math.hypot(p.x - a.x, p.y - a.y) < 49)
+    const invalid =
+      near && (a.gun === near.gun || a.gun === near.bonus || (a.gun === TONIC && near.hp === balance.hp))
+    const label = invalid
+      ? a.gun === TONIC
+        ? 'Full health'
+        : 'Already equipped'
+      : (near ? (secondPrompt && near.slot === 1 ? secondPrompt : prompt) + '  ·  ' : '') +
+        (near && a.gun < TONIC && near.bonus ? 'Swap · ' : '') +
+        (a.gun === TONIC ? '+' + balance.tonic + ' HP' : a.gun < 0 ? gift(a.gun).name : weapons[a.gun].name) +
+        (near && a.gun !== TONIC ? ' ' + (a.gun < 0 ? gift(a.gun).life : balance.power) / 60 + 's' : '')
+    const overlap = s.players.some((p) => p.hp && Math.abs(a.x - p.x) < 94 && Math.abs(p.y - a.y) < 99)
+    if (overlap && !near) continue
+    const offset = near ? 57 : 0
+    const width = near ? 178 : Math.max(76, Math.min(130, label.length * 9 + 20))
+    const cx = clamp(a.x, width / 2 + 3, 1277 - width / 2)
+    const labelY = Math.max(75, y - 33 - offset)
+    if (
+      !near &&
+      s.players.some((p) => p.hp && Math.abs(cx - p.x) < width / 2 + 20 && labelY >= p.y - 92 && labelY <= p.y + 10)
     )
-    const label =
-      (near ? (secondPrompt && near.slot === 1 ? secondPrompt : prompt) + '  ·  ' : '') +
-      (a.gun < 0 ? '+25 HP' : weapons[a.gun].name)
-    const offset = near ? 50 : 0
-    plate(c, a.x - 65, y - 49 - offset, 130, 22, '#2d3b56')
-    text(c, a.x, y - 33 - offset, label, col, 14, 'center', 125)
+      continue
+    plate(c, cx - width / 2, labelY - 16, width, 22, '#2d3b56')
+    text(c, cx, labelY, label, col, 14, 'center', width - 8)
   }
   if (overtime(s) >= 0) {
     const r = radius(s)
@@ -362,18 +369,10 @@ export function paint(
     c.fill('evenodd')
     ring(c, 640, 366, r, red, 5)
   }
-  for (const m of s.monsters) monster(c, m, time)
+  for (const m of s.monsters) monster(c, m, time, blocks)
   for (const p of s.players) {
     if (!p.hp && !p.dead) continue
-    courier(c, p, time, motion)
-    if (!p.hp) continue
-    const col = colors[p.slot],
-      x = clamp(p.x, 55, 1225),
-      y = Math.max(92, p.y - 73)
-    plate(c, x - 53, y - 15, 106, 23, p.id === view ? cream : col)
-    text(c, x, y + 1, 'P' + (p.slot + 1) + (labels ? '  ' + p.name : ''), col, 14, 'center', 99)
-    box(c, x - 45, y + 5, (90 * p.hp) / 100, 3, col)
-    if (p.id === view) box(c, p.x - 9, p.y + 2, 18, 3, cream)
+    courier(c, p, time, motion && !reduced, blocks)
   }
   for (const b of s.bullets) {
     c.save()
@@ -389,59 +388,62 @@ export function paint(
       v = e.type
     if (t > 1) continue
     c.globalAlpha = Math.min(1, 2 - 2 * t)
-    if (v === 'hit' || v === 'heal' || v === 'item') {
-      const y = e.y - 90 - (motion ? t * 40 : 0)
-      const label = v === 'item' ? weapons[e.value].name : (v === 'heal' ? '+' : '−') + e.value
-      text(c, e.x + 17, y + 2, label, dark, 21)
-      text(c, e.x + 17, y, label, v === 'hit' ? '#ffb6ab' : mint, 20)
-    } else if (motion && v !== 'warning' && v !== 'fire') {
-      if (e.value) ring(c, e.x, e.y - 22, e.value, red, 4)
+    if (v === 'impact' && e.value && t < 0.21) box(c, e.x - e.value, e.y - 7, 2 * e.value, 6, cream)
+    if (v === 'precision' && view === e.owner && t < 0.55) {
+      for (const x of [-1, 1])
+        for (const y of [-1, 1])
+          for (let j = 0; j < 4; j++) {
+            const d = 20 + 3 * j + (motion && !reduced ? t * 16 : 0)
+            box(c, e.x + d * x - 2, e.y - 24 + d * y, 4, 4, j < 2 ? cream : '#ff6688')
+          }
+    } else if (v === 'trail') {
+      c.save()
+      c.translate(e.x, e.y)
+      c.rotate(e.angle)
+      c.globalAlpha *= 1 - t
+      box(c, 0, -2, e.value, 4, '#ff6199')
+      box(c, 0, -1, e.value, 2, cream)
+      c.restore()
+    } else if (v === 'fire' && motion && !reduced) {
+      if (e.value === 0 || e.value === 1 || e.value === 5)
+        box(c, e.x - Math.cos(e.angle) * t * 42, e.y - 24 - Math.sin(t * 3.14) * 28, 6, 3, gold)
+      if (e.value === 2)
+        for (let j = -2; j <= 2; j++)
+          box(
+            c,
+            e.x + Math.cos(e.angle + j * 0.12) * 55,
+            e.y - 24 + Math.sin(e.angle + j * 0.12) * 55 - t * 25,
+            9,
+            9,
+            '#ced4e86a',
+          )
+    } else if (v === 'hit' || v === 'heal' || v === 'item' || v === 'power') {
+      if (v !== 'hit' && motion && !reduced)
+        ring(c, e.x, e.y - 25, 18 + 30 * t, v === 'power' ? gift(e.value).color : mint, 2)
+      const y = Math.max(71, e.y - 107 - (motion && !reduced ? t * 31 : 0))
+      const label =
+        v === 'power'
+          ? gift(e.value).name
+          : v === 'item'
+            ? weapons[e.value].name
+            : (v === 'heal' ? '+' : '−') + e.value
+      text(c, clamp(e.x + 17, 51, 1229), y + 2, label, dark, 21)
+      text(c, clamp(e.x + 17, 51, 1229), y, label, v === 'hit' ? '#ffb6ab' : mint, 20)
+    } else if (motion && !reduced && (v === 'kill' || v === 'impact')) {
+      if (v === 'kill') ring(c, e.x, e.y - 22, 12 + 40 * t, e.value < 0 ? red : e.value < 3 ? '#ff964d' : blue, 4)
       for (let j = 0; j < 8; j++)
-        box(c, e.x + Math.cos(j * 2.4) * t * 39, e.y + Math.sin(j * 2.4) * t * 40 - 16, 4, 5, j % 2 ? cream : gold)
+        box(
+          c,
+          e.x + Math.cos(j * 2.4) * t * 39,
+          e.y + Math.sin(j * 2.4) * t * 40 - 16,
+          4,
+          5,
+          j % 2 ? cream : v === 'kill' && e.value >= 3 ? blue : gold,
+        )
     }
   }
   c.restore()
-  const cell = Math.min(246, 1250 / s.players.length)
-  s.players.forEach((p, i) => {
-    const x = 640 - (s.players.length * cell) / 2 + i * cell,
-      col = colors[p.slot]
-    plate(c, x + 3, 9, cell - 6, 60, p.id === view ? cream : '#465677')
-    text(c, x + 15, 32, 'P' + (p.slot + 1) + '   ' + p.name, col, 18, 'left', cell - 82)
-    text(c, x + cell - 16, 32, '◆ ' + p.wins, gold, 17, 'right')
-    box(c, x + 16, 45, cell - 81, 10, '#27304a')
-    box(c, x + 16, 45, ((cell - 81) * p.hp) / 100, 10, col)
-    text(c, x + cell - 16, 56, p.online ? (p.hp ? String(p.hp) : 'OUT') : 'AWAY', cream, 15, 'right', 46)
-  })
-  for (const p of s.players) {
-    if (!p.hp || (!secondPrompt && p.id !== view)) continue
-    c.save()
-    if (secondPrompt) c.translate(p.slot ? 300 : -300, 0)
-    const w = weapons[p.gun]
-    plate(c, 394, 658, 492, 53, colors[p.slot])
-    text(c, 413, 691, w.name, w.color, 19, 'left')
-    text(
-      c,
-      640,
-      691,
-      p.reload
-        ? 'Reloading…'
-        : w.speed
-          ? p.ammo + ' / ' + (p.reserve < 0 ? '∞' : p.reserve)
-          : p.cd > 0
-            ? 'Recovery'
-            : 'Ready',
-      cream,
-      18,
-    )
-    text(c, 799, 681, 'DASH', mint, 14)
-    box(c, 744, 689, 110, 5, '#465172')
-    box(c, 744, 689, 110 * (1 - p.rest / 60), 5, mint)
-    c.restore()
-  }
-  s.feed.forEach((line, i) => {
-    plate(c, 1024, 81 + 29 * i, 242, 25, '#343d59')
-    text(c, 1145, 99 + 29 * i, line, cream, 15)
-  })
+  hud(c, s, view, labels, !!secondPrompt, cross)
   if (overtime(s) >= -300 && s.phase === 'live') {
     plate(c, 476, 82, 328, 34, red)
     text(
@@ -462,8 +464,16 @@ export function paint(
           : 'Draw  ·  No point'
         : (s.leaders.length ? 'Tiebreak' : 'Round ' + s.round) + '    /    ' + Math.ceil(s.frames / 60)
     plate(c, 382, 282, 516, 135, gold)
+    if (win) {
+      c.save()
+      c.translate(640, 264)
+      crest(c, 0, -24, 1 + Math.sin(time * 6) * 0.06, time * 0.75)
+      const side = +(win.skin >= 3)
+      hero(c, side, win.skin % 3, side, time, { glory: 1, lean: -0.1 })
+      c.restore()
+    }
     text(c, 640, 319, s.phase === 'result' ? 'ROUND COMPLETE' : map.name.toUpperCase(), tint, 19)
-    text(c, 640, 365, title, cream, 36)
+    text(c, 640, 365, title, cream, 36, 'center', 484)
     text(
       c,
       640,

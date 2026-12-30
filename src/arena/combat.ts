@@ -1,4 +1,7 @@
-import { effect, equip, FIRE, prize, random, RELOAD, TAKE, type Match, type Monster, type Player } from './model.ts'
+import { balance } from './balance.ts'
+import { blade, contact } from './strike.ts'
+export { pickups } from './drops.ts'
+import { effect, equip, FIRE, random, RELOAD, type Match, type Monster, type Player } from './model.ts'
 import { stops, type Block } from './maps.ts'
 import { weapons } from './weapons.ts'
 import { clamp, trace } from './move.ts'
@@ -6,15 +9,25 @@ import { clamp, trace } from './move.ts'
 type Target = Player | Monster
 export type Hit = { target: Target; source: number; amount: number; kick: number; cause: string }
 export function hurt(s: Match, hits: Hit[]) {
-  for (const { target: p, source, amount, kick, cause } of hits) {
+  for (let { target: p, source, amount, kick, cause } of hits) {
     if (!p.hp) continue
+    if ('slot' in p && p.shield && cause !== 'Fall' && cause !== 'Tide') {
+      const n = Math.min(amount, p.shield)
+      p.shield -= n
+      if (!p.shield) p.bonus = p.bonusUntil = 0
+      effect(s, p, 'impact', 0, p.id)
+      if (n === amount) continue
+      amount -= n
+    }
     const dealer = s.players.find((a) => a.id === source),
       damage = Math.min(p.hp, amount)
     p.hp -= damage
     p.hurt = 9
-    effect(s, p, 'hit', damage)
+    effect(s, p, 'hit', damage, source)
+    if (cause === weapons[3].name) effect(s, p, 'precision', damage, source)
+    if ('slot' in p) p.flinch = Math.sign(kick)
     if (!('slot' in p)) {
-      if (!p.hp) effect(s, p, 'kill')
+      if (!p.hp) effect(s, p, 'kill', -1 - p.kind)
       continue
     }
     if (dealer) {
@@ -31,87 +44,75 @@ export function hurt(s: Match, hits: Hit[]) {
       const killer = p.credit ? s.players.find((a) => a.id === p.attacker) : undefined
       if (killer) killer.kills++
       p.dead = 32
-      effect(s, p, 'kill')
+      effect(s, p, 'kill', p.skin, p.id)
+      equip(p, 0)
+      p.bonus = p.shield = p.bonusUntil = p.until = 0
+      s.feedAt.unshift(s.t)
+      s.feedAt.length = Math.min(3, s.feedAt.length)
       s.feed.unshift((killer ? 'P' + (killer.slot + 1) + '  /  ' : '') + cause + '  ›  P' + (p.slot + 1))
       s.feed.length = Math.min(3, s.feed.length)
     }
   }
 }
-export function pickups(s: Match, buttons: Map<number, number>) {
-  for (const [i, item] of s.items.entries()) {
-    if (item.wait) {
-      if (!--item.wait && item.gun >= 0) item.gun = prize(s, i)
-      continue
-    }
-    let best = Infinity,
-      win: Player | undefined
-    // Nearest center, then rotating priority for exact ties.
-    for (let j = 0; j < s.players.length; j++) {
-      const p = s.players[(s.t + s.round + j) % s.players.length]
-      if (!p.hp || !(buttons.get(p.id)! & TAKE) || p.wind || (item.gun < 0 && p.hp >= 100)) continue
-      const d = (p.x - item.x) ** 2 + (p.y - item.y) ** 2
-      if (d <= 49 ** 2 && d < best) {
-        best = d
-        win = p
-      }
-    }
-    if (!win) continue
-    if (item.gun < 0) {
-      const hp = Math.min(25, 100 - win.hp)
-      win.hp += hp
-      effect(s, win, 'heal', hp)
-    } else {
-      equip(win, item.gun)
-      win.cd = Math.max(win.cd, 10)
-      effect(s, win, 'item', item.gun)
-    }
-    item.wait = (item.gun < 0 ? 990 : 660) + (s.rules.party ? Math.floor(random(s) * 241) : 0)
-  }
-}
 function breakable(s: Match, b: Block, i: number, d: number) {
   if (b.kind === 'crate' && !s.broken.includes(i)) {
     s.wear[i] = (s.wear[i] || 0) + d
-    if (s.wear[i] >= 70) s.broken.push(i)
+    if (s.wear[i] >= balance.crate) s.broken.push(i)
   }
 }
 export function sight(blocks: Block[], x: number, y: number, dx: number, dy: number) {
   return blocks.every((b) => !stops(b) || trace(x, y, dx, dy, b.x, b.y, b.w, b.h) === Infinity)
 }
 function swing(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
-  const w = weapons[p.gun]
-  const within = (dx: number, dy: number) => {
-    const d = Math.hypot(dx, dy)
-    return d <= w.range && (d < 16 || dx * Math.cos(p.angle) + dy * Math.sin(p.angle) >= d * Math.cos(w.spread))
-  }
-  let contact = false
-  function check(a: Target) {
-    if (!a.hp || p === a || ('warn' in a && a.warn)) return
-    const dx = a.x - p.x,
-      dy = a.y - p.y
-    if (within(dx, dy) && sight(blocks, p.x, p.y - 22, dx, dy)) {
-      hits.push({ target: a, source: p.id, amount: w.damage, kick: Math.sign(dx) * w.kick, cause: w.name })
-      contact = true
+  const w = weapons[p.gun],
+    frame = w.active - p.active
+  // Sample the swept blade between poses. One player, creature or crate can only be struck once.
+  for (let j = frame && p.gun !== 7 ? 1 : 3; j <= 3; j++) {
+    const path = blade(p, frame - 1 + j / 3, blocks)
+    const key = 100000000 + path.index
+    if (path.index >= 0 && !p.struck.includes(key)) {
+      p.struck.push(key)
+      breakable(s, blocks[path.index], path.index, p.gun === 6 ? balance.crate : w.damage)
+      effect(s, { x: path.x + path.dx, y: path.y + path.dy }, 'impact')
     }
+    function test(a: Target) {
+      if (a === p || !a.hp || ('warn' in a && a.warn) || p.struck.includes(a.id) || !contact(path, a)) return
+      const dx = a.x - p.x,
+        dy = a.y - p.y
+      if (!sight(blocks, path.x, path.y, dx, dy)) return
+      if (!p.struck.some((v) => v < 100000000)) p.hits++
+      p.struck.push(a.id)
+      hits.push({
+        target: a,
+        source: p.id,
+        amount: w.damage,
+        kick: Math.sign(dx) * (w.kick + (p.gun === 7 && Math.hypot(dx, dy) > 125 ? 3 : 0)),
+        cause: w.name,
+      })
+    }
+    s.players.forEach(test)
+    s.monsters.forEach(test)
   }
-  s.players.forEach(check)
-  s.monsters.forEach(check)
-  blocks.forEach((b, i) => {
-    if (b.w && b.kind === 'crate' && within(b.x + b.w / 2 - p.x, b.y + 22 - p.y + 22)) breakable(s, b, i, w.damage)
-  })
-  if (contact) p.hits++
 }
 function fire(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
   const w = weapons[p.gun]
   p.flash = w.speed ? 5 : 10
-  effect(s, p, 'fire', p.gun, p.id)
+  effect(s, p, 'fire', p.gun, p.id, p.angle)
   p.shots += w.pellets
   if (!w.speed) {
+    p.active = w.active
+    p.struck = []
     swing(s, p, blocks, hits)
     return
   }
   p.ammo--
+  if (!p.ammo && p.reserve) p.reload = w.reload
   for (let n = 0; n < w.pellets && s.bullets.length < 96; n++) {
-    const a = p.angle + w.spread * (w.pellets > 1 ? (2 * n) / (w.pellets - 1) - 1 : w.spread ? random(s) * 2 - 1 : 0)
+    const a =
+      p.angle +
+      w.spread *
+        (p.gun === 1 ? 0.28 + (0.72 * p.heat) / 40 : 1) *
+        (w.pellets > 1 ? (2 * n) / (w.pellets - 1) - 1 : w.spread ? random(s) * 2 - 1 : 0)
     // Sweep the first step all the way from the hand through the muzzle.
     s.bullets.push({
       id: ++s.serial,
@@ -125,50 +126,62 @@ function fire(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
     })
   }
 }
-function reload(p: Player) {
-  const w = weapons[p.gun]
-  if (!p.reserve) {
-    if (!p.ammo && w.speed) equip(p, 0)
-    return
+export function expire(p: Player, t: number) {
+  if (p.bonus && p.bonusUntil <= t) p.shield = p.bonus = p.bonusUntil = 0
+  if (p.gun && t >= p.until && !p.active && !p.burst && !(p.gun === 3 && p.wind > 0 && p.wind <= 4)) {
+    equip(p, 0)
   }
-  if (p.ammo < w.capacity) p.reload = w.reload
 }
 export function weaponStep(s: Match, p: Player, bits: number, blocks: Block[], hits: Hit[]) {
   if (p.flash) p.flash--
   if (p.cd > 0) p.cd--
-  else if (!(bits & FIRE)) p.cd = 0
+  if (p.heat) p.heat--
+  if (p.queued) p.queued--
+  if (bits & FIRE && Math.max(p.cd, p.reload) <= balance.tap) p.queued = balance.tap + 1
+  if (p.active) {
+    if (--p.active) swing(s, p, blocks, hits)
+    else expire(p, s.t)
+    return
+  }
   if (p.wind) {
-    if (!--p.wind) fire(s, p, blocks, hits)
+    if (!--p.wind) {
+      fire(s, p, blocks, hits)
+      expire(p, s.t)
+    }
     return
   }
   if (p.burst) {
     if (!--p.burst) {
       fire(s, p, blocks, hits)
       if (p.ammo && p.ammo % 3 === 1) p.burst = 4
-    }
-    return
-  }
-  if (p.reload) {
-    if (!--p.reload) {
-      const n = Math.min(weapons[p.gun].capacity - p.ammo, p.reserve < 0 ? 100 : p.reserve)
-      p.ammo += n
-      if (p.reserve > 0) p.reserve -= n
+      expire(p, s.t)
     }
     return
   }
   const w = weapons[p.gun]
-  if ((bits & RELOAD || !p.ammo) && w.speed && p.ammo < w.capacity && p.cd <= 0) {
-    reload(p)
+  if (w.speed && !p.ammo && !p.reserve) {
+    equip(p, 0)
     return
   }
-  if (!(bits & FIRE) || p.cd > 0) return
-  p.cd = Math.max(-0.9, p.cd) + w.interval
+  if (p.reload) {
+    if (--p.reload) return
+    const n = Math.min(w.capacity - p.ammo, p.reserve < 0 ? w.capacity : p.reserve)
+    p.ammo += n
+    if (p.reserve > 0) p.reserve -= n
+  } else if (w.speed && p.reserve && p.ammo < w.capacity && (bits & RELOAD || !p.ammo)) {
+    p.reload = w.reload
+    return
+  }
+  if (p.cd > 0 || (!(bits & FIRE) && !p.queued)) return
+  p.cd = w.interval
+  p.queued = 0
   if (w.wind) {
     p.wind = w.wind
     effect(s, p, 'warning')
     return
   }
   fire(s, p, blocks, hits)
+  if (p.gun === 1) p.heat = Math.min(40, p.heat + 10)
   if (w.burst > 1 && p.ammo) p.burst = 4
 }
 export function projectiles(s: Match, blocks: Block[], old: Block[], hits: Hit[]) {
@@ -202,13 +215,20 @@ export function projectiles(s: Match, blocks: Block[], old: Block[], hits: Hit[]
     }
     s.players.forEach(test)
     s.monsters.forEach(test)
+    if (b.gun === 3) effect(s, b, 'trail', Math.round(step * Math.min(first, 1)), b.owner, Math.atan2(dy, dx))
     b.x += dx * Math.min(first, 1)
     b.y += dy * Math.min(first, 1)
     b.left -= step
     if (target) {
       const p = s.players.find((a) => a.id === b.owner)
       if (p) p.hits++
-      hits.push({ target, source: b.owner, amount: w.damage, kick: w.kick * Math.sign(dx), cause: w.name })
+      hits.push({
+        target,
+        source: b.owner,
+        amount: b.gun === 2 ? Math.round(w.damage * clamp(1.45 - (w.range - b.left) / w.range, 0.5, 1)) : w.damage,
+        kick: w.kick * Math.sign(dx),
+        cause: w.name,
+      })
     } else if (index >= 0) {
       effect(s, b, 'impact')
       breakable(s, blocks[index], index, w.damage)

@@ -1,3 +1,4 @@
+import { FEATHER, SPARK, balance } from './balance.ts'
 import { solid, type Block } from './maps.ts'
 import { L, R, JUMP, DASH, DROP, type Intent, type Player } from './model.ts'
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
@@ -5,7 +6,8 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[]) {
   const { bits, angle } = input,
     pressed = bits & ~p.last
   p.last = bits
-  if (!p.wind) p.angle = angle
+  if (!p.active && (!p.wind || (p.gun === 3 && p.wind > 4))) p.angle = angle
+  if (p.flair) p.flair--
   const dir = Number(!!(bits & R)) - Number(!!(bits & L))
   if (p.rest) p.rest--
   if (p.land) p.land--
@@ -27,13 +29,20 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[]) {
     p.grace = 6
     p.air = true
   } else if (p.grace) p.grace--
-  if (p.buffer && (p.grace || p.air) && !p.dash) {
-    if (!p.grace) p.air = false
+  if (p.buffer && (p.grace || p.air || p.bonus === FEATHER) && !p.dash) {
+    if (!p.grace && !p.air) {
+      p.bonus = p.bonusUntil = 0
+      p.flair = 18
+    } else if (!p.grace) p.air = false
     p.buffer = p.grace = p.land = 0
     p.ground = -1
     p.dy = -12.4
   }
-  if (pressed & DASH && !p.rest) {
+  if (pressed & DASH && (!p.rest || (p.bonus === SPARK && p.rest <= 60 - balance.dashGap))) {
+    if (p.rest) {
+      p.bonus = p.bonusUntil = 0
+      p.flair = 10
+    }
     p.dash = 8
     p.rest = 60
     p.dx = 15 * (dir || Math.sign(Math.cos(angle)) || 1)
@@ -47,7 +56,8 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[]) {
     p.dy = Math.min(15, p.dy + (!(bits & JUMP) && p.dy < 0 ? 1.15 : 0.49))
   }
   const x = p.x
-  p.x = clamp(x + p.dx, 15, 1265)
+  const step = p.gun === 6 && p.wind === 1 && !p.dash ? Math.round(Math.cos(p.angle) * balance.pickStep) : 0
+  p.x = clamp(x + p.dx + step, 15, 1265)
   for (const b of blocks) {
     if (!b.w || !solid(b) || p.y <= b.y || p.y - 43 >= b.y + b.h) continue
     if (x + 14 <= b.x && p.x + 14 > b.x) {

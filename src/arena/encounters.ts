@@ -1,3 +1,6 @@
+import { balance } from './balance.ts'
+import { age } from './moments.ts'
+import { ray } from './strike.ts'
 import { effect, overtime, radius, random, type Match, type Monster } from './model.ts'
 import { solid, stages, type Block } from './maps.ts'
 import { clamp } from './move.ts'
@@ -7,15 +10,15 @@ export const trapBeat = (t: number, i: number) => (t + i * 135) % 270
 export function dangers(s: Match, hits: Hit[]) {
   for (const p of s.players) {
     if (!p.hp) continue
-    if (p.y > 757) hits.push({ target: p, amount: 100, source: 0, kick: 0, cause: 'Fall' })
+    if (p.y > 757) hits.push({ target: p, amount: p.hp, source: 0, kick: 0, cause: 'Fall' })
     if (overtime(s) > 0 && s.t % 10 === 0 && (radius(s) === 0 || Math.hypot(p.x - 640, p.y - 388) > radius(s)))
-      hits.push({ target: p, amount: 8, source: 0, kick: 0, cause: 'Tide' })
+      hits.push({ target: p, amount: balance.tideDamage, source: 0, kick: 0, cause: 'Tide' })
     if (s.rules.hazards)
       stages[s.map].traps.forEach(([x, y], i) => {
         const beat = trapBeat(s.t, i)
         if (beat === 198 && p === s.players.find((a) => a.hp)) effect(s, { x, y }, 'warning')
         if (beat >= 252 && beat % 9 === 0 && Math.abs(x - p.x) < 44 && p.y > y - 58 && p.y <= y + 8)
-          hits.push({ target: p, source: 0, amount: 12, kick: p.x < x ? -6 : 6, cause: 'Blades' })
+          hits.push({ target: p, source: 0, amount: 16, kick: p.x < x ? -6 : 6, cause: 'Blades' })
       })
   }
 }
@@ -43,6 +46,9 @@ function spawn(s: Match) {
     target: 0,
     lock: 0,
     warn: 66,
+    start: 0,
+    strike: 0,
+    reach: 0,
     wind: 0,
     attack: 0,
     cd: 0,
@@ -80,6 +86,10 @@ function choose(s: Match, m: Monster, blocks: Block[]) {
   }
   return target
 }
+// Ground-relative shock front ends at the first solid obstruction on each side.
+export function shock(m: Monster, blocks: Block[]) {
+  return [ray(blocks, m.x, m.y - 22, Math.PI, 118).dist, ray(blocks, m.x, m.y - 22, 0, 118).dist]
+}
 export function encounters(s: Match, blocks: Block[], hits: Hit[]) {
   if (!s.rules.monsters) return
   if (overtime(s) < -66 && s.t >= s.nextSpawn && s.monsters.length < 2) spawn(s)
@@ -91,7 +101,7 @@ export function encounters(s: Match, blocks: Block[], hits: Hit[]) {
     if (m.hurt) m.hurt--
     if (m.cd) m.cd--
     m.life--
-    const p = choose(s, m, blocks)
+    const p = (m.wind || m.attack ? s.players.find((a) => a.id === m.target) : undefined) ?? choose(s, m, blocks)
     if (!p) continue
     const dx = p.x - m.x,
       dy = p.y - m.y,
@@ -99,20 +109,65 @@ export function encounters(s: Match, blocks: Block[], hits: Hit[]) {
       fly = m.kind === 1,
       heavy = m.kind === 2
     if (m.wind) {
-      if (!--m.wind) m.attack = heavy ? 1 : fly ? 24 : 15
-      else continue
+      if (--m.wind) continue
+      m.attack = heavy ? 1 : Math.max(1, Math.ceil(m.reach / 11))
     }
-    if (!m.attack) {
-      m.angle = Math.atan2(dy, dx)
-      if (!m.cd && d < (fly ? 264 : heavy ? 109 : 149) && sight(blocks, m.x, m.y - 22, dx, dy)) {
-        m.wind = heavy ? 44 : fly ? 33 : 23
-        effect(s, m, 'warning')
-        continue
+    if (m.attack) {
+      const reach = heavy ? 118 : Math.min(11, m.reach)
+      const distance = heavy ? 0 : ray(blocks, m.x, m.y - 22, m.angle, reach, 15).dist
+      m.x += Math.cos(m.angle) * distance
+      m.y += Math.sin(m.angle) * distance
+      m.reach -= distance
+      const [left, right] = heavy ? shock(m, blocks) : [0, 0]
+      let hit = false
+      for (const a of s.players) {
+        const x = a.x - m.x,
+          y = a.y - m.y
+        if (
+          !a.hp ||
+          !(heavy ? x >= -left && x <= right && Math.abs(y) < 30 : Math.hypot(x, y) <= 36) ||
+          !sight(blocks, m.x, m.y - 22, x, y)
+        )
+          continue
+        hits.push({
+          target: a,
+          amount: heavy ? 33 : fly ? 19 : 24,
+          kick: x < 0 ? -7 : 7,
+          source: 0,
+          cause: monsterNames[m.kind],
+        })
+        hit = true
       }
+      if (heavy) effect(s, { x: m.x + (right - left) / 2, y: m.y }, 'impact', (right + left) / 2)
+      if (!--m.attack || hit || distance < reach) {
+        m.attack = 0
+        m.cd = 90
+        m.vy = m.vx = 0
+      }
+      continue
     }
-    const speed = m.attack ? (heavy ? 0 : 11) : heavy ? 1.35 : 2.6
-    m.vx = fly ? Math.cos(m.angle) * speed : Math.sign(m.attack ? Math.cos(m.angle) : dx) * speed
-    if (fly) m.vy = m.attack ? Math.sin(m.angle) * speed : clamp((dy + Math.sin(s.t * 0.08) * 32 - 80) * 0.05, -3, 3)
+    if (m.cd > 64 || m.hurt > 5) continue
+    m.angle = fly ? Math.atan2(dy, dx) : dx < 0 ? Math.PI : 0
+    const clear = !s.moment || (age(s) > 30 && !(s.map === 1 && age(s) > 110 && age(s) < 210))
+    if (
+      !m.cd &&
+      clear &&
+      d < (fly ? 264 : heavy ? 109 : 149) &&
+      (fly || (Math.abs(dy) < 30 && m.vy === 0)) &&
+      sight(blocks, m.x, m.y - 22, dx, dy)
+    ) {
+      m.wind = warnings[m.kind]
+      m.start = s.t
+      m.strike = ++s.serial
+      const length = fly ? Math.min(264, d + 20) : 165
+      m.reach = heavy ? 118 : ray(blocks, m.x, m.y - 22, m.angle, length, 15).dist
+      m.reach = heavy ? 118 : Math.min(m.reach, traceEdge(m))
+      effect(s, m, 'danger', m.kind)
+      continue
+    }
+    const speed = heavy ? 1.35 : 2.6
+    m.vx = fly ? Math.cos(m.angle) * speed : Math.sign(dx) * speed
+    if (fly) m.vy = clamp((dy + Math.sin(s.t * 0.08) * 32 - 80) * 0.05, -3, 3)
     else m.vy = Math.min(14, m.vy + 0.5)
     const y = m.y
     m.x = clamp(m.x + m.vx, 17, 1263)
@@ -132,30 +187,17 @@ export function encounters(s: Match, blocks: Block[], hits: Hit[]) {
         m.vy = 0
       }
     }
-    if (m.attack) {
-      let hit = false
-      for (const a of s.players) {
-        if (
-          a.hp &&
-          Math.hypot(a.x - m.x, a.y - m.y) < (heavy ? 118 : 40) &&
-          sight(blocks, m.x, m.y - 22, a.x - m.x, a.y - m.y)
-        ) {
-          hits.push({
-            target: a,
-            amount: heavy ? 26 : fly ? 14 : 18,
-            kick: a.x < m.x ? -7 : 7,
-            source: 0,
-            cause: monsterNames[m.kind],
-          })
-          hit = true
-        }
-      }
-      if (!--m.attack || hit) {
-        m.attack = 0
-        m.cd = 90
-        m.vy = 0
-        if (heavy) effect(s, m, 'impact', 118)
-      }
-    }
   }
+}
+export const warnings = [27, 35, 45]
+function traceEdge(m: Monster) {
+  const x = Math.cos(m.angle),
+    y = Math.sin(m.angle)
+  return Math.max(
+    0,
+    Math.min(
+      x < 0 ? (17 - m.x) / x : (1263 - m.x) / (x || 1e-6),
+      y < 0 ? (112 - m.y) / y : (675 - m.y) / (y || 1e-6),
+    ),
+  )
 }

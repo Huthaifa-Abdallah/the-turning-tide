@@ -114,7 +114,7 @@ const modeTitles={coop:'Adventure',race:'Race',arena:'Laser arena'}
 const objectives={duel:'First to 5 knockouts',rush:'First to 7 shards',crown:'Control the platform alone for 15 seconds'}
 const score=(s:State,i:number)=>scene(s).arena==='crown'?(s.flags['score'+i]/60).toFixed(1)+'s':String(s.flags['score'+i])
 const option=(k:string,d:number)=>Math.max(0,Math.min(100,Number(read(k)??d)))
-const prefs={shake:read('shake')==='true',stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
+const prefs={reduced:read('reduced')==='true',shake:read('shake')==='true',stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
 function volume(){
  setMix({master:prefs.master,music:prefs.music,effects:prefs.effects,muted})
  document.body.classList.toggle('still',!prefs.motion)
@@ -128,12 +128,12 @@ function music(){
 }
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
- const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
+ const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake'|'reduced',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('reduced','Reduced Arena effects')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }
- for(const key of ['labels','contrast','motion','stats','shake'] as const){
+ for(const key of ['labels','contrast','motion','stats','shake','reduced'] as const){
   $(key).onchange=()=>{prefs[key]=($(key) as HTMLInputElement).checked;save(key,String(prefs[key]));volume()}
  }
  $('binds').onclick=()=>rebinds(options)

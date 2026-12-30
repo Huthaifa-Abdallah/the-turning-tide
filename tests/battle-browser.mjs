@@ -22,6 +22,8 @@ async function open(url = root) {
     console.error(e.message)
   })
   await p.addInitScript(() => {
+    localStorage.setItem('tide-contrast', 'true')
+    localStorage.setItem('tide-reduced', 'true')
     window.sent = []
     window.WebSocket = class extends WebSocket {
       constructor(...a) {
@@ -72,9 +74,11 @@ try {
   await a.click('#ar-start')
   await Promise.all([a, b].map((p) => p.waitForFunction(() => window.frame.phase === 'live')))
   assert.ok(await a.evaluate(() => document.body.classList.contains('still')))
+  assert.ok(await a.evaluate(() => document.body.classList.contains('clear')))
   const aim = async () => {
     const box = await a.locator('#game canvas').boundingBox()
-    await a.mouse.move(box.x + (box.width * 584) / 1280, box.y + (box.height * 128) / 720)
+    const scale = Math.min(box.width / 1280, box.height / 720)
+    await a.mouse.move(box.x + box.width / 2 - 56 * scale, box.y + box.height / 2 - 232 * scale)
     await a.evaluate(() => (window.sent.length = 0))
     await a.mouse.down()
     await a.waitForFunction(() =>
@@ -85,6 +89,9 @@ try {
   await aim()
   await a.setViewportSize({ width: 1080, height: 690 })
   await aim()
+  await a.evaluate(() => (document.body.style.zoom = '125%'))
+  await aim()
+  await a.evaluate(() => (document.body.style.zoom = ''))
   await a.click('#screen')
   await a.waitForFunction(() => !!document.fullscreenElement)
   await aim()
@@ -97,6 +104,16 @@ try {
   assert.ok(await a.evaluate(() => window.sent.every((f) => !(f[1] & 128))))
   await a.mouse.up()
   await a.click('#ok')
+  await a.mouse.down()
+  await a.evaluate(() => {
+    window.dispatchEvent(new Event('blur'))
+    window.sent = []
+  })
+  await a.waitForFunction(() => window.sent.length > 4)
+  assert.ok(await a.evaluate(() => window.sent.every((f) => !(f[1] & 128))))
+  await a.mouse.up()
+  await a.keyboard.press('r')
+  await a.waitForFunction(() => window.sent.some((f) => f[1] & 32))
   await a.keyboard.down('d')
   await b.waitForFunction(() => window.frame.players[0][11] > 140)
   await a.keyboard.up('d')
@@ -117,7 +134,13 @@ try {
   await b.waitForFunction(() =>
     window.sent.some(([n, bits, angle]) => bits & 128 && Math.abs(angle - Math.PI) < 0.01),
   )
-  await b.evaluate(() => (window.pad.buttons[7].pressed = false))
+  await b.evaluate(() => {
+    window.pad.buttons[7].pressed = false
+    window.pad.buttons[3].pressed = true
+  })
+  await b.waitForFunction(() => window.sent.some((f) => f[1] & 32))
+  await b.evaluate(() => (window.pad.buttons[3].pressed = false))
+  await shot(b, 'controller')
   console.log(
     'Online mouse, resize, fullscreen, reduced motion, shared skins, controller, menu release, remote movement and reconnect passed',
   )
@@ -145,7 +168,10 @@ try {
   await a.waitForTimeout(3450)
   await a.keyboard.down('d')
   await a.evaluate(() => (window.pad.buttons[7].pressed = true))
+  await a.mouse.move(475, 400)
+  await a.mouse.down()
   await a.waitForTimeout(700)
+  await a.mouse.up()
   await a.keyboard.up('d')
   await shot(a, 'local')
   await a.evaluate(() => (window.pad.buttons[7].pressed = false))

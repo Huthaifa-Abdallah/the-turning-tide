@@ -29,6 +29,7 @@ async function connect(type, fields = {}) {
   ws.on('message', (data) => {
     const m = JSON.parse(data)
     if (m.type === 'seat') p.seat = m
+    if (m.type === 'pong') p.rtt = performance.now() - m.at
     if (m.type === 'error') p.error = m.reason
     if (m.type === 'frame') {
       p.s = unpack(m)
@@ -71,7 +72,7 @@ try {
   const send = (p, n, bits, epoch = p.s.epoch) =>
     p.send('input', { frames: [[n, bits, 0]], epoch, hp: 5000, damage: 999, wins: 12 })
   send(a, 1, 2, old)
-  send(a, 2, 512)
+  send(a, 2, 1024)
   send(a, 3, 2 ** 16)
   send(e, 1, 2)
   a.send('rules', { rules: { map: 4 } })
@@ -79,7 +80,7 @@ try {
   assert.equal(a.s.rules.map, 1)
   assert.equal(a.acks[1], 0)
   assert.equal(e.acks[5], 0)
-  assert.equal(a.s.players[0].hp, 100)
+  assert.equal(a.s.players[0].hp, 150)
   assert.equal(a.s.players[0].wins, 0)
   const replacement = await connect('resume', { id, token: b.seat.token })
   await until(() => b.ws.readyState === 3, 'old socket closed')
@@ -110,6 +111,15 @@ try {
     Math.round(elapsed[30]),
     Math.round(elapsed[56]),
   )
+  const rtts = []
+  for (let i = 0; i < 20; i++) {
+    a.rtt = null
+    a.send('ping', { at: performance.now() })
+    await until(() => a.rtt !== null, 'echo')
+    rtts.push(a.rtt)
+  }
+  rtts.sort((a, b) => a - b)
+  console.log('Local WebSocket ping/pong ms median / p95', rtts[10].toFixed(2), rtts[18].toFixed(2))
   a.ws.terminate()
   await until(() => c.s.host === 2, 'host transfer')
   const host = await connect('resume', { id, token: a.seat.token })
@@ -119,7 +129,7 @@ try {
   assert.ok(host.s.monsters[0].warn > 0)
   for (const p of [host, c, d]) p.send('leave')
   await until(() => e.s.phase === 'countdown' && e.s.round === 2, 'late player enters next round')
-  assert.equal(e.s.players.find((v) => v.id === 5).hp, 100)
+  assert.equal(e.s.players.find((v) => v.id === 5).hp, 150)
   e.send('leave')
   await until(() => replacement.s.phase === 'final', 'forfeit')
   assert.equal(replacement.s.winner, 2)
@@ -128,7 +138,7 @@ try {
   for (let i = 0; i < 3; i++) newcomers.push(await connect('join', { id }))
   replacement.send('rematch')
   await until(() => f.s.phase === 'countdown', 'rematch')
-  assert.ok(f.s.players.every((v) => v.wins === 0 && v.hp === 100))
+  assert.ok(f.s.players.every((v) => v.wins === 0 && v.hp === 150))
   const five = [replacement, f, ...newcomers]
   await until(() => five.every((p) => p.s.phase === 'live' && p.s.players.length === 5), 'five live players')
   for (const p of five) p.airborne.clear()

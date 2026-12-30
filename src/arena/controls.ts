@@ -6,26 +6,34 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
   let cursor: number[] | null = null,
     shoot = false,
     tap = false,
+    cancel = false,
     padCycle = false,
+    usingPad = false,
     blocked = true
   const open = () => active() && !(el('panel') as HTMLDialogElement).open && !document.hidden
-  function clear() {
+  function unpoint() {
     shoot = tap = false
+    cancel = true
     cursor = null
+    document.body.classList.remove('aiming')
+  }
+  function clear() {
+    unpoint()
     blocked = true
     release()
-    document.body.classList.remove('aiming')
   }
   const pointer = (e: PointerEvent) => {
     if (!open()) return
     const b = canvas.getBoundingClientRect(),
-      x = ((e.clientX - b.left) * 1280) / b.width,
-      y = ((e.clientY - b.top) * 720) / b.height
+      scale = Math.min(b.width / 1280, b.height / 720),
+      x = 640 + (e.clientX - b.left - b.width / 2) / scale,
+      y = 360 + (e.clientY - b.top - b.height / 2) / scale
     if (x < 0 || x > 1280 || y < 0 || y > 720) {
-      clear()
+      unpoint()
       return
     }
     cursor = [x, y]
+    usingPad = false
     document.body.classList.add('aiming')
     if (!(e.buttons & 1)) shoot = false
   }
@@ -33,6 +41,7 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
   canvas.addEventListener('pointerdown', (e) => {
     if (!open()) return
     pointer(e)
+    if (!cursor) return
     if (e.button === 0) {
       e.preventDefault()
       shoot = tap = true
@@ -49,7 +58,7 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
   })
   for (const event of ['pointercancel', 'pointerleave'])
     canvas.addEventListener(event, () => {
-      if (active()) clear()
+      if (active()) unpoint()
     })
   canvas.addEventListener('lostpointercapture', () => {
     shoot = false
@@ -67,6 +76,7 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
       if (!e.repeat) cycle()
       return
     }
+    usingPad = false
     if (!owner(e.code) && !['KeyR', 'ShiftLeft', 'KeyU'].includes(e.code)) return
     e.preventDefault()
     if (!e.repeat) {
@@ -76,7 +86,7 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
   })
   const down = (k: string) => !owner(k) && (held.has(k) || taps.has(k))
   function read(s: Match, p: Player, local: boolean) {
-    if (!open()) return { angle: p.angle, bits: 0 }
+    if (!open()) return { angle: p.angle, bits: cancel ? 512 : 0 }
     const second = local && p.slot === 1
     const pad = pads()[0],
       controller = (!local || second) && pad
@@ -98,6 +108,7 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
       const m = padMask(controller)
       const [x, y] = stick(controller.axes[2] || 0, controller.axes[3] || 0)
       const fire = controller.buttons[7]?.pressed
+      if (m || fire || x || y) usingPad = true
       if (!m && !fire) blocked = false
       if (!blocked)
         bits |=
@@ -126,13 +137,16 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
         if (target) angle = Math.atan2(target.y - p.y, target.x - p.x)
       }
     }
+    if (cancel) bits |= 512
     return { bits, angle }
   }
   return {
     read,
     clear,
     cursor: () => cursor,
+    controllerActive: () => usingPad && !!pads()[0],
     consume: () => {
+      cancel = false
       taps.clear()
       tap = false
       const pressed = !!pads()[0]?.buttons[5]?.pressed

@@ -1,3 +1,4 @@
+import { balance, TONIC } from '../src/arena/balance.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -149,15 +150,15 @@ test('Pistol reload, cooldown and magazine', () => {
     p = s.players[0]
   const go = (bits: number) => weaponStep(s, p, bits, [], [])
   go(FIRE)
-  for (let i = 0; i < 16; i++) go(FIRE)
-  assert.equal(p.ammo, 11)
+  for (let i = 0; i < 13; i++) go(FIRE)
+  assert.equal(p.ammo, 13)
   go(FIRE)
-  assert.equal(p.ammo, 10)
+  assert.equal(p.ammo, 12)
   for (let i = 0; i < 17; i++) go(0)
   go(RELOAD)
-  assert.equal(p.reload, 61)
-  for (let i = 0; i < 61; i++) go(FIRE)
-  assert.equal(p.ammo, 12)
+  assert.equal(p.reload, 36)
+  for (let i = 0; i < 36; i++) go(0)
+  assert.equal(p.ammo, 14)
 })
 test('Manual discard or exhausted reserves brings back pistol, swinging cannot cancel recovery', () => {
   const s = game()
@@ -171,7 +172,7 @@ test('Manual discard or exhausted reserves brings back pistol, swinging cannot c
   a.ammo = a.reserve = a.cd = 0
   advance(s, 1)
   assert.equal(a.gun, 0)
-  assert.equal(a.ammo, 12)
+  assert.equal(a.ammo, 14)
 })
 test('A complete match rotates through maps and awards the most rounds', () => {
   const s = game(3)
@@ -223,7 +224,7 @@ for (const [i, w] of weapons.entries())
       hits.reduce((n, h) => n + h.amount, 0),
       w.damage * w.pellets * w.burst,
     )
-    assert.ok(w.damage * w.pellets * w.burst < 100)
+    assert.ok(w.damage * w.pellets * w.burst < balance.hp)
   })
 test('Moving brass and thin cover stop a sniper round even inside the muzzle', () => {
   for (const vx of [0, -4]) {
@@ -239,9 +240,10 @@ test('Moving brass and thin cover stop a sniper round even inside the muzzle', (
 })
 test('A contested tonic has one owner, caps health and goes on cooldown', () => {
   const s = game(),
-    tonic = s.items[2]
+    tonic = s.items[0]
+  tonic.gun = TONIC
   tonic.wait = 0
-  for (const p of s.players) Object.assign(p, { x: tonic.x, y: tonic.y, hp: 89 })
+  for (const p of s.players) Object.assign(p, { x: tonic.x, y: tonic.y, hp: 139 })
   pickups(
     s,
     new Map([
@@ -251,9 +253,9 @@ test('A contested tonic has one owner, caps health and goes on cooldown', () => 
   )
   assert.deepEqual(
     s.players.map((p) => p.hp).sort((a, b) => a - b),
-    [89, 100],
+    [139, 150],
   )
-  assert.equal(tonic.wait, 990)
+  assert.equal(tonic.wait, 660)
 })
 test('Portals warn first, lock targets, cap population and stop at overtime', () => {
   const s = game(5)
@@ -292,7 +294,7 @@ for (const [map, stage] of stages.entries())
       const queue = [{ p: start, t: 0 }],
         seen = new Set<number>(),
         found = new Set<number>()
-      for (let j = 0; j < queue.length && found.size < 3 && j < 175; j++) {
+      for (let j = 0; j < queue.length && found.size < stage.items.length && j < 175; j++) {
         const from = queue[j]
         for (const dir of [L, R, 0])
           for (const jump of [0, 1, 2, 3, 4]) {
@@ -321,6 +323,6 @@ for (const [map, stage] of stages.entries())
             }
           }
       }
-      assert.equal(found.size, 3, 'spawn ' + start.slot + ' reached ' + [...found])
+      assert.equal(found.size, stage.items.length, 'spawn ' + start.slot + ' reached ' + [...found])
     }
   })
