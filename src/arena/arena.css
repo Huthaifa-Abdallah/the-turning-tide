@@ -1,0 +1,243 @@
+#panel.arena-panel {
+  --ice: #81f6e9;
+  width: min(952px, 96vw);
+  max-width: 96vw;
+  max-height: 95dvh;
+  overflow: auto;
+  padding: clamp(14px, 2vw, 30px);
+  text-align: left;
+  line-height: 1.35;
+  border: 1px solid #75cce7;
+  border-radius: 18px;
+  color: #f1f6ff;
+  background: radial-gradient(ellipse at top left, #21386796, transparent 62%),
+    linear-gradient(130deg, #0f1835f7, #070c22fa);
+  box-shadow:
+    inset 0 0 0 5px #0d1633,
+    0 25px 90px #030514b3;
+}
+#panel.arena-panel h2 {
+  font-size: clamp(23px, 3vw, 36px);
+  margin: 3px 0 0;
+}
+#panel.arena-panel small {
+  color: var(--ice);
+  font-size: 12px;
+}
+.ar-top,
+.ar-actions,
+.ar-presets,
+.ar-checks,
+.ar-hero > div,
+.ar-grid h3,
+.ar-hero label,
+.ar-seat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ar-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 16px 0;
+}
+.ar-grid > div,
+.ar-summary {
+  border: 1px solid #394b70;
+  background: #0c142dd9;
+  padding: 16px;
+  border-radius: 13px;
+  min-width: 0;
+}
+.ar-grid h3 {
+  font:
+    750 20px 'Outfit Variable',
+    sans-serif;
+  color: #ffdf9b;
+  margin: 0 0 12px;
+}
+.ar-grid h3 span,
+.ar-sub {
+  color: #bccded;
+  font-size: 14px;
+}
+.ar-seat {
+  padding: 4px 0;
+  color: var(--marker);
+  font-size: 16px;
+}
+.ar-seat .portrait {
+  width: 38px;
+  border: 1px solid;
+  border-radius: 8px;
+}
+.ar-seat strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ar-seat span {
+  font-size: 14px;
+  color: #fff;
+}
+.ar-hero {
+  margin-top: 10px;
+}
+.ar-hero > div {
+  gap: 6px;
+  margin-top: 8px;
+}
+.ar-hero label {
+  font-weight: 750;
+}
+.ar-hero button {
+  flex: 1;
+  min-width: 0;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  background: #263958;
+  overflow: hidden;
+}
+.ar-hero .portrait {
+  border-radius: 6px;
+}
+.arena-panel button[aria-pressed='true'] {
+  border-color: var(--ice);
+  box-shadow: 0 0 10px #53ffe34a;
+  background: #14415b;
+  color: white;
+}
+.arena-panel button:hover:not(:disabled) {
+  filter: brightness(1.24);
+}
+.arena-panel button:disabled {
+  opacity: 0.6;
+}
+.ar-presets > button,
+#ar-copy,
+#ar-leave,
+.ar-nick {
+  color: white;
+  font-weight: 650;
+  border-radius: 9px;
+  border: 1px solid #495b87;
+  background: #182747;
+  padding: 8px 14px;
+}
+.ar-presets > button,
+.ar-nick {
+  flex: 1;
+  min-width: 0;
+}
+.ar-select {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+  color: #c6daf8;
+  font-size: 14px;
+}
+.ar-select label {
+  grid-column: span 2;
+  min-width: 0;
+}
+.ar-select label:nth-last-child(-n + 2),
+.ar-select label:first-child:nth-last-child(4),
+.ar-select label:nth-child(2):nth-last-child(3) {
+  grid-column: span 3;
+}
+#panel .ar-select select {
+  margin-top: 4px;
+  font-size: 15px;
+  min-height: 38px;
+  height: 38px;
+  padding: 0 7px;
+}
+#panel .ar-select select:disabled {
+  opacity: 1;
+}
+.ar-checks {
+  margin: 17px 0 10px;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+.ar-checks label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#panel .ar-checks input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--ice);
+}
+#ar-copy {
+  font-size: 13px;
+  color: var(--ice);
+}
+#ar-copy .code {
+  font-size: 18px;
+  margin: 0;
+  letter-spacing: 2px;
+}
+.rules-tip {
+  color: #bfd0eb;
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: left;
+}
+.rules-tip b {
+  color: #ffdf9b;
+}
+.ar-actions {
+  margin-top: 16px;
+}
+#panel .ar-actions .action {
+  margin: 0;
+  width: auto;
+  flex: 1;
+}
+.ar-summary {
+  display: grid;
+  grid-template-columns: 2fr repeat(4, 1fr);
+  gap: 12px 6px;
+  margin-top: 18px;
+  text-align: center;
+  font-size: clamp(12px, 2vw, 18px);
+}
+.ar-summary strong {
+  overflow-wrap: anywhere;
+}
+body.battling #reset {
+  display: none;
+}
+body.battling canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+body.battling.aiming canvas {
+  cursor: none;
+}
+@media (max-width: 760px) {
+  .ar-grid {
+    grid-template-columns: 1fr;
+  }
+  .ar-actions {
+    flex-wrap: wrap;
+  }
+  #panel .ar-actions .action {
+    font-size: 15px;
+    padding: 0 7px;
+  }
+  .ar-grid > div {
+    padding: 10px;
+  }
+  .ar-top {
+    flex-wrap: wrap;
+  }
+  .ar-summary {
+    padding: 6px;
+  }
+}

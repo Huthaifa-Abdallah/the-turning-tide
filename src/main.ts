@@ -10,6 +10,7 @@ import {champions,champion,chapters,pages,courts,cheers,type Panel,type Say,type
 import {loadArt,stage,showcase,type Stage} from './comic.ts'
 import {hero as sprite} from './heroes.ts'
 import * as quest from './quest/client.ts'
+import {setupArena} from './arena/client.ts'
 import {setMix,song,playing,sfx,ui,type Sfx} from './audio.ts'
 import {glyph,drawn,type Glyph} from './ui/glyphs.ts'
 import {type Kit} from './ui/touch.ts'
@@ -113,7 +114,7 @@ const modeTitles={coop:'Adventure',race:'Race',arena:'Laser arena'}
 const objectives={duel:'First to 5 knockouts',rush:'First to 7 shards',crown:'Control the platform alone for 15 seconds'}
 const score=(s:State,i:number)=>scene(s).arena==='crown'?(s.flags['score'+i]/60).toFixed(1)+'s':String(s.flags['score'+i])
 const option=(k:string,d:number)=>Math.max(0,Math.min(100,Number(read(k)??d)))
-const prefs={stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
+const prefs={shake:read('shake')==='true',stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
 function volume(){
  setMix({master:prefs.master,music:prefs.music,effects:prefs.effects,muted})
  document.body.classList.toggle('still',!prefs.motion)
@@ -127,12 +128,12 @@ function music(){
 }
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
- const check=(key:'labels'|'motion'|'contrast'|'stats',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
+ const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }
- for(const key of ['labels','contrast','motion','stats'] as const){
+ for(const key of ['labels','contrast','motion','stats','shake'] as const){
   $(key).onchange=()=>{prefs[key]=($(key) as HTMLInputElement).checked;save(key,String(prefs[key]));volume()}
  }
  $('binds').onclick=()=>rebinds(options)
@@ -239,7 +240,7 @@ const gameModes={
  coop:{description:'Solve puzzles together or play both heroes solo.',host:'Create room'},
  race:{description:'Dodge traps and beat a friend to the finish.',host:'Create race'},
  story:{description:'Climb Mount Hollowhorn and rescue Princess Glacier.',host:'Create party'},
- arena:{description:'Duel, capture the crown or collect shards.',host:'Create arena'}
+ arena:{description:'Last player standing for 2–5 friends, or a classic duel.',host:'Create arena'}
 }
 let storyTab=false
 function mode(value:keyof typeof gameModes){
@@ -467,13 +468,14 @@ document.querySelectorAll<HTMLButtonElement>('#cast .face').forEach((button,i)=>
 })
 if(prefs.motion)enter([...document.querySelectorAll('#chronicle,.modes,.network>*')],.05)
 function help(){
+ if(phase==='battle')return arena.help()
  modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold '+kbd(0,'attack')+' to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p>'+[0,1].map(i=>'<b>'+(i?'Local Water':'Online or Fire')+'</b> &nbsp; '+kbd(i,'left')+' '+kbd(i,'right')+' move · '+kbd(i,'jump')+' jump · '+kbd(i,'attack')+' use').join('<br>')+'<br>Alone or online both sets are yours. Change any key or mouse button in Settings, under Controls.</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · '+both('roll')+' to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · '+both('spell')+' to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with '+both('act',' or ')+'.</p><p>'+(owner('Mouse0')?'':'Click to ping · ')+'<kbd>R</kbd> restart · <kbd>Esc</kbd> leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier, or the ability in Story mode'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. '+both('attack')+' attacks, '+both('roll')+' rolls through danger, '+both('spell')+' casts the spell you bought, and '+both('act')+' (LB on a controller) trades with Pim and pulls levers. Every champion has an ability of their own that takes time to come back: '+both('ability')+', or RB. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('binds','Change controls…','action')+btn('ok','Got it'))
  $('binds').onclick=()=>rebinds(help)
  $('ok').onclick=close
 }
 $('help').onclick=help
 $('guide').onclick=help
-$('local').onclick=()=>storyTab?quest.openLocal(2):localSetup(false)
+$('local').onclick=()=>storyTab?quest.openLocal(2):modeName==='arena'?arena.open('local'):localSetup(false)
 $('solo').onclick=()=>storyTab?quest.openLocal(1):localSetup(true)
 function localSetup(single:boolean,level=-1){
  const last=Number(read('last2')),n=groups[modeName].includes(level)?level:groups[modeName].includes(last)?last:groups[modeName][0]
@@ -538,6 +540,7 @@ function reset(){
 }
 $('reset').onclick=reset
 $('quit').onclick=()=>{
+ if(phase==='battle'){arena.quit();return}
  if(phase==='quest'){quest.askLeave();return}
  modal('quit','<h2>Leave map?</h2><p>Your best times and gear are saved on this device.</p>'+btn('stay','Keep playing')+btn('exit','Leave game','local'))
  $('stay').onclick=close;$('exit').onclick=()=>home()
@@ -584,8 +587,8 @@ function join(value=''){
  $('cancel').onclick=()=>home()
  $('form').onsubmit=e=>{e.preventDefault();id=field.value.toUpperCase().replace(/[^A-Z0-9]/g,'');connect('join')}
 }
-$('join').onclick=()=>storyTab?quest.openOnline('join'):join()
-$('host').onclick=()=>storyTab?quest.openOnline('create'):connect('create')
+$('join').onclick=()=>storyTab?quest.openOnline('join'):modeName==='arena'?arena.open('join'):join()
+$('host').onclick=()=>storyTab?quest.openOnline('create'):modeName==='arena'?arena.open('create'):connect('create')
 function lobby(ready:boolean[]){
  phase='lobby'
  if(dialogType==='hero'||dialogType==='book')return
@@ -697,7 +700,7 @@ function point(x:number,y:number){
 }
 const canvas=document.querySelector<HTMLCanvasElement>('#game canvas')!
 // A click on the game points, unless the left button is bound to an action.
-canvas.onclick=e=>{if(owner('Mouse0'))return;const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
+canvas.onclick=e=>{if(phase==='battle'||owner('Mouse0'))return;const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
 let switchCourier=()=>{},controls=()=>{}
 // The touch overlay and its joystick library load the first time a touch screen is used in play.
 let touchUI:typeof import('./ui/touch.ts')|null=null
@@ -744,6 +747,11 @@ const inPlay=()=>(phase==='play'||phase==='quest')&&!panel.open
 // Exactly the bound codes are play keys. The device goes to the player whose binding it is.
 // Shortcuts of the browser (Ctrl or the system key held) are left to the browser.
 window.onkeydown=e=>{
+ if(phase==='battle'&&!panel.open){
+  if(e.code==='Escape'){e.preventDefault();arena.quit()}
+  if(e.code==='KeyH'&&!e.repeat)arena.help()
+  return
+ }
  if(!inPlay())return
  const who=e.ctrlKey||e.metaKey?null:owner(e.code)
  const press=()=>{
@@ -783,6 +791,7 @@ for(const type of ['contextmenu','auxclick','mouseup'] as const)canvas.addEventL
 window.onblur=release
 panel.oncancel=e=>{
  e.preventDefault()
+ if(dialogType.startsWith('arena-')&&arena.active()){arena.exit();return}
  if(dialogType==='controls'){if(listening)heard('Nothing changed.');else bindsBack()}
  else if(dialogType==='book')shut()
  else if(dialogType.startsWith('q')&&dialogType!=='quit'){
@@ -796,9 +805,9 @@ panel.oncancel=e=>{
 // Controller presses outside play: walk the focusable controls in order, confirm, cancel and turn pages.
 function steer(now:number){
  for(const key of presses(now)){
-  if((phase==='play'||phase==='quest')&&!panel.open){
+  if((phase==='play'||phase==='quest'||phase==='battle')&&!panel.open){
    if(key==='start')$('quit').click()
-   else if(phase==='quest')continue
+   else if(phase==='quest'||phase==='battle')continue
    else if(key==='back')reset()
    else if(key==='switch'&&solo)switchCourier()
    continue
@@ -846,8 +855,9 @@ function animate(now:number){
   frames++
   if(now-frameStart>=1000){fps=Math.round(frames*1000/(now-frameStart));frames=0;frameStart=now}
  }
- if(phase==='quest'){
-  quest.frame(now,delta);taps.clear()
+ if(phase==='quest'||phase==='battle'){
+  if(phase==='battle')arena.frame(now,delta)
+  else{quest.frame(now,delta);taps.clear()}
   $('fps').hidden=!prefs.stats
   if(prefs.stats)$('fps').textContent=fps?fps+' FPS':'Measuring FPS'
  }else if(phase==='play'){
@@ -934,9 +944,22 @@ quest.setup({modal,close,open:()=>panel.open,dialog:()=>dialogType,toast,btn,rea
  home:message=>{document.body.classList.remove('questing');home(message)},
  actKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_lb`):keyFor(i,DROP),
  skillKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_rb`):keyFor(i,SKILL)})
+const arena=setupArena({modal,close,home,toast,canvas,prefs,
+ show:()=>{
+  phase='battle';lastTime=performance.now()
+  document.body.classList.add('playing','battling');$('home').hidden=true;$('game').hidden=false
+  hideTouch();music()
+ },
+ classic:kind=>{if(kind==='local')localSetup(false);else if(kind==='create')connect('create');else join(kind)}
+})
 const follow=()=>{
  if(phase!=='home'||location.hash.length<2)return
  const code=location.hash.slice(1)
+ if(code.startsWith('arena-')){
+  mode('arena')
+  if(!arena.resume())arena.open('join',code.slice(6))
+  return
+ }
  if(code.startsWith('story-'))quest.openOnline('join',code.slice(6).toUpperCase().replace(/[^A-Z0-9]/g,''));else join(code)
 }
 window.addEventListener('hashchange',follow)

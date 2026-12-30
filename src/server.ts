@@ -7,6 +7,7 @@ import {WebSocket,WebSocketServer} from 'ws'
 import {maps,nextMap,profile} from './maps.ts'
 import {create,tick,restart,type State} from './sim.ts'
 import {questUpgrade} from './quest/room.ts'
+import {arenaUpgrade,tickRooms} from './arena/room.ts'
 
 // Only files in the compiled public bundle are served. Never expose source or logs.
 const files=new Map<string, Buffer>()
@@ -82,6 +83,7 @@ server.on('upgrade',(req,socket,head)=>{
  try{origin=new URL(req.headers.origin||'')}catch{socket.destroy();return}
  if(origin.host!==req.headers.host||!['https:','http:'].includes(origin.protocol)){socket.destroy();return}
  if(req.url==='/quest'){questUpgrade(req,socket,head);return}
+ if(req.url==='/arena'){arenaUpgrade(req,socket,head);return}
  if(req.url!=='/play'||wss.clients.size>capacity*3+12){socket.destroy();return}
  wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req))
 })
@@ -194,6 +196,7 @@ setInterval(()=>{
  debt=Math.min(100,debt+now-last);last=now
  while(debt>=1000/60){
   debt-=1000/60
+  tickRooms()
   for(const r of rooms.values()){
    if(Date.now()>r.until){
     rooms.delete(r.id)

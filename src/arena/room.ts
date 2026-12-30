@@ -1,0 +1,240 @@
+import { WebSocket, WebSocketServer } from 'ws'
+import { randomBytes, randomInt } from 'node:crypto'
+import type { IncomingMessage } from 'node:http'
+import type { Duplex } from 'node:stream'
+import { profile } from '../maps.ts'
+import { fighter, match, rules, type Match, type Intent } from './model.ts'
+import { begin, reset, step } from './sim.ts'
+import { pack } from './wire.ts'
+
+type Frame = Intent & { n: number }
+function seat(id: number) {
+  return {
+    id,
+    token: randomBytes(24).toString('hex'),
+    ws: null as WebSocket | null,
+    until: 0,
+    ack: 0,
+    seq: 0,
+    miss: 0,
+    queue: [] as Frame[],
+    last: null as Frame | null,
+  }
+}
+type Seat = ReturnType<typeof seat>
+type Room = { id: string; next: number; s: Match; seats: Seat[]; clock: number; expires: number }
+const rooms = new Map<string, Room>(),
+  cap = Number(process.env.MAX_ROOMS || 16)
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false })
+export function arenaUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+  if (wss.clients.size >= cap * 5 + 12) {
+    socket.destroy()
+    return
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req))
+}
+function send(ws: WebSocket, data: unknown) {
+  if (ws.readyState === 1) ws.send(JSON.stringify(data))
+}
+function fail(ws: WebSocket, reason: string) {
+  send(ws, { type: 'error', reason })
+  ws.close(1008)
+}
+function broadcast(r: Room) {
+  const acks: Record<number, number> = {}
+  for (const a of r.seats) acks[a.id] = a.ack
+  const msg = JSON.stringify(pack(r.s, acks))
+  for (const a of r.seats) if (a.ws?.readyState === 1 && a.ws.bufferedAmount < 32768) a.ws.send(msg)
+}
+function clear(a: Seat) {
+  a.queue.length = 0
+  a.seq = a.ack = a.miss = 0
+  a.last = null
+}
+function owner(r: Room) {
+  if (!r.seats.some((a) => a.ws && a.id === r.s.host)) r.s.host = r.seats.find((a) => a.ws)?.id || 0
+}
+function remove(r: Room, a: Seat) {
+  r.seats = r.seats.filter((q) => q !== a)
+  r.s.players = r.s.players.filter((p) => p.id !== a.id)
+  a.ws = null
+  owner(r)
+  if (!r.seats.length) rooms.delete(r.id)
+}
+wss.on('connection', (ws, req) => {
+  req.socket.setNoDelay(true)
+  let room: Room | undefined,
+    me: Seat | undefined,
+    start = Date.now(),
+    count = 0,
+    pong = start
+  const beat = setInterval(() => {
+    if (!room || Date.now() - pong > 12000) ws.terminate()
+    else if (ws.readyState === 1) ws.ping()
+  }, 5000)
+  ws.on('pong', () => (pong = Date.now()))
+  ws.on('error', () => ws.terminate())
+  ws.on('close', () => {
+    clearInterval(beat)
+    if (!room || !me || me.ws !== ws) return
+    me.ws = null
+    clear(me)
+    me.until = Date.now() + 15000
+    const p = room.s.players.find((p) => p.id === me!.id)!
+    p.online = p.ready = false
+    owner(room)
+    broadcast(room)
+  })
+  ws.on('message', (raw, binary) => {
+    if (ws.readyState !== 1) return
+    if (Date.now() - start >= 1000) {
+      start = Date.now()
+      count = 0
+    }
+    if (++count > 100 || binary) return fail(ws, 'Message limit reached.')
+    let msg
+    try {
+      msg = JSON.parse(raw.toString())
+    } catch {
+      return fail(ws, 'Invalid message.')
+    }
+    if (!msg || typeof msg.type !== 'string') return fail(ws, 'Invalid message.')
+    if (!room || !me) {
+      if (msg.v !== 1) return fail(ws, 'Refresh to update your game.')
+      if (msg.type === 'create') {
+        if (rooms.size >= cap) return fail(ws, 'Arena is busy. Try again soon.')
+        let id = randomBytes(4).toString('hex').toUpperCase()
+        while (rooms.has(id)) id = randomBytes(4).toString('hex').toUpperCase()
+        room = { id, s: match(randomInt(2 ** 32)), seats: [], clock: 0, next: 1, expires: Date.now() + 1200000 }
+        rooms.set(id, room)
+      } else room = rooms.get(msg.id)
+      if (!room) return fail(ws, 'Room expired or code incorrect.')
+      const s = room.s
+      if (msg.type === 'resume') {
+        me = room.seats.find((q) => q.token === msg.token)
+        if (!me) return fail(ws, 'Seat expired. Join again.')
+        const old = me.ws
+        me.ws = null
+        old?.close(4001)
+        clear(me)
+        s.players.find((p) => p.id === me!.id)!.online = true
+      } else if (msg.type === 'join' || msg.type === 'create') {
+        if (room.seats.length >= s.rules.limit)
+          return fail(ws, 'Room full. A disconnected seat is held for 15 seconds.')
+        me = seat(room.next++)
+        const slot = [0, 1, 2, 3, 4].find((i) => !s.players.some((p) => p.slot === i))!
+        const skin = Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6 ? msg.skin : slot
+        s.players.push(fighter(me.id, slot, profile(+(skin >= 3), { name: msg.name, skin: skin % 3 }).name, skin))
+        room.seats.push(me)
+      } else return fail(ws, 'Unknown request.')
+      me.ws = ws
+      owner(room)
+      send(ws, { type: 'seat', id: room.id, player: me.id, token: me.token })
+      broadcast(room)
+      return
+    }
+    if (me.ws !== ws) return
+    const r = room,
+      a = me,
+      s = r.s,
+      host = s.host === a.id,
+      p = s.players.find((p) => p.id === a.id)!
+    if (msg.type === 'leave') {
+      remove(r, a)
+      ws.close()
+      broadcast(r)
+      return
+    }
+    if (msg.type === 'ping' && Number.isFinite(msg.at)) return send(ws, { type: 'pong', at: msg.at })
+    if (msg.epoch !== s.epoch) return
+    if (msg.type === 'input') {
+      if (s.phase !== 'live' || !p.hp || !Array.isArray(msg.frames) || msg.frames.length > 6) return
+      for (const f of msg.frames) {
+        if (!Array.isArray(f)) continue
+        const [n, bits, angle] = f
+        if (
+          !Number.isSafeInteger(n) ||
+          n <= a.seq ||
+          n > a.seq + 600 ||
+          !Number.isInteger(bits) ||
+          bits < 0 ||
+          bits > 511 ||
+          !Number.isFinite(angle) ||
+          Math.abs(angle) > 3.142
+        )
+          continue
+        a.queue.push({ n, bits, angle })
+        a.seq = n
+      }
+      // Keep short taps but discard redundant held samples when a network burst arrives.
+      while (a.queue.length > 3) {
+        const i = a.queue.findIndex((f, j) => j > 0 && f.bits === a.queue[j - 1].bits)
+        a.queue.splice(i > 0 ? i - 1 : 0, 1)
+      }
+      return
+    }
+    if (msg.type === 'lobby' && host && s.phase === 'final') {
+      r.seats = r.seats.filter((a) => a.ws)
+      reset(s)
+    } else if (
+      msg.type === 'rematch' &&
+      host &&
+      s.phase === 'final' &&
+      s.players.filter((p) => p.online).length >= 2
+    ) {
+      r.seats = r.seats.filter((a) => a.ws)
+      reset(s)
+      begin(s)
+    } else if (s.phase === 'lobby') {
+      if (msg.type === 'rules' && host && msg.rules && typeof msg.rules === 'object') {
+        s.rules = rules(msg.rules, r.seats.length)
+        s.players.forEach((p) => (p.ready = false))
+        s.epoch++
+      } else if (msg.type === 'hero' && Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6) {
+        p.skin = msg.skin
+        p.name = profile(+(p.skin >= 3), { name: msg.name, skin: p.skin % 3 }).name
+        p.ready = false
+      } else if (msg.type === 'ready') p.ready = !p.ready
+      else if (msg.type === 'start' && host && s.players.length >= 2 && s.players.every((p) => p.ready && p.online))
+        begin(s)
+      else return
+    } else return
+    r.expires = Date.now() + 1200000
+    broadcast(r)
+  })
+})
+export function tickRooms() {
+  const now = Date.now()
+  for (const r of rooms.values()) {
+    for (const a of r.seats)
+      if (!a.ws && now >= a.until) {
+        remove(r, a)
+        broadcast(r)
+      }
+    const s = r.s
+    if (s.phase === 'lobby' || s.phase === 'final') {
+      if (now > r.expires) {
+        rooms.delete(r.id)
+        for (const a of r.seats) if (a.ws) fail(a.ws, 'Room expired.')
+      }
+      continue
+    }
+    const epoch = s.epoch,
+      inputs = new Map<number, Intent>()
+    for (const a of r.seats) {
+      const f = a.queue.shift()
+      if (f) {
+        a.last = f
+        a.ack = f.n
+        a.miss = 0
+      }
+      if (a.last && a.miss++ < 6) inputs.set(a.id, a.last)
+    }
+    step(s, inputs)
+    if (epoch !== s.epoch) {
+      r.seats.forEach(clear)
+      r.expires = now + 1200000
+      broadcast(r)
+    } else if (++r.clock % 2 === 0) broadcast(r)
+  }
+}

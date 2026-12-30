@@ -121,7 +121,7 @@ try{
  await a.click('#race');await a.click('#local');await a.selectOption('#level','18');await a.click('#go')
  await a.waitForTimeout(3450);await shot(a,'race');await a.click('#quit');await a.click('#exit')
  await a.click('#arena');await shot(a,'arenaMenu')
- await a.click('#local');await a.selectOption('#level','24');await a.click('#go')
+ await a.click('#local');await a.click('#ar-classic');await a.selectOption('#level','24');await a.click('#go')
  await a.waitForTimeout(3350);await a.keyboard.down('e');await a.waitForTimeout(300);await shot(a,'arena');await a.keyboard.up('e')
  await a.click('#quit');await a.click('#exit')
  await a.click('#coop')
@@ -150,7 +150,7 @@ try{
  await a.click('#quit');await a.click('#exit')
  await b.waitForSelector('text=Partner offline')
  await b.click('#leave')
- await a.click('#arena');await a.click('#host')
+ await a.click('#arena');await a.click('#host');await a.click('#ar-classic')
  const arenaCode=await a.innerText('.code')
  let guestRoot=root
  if(process.env.GUEST_URL){
