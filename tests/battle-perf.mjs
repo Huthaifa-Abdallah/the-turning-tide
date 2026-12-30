@@ -11,11 +11,12 @@ function scene() {
   begin(s)
   s.phase = 'live'
   s.t = 960
+  s.moment = { start: 876, side: 0 }
   for (const a of s.items) a.wait = 0
   s.monsters = [0, 1].map((i) => ({
     id: -1 - i,
     kind: i * 2,
-    x: 458 + i * 343,
+    x: 523 + i * 343,
     y: 650,
     hp: 42,
     vx: 0,
@@ -24,7 +25,10 @@ function scene() {
     lock: 10,
     target: 1,
     warn: 0,
-    wind: 0,
+    wind: 18,
+    reach: 118,
+    strike: 3 + i,
+    start: 940,
     attack: 0,
     cd: 0,
     life: 650,
@@ -97,7 +101,7 @@ try {
         let prior = 0,
           count = 0
         function frame(now) {
-          s.t++
+          s.t = 960 + (count % 350)
           s.players.forEach((p, i) => {
             p.x += Math.sin(s.t * 0.05 + i)
             p.dx = 4
@@ -121,7 +125,7 @@ try {
   console.log(
     'Chrome',
     br.version(),
-    '1280x720, 300 frames, 5 players, 96 shots, 40 effects, 2 monsters, lifts, 3 drops',
+    '1280x720, 300 frames, 5 players, 96 shots, 40 effects, 2 monsters, lifts, 4 drops, piston event',
   )
   console.log(
     'Frame ms',
