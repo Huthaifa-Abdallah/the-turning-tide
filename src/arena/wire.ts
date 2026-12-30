@@ -13,7 +13,28 @@ function codec<T extends object>(keys: (keyof T)[]) {
     },
   }
 }
-const player = codec<Player>(Object.keys(fighter(0, 0, '', 0)) as (keyof Player)[])
+// v2 snapshots are independent. Only drop a trailing run of default fields, never depend
+// on receiving the previous frame. A missed packet cannot extend an expired effect.
+const defaults = fighter(0, 0, '', 0)
+const keys = Object.keys(defaults) as (keyof Player)[]
+const schema = codec<Player>(keys)
+const idle = schema.pack(defaults)
+function encodeFighter(p: Player) {
+  const values = schema.pack(p)
+  let end = values.length
+  while (end > 11) {
+    const value = values[end - 1]
+    if (value !== idle[end - 1] && !(Array.isArray(value) && value.length === 0)) break
+    end--
+  }
+  values.length = end
+  return values
+}
+function decodeFighter(values: ReturnType<typeof encodeFighter>) {
+  const expanded = values.slice()
+  for (let i = values.length; i < keys.length; i++) expanded.push(Array.isArray(idle[i]) ? [] : idle[i])
+  return schema.read(expanded)
+}
 const bullet = codec<Bullet>(['id', 'owner', 'gun', 'x', 'y', 'vx', 'vy', 'left'])
 const mob = codec<Monster>([
   'id',
@@ -39,12 +60,28 @@ const mob = codec<Monster>([
 const item = codec<Item>(['x', 'y', 'gun', 'wait'])
 const event = codec<Event>(['id', 'x', 'y', 'type', 'value', 'owner', 'angle'])
 export function pack(s: Match, acks: Record<number, number>) {
-  const { seed, deck, bag, locks, players, bullets, monsters, items, events, ...meta } = s
+  const {
+    seed,
+    deck,
+    bag,
+    locks,
+    nextMoment,
+    nextSpawn,
+    focus,
+    dropCount,
+    lastDrop,
+    players,
+    bullets,
+    monsters,
+    items,
+    events,
+    ...meta
+  } = s
   return {
     type: 'frame',
     acks,
     ...meta,
-    players: players.map(player.pack),
+    players: players.map(encodeFighter),
     bullets: bullets.map(bullet.pack),
     monsters: monsters.map(mob.pack),
     items: items.map(item.pack),
@@ -56,10 +93,15 @@ export function unpack(frame: ReturnType<typeof pack>): Match {
   return {
     ...meta,
     seed: 0,
+    nextMoment: 0,
+    nextSpawn: 0,
+    focus: 0,
+    dropCount: 0,
+    lastDrop: 0,
     deck: [],
     bag: [],
     locks: [],
-    players: players.map(player.read),
+    players: players.map(decodeFighter),
     bullets: bullets.map(bullet.read),
     monsters: monsters.map(mob.read),
     items: items.map(item.read),

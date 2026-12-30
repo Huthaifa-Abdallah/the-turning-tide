@@ -277,7 +277,6 @@ export function tickRooms() {
     step(s, inputs)
     if (epoch !== s.epoch) {
       r.seats.forEach(clear)
-
       broadcast(r)
     } else if (++r.clock % 2 === 0) broadcast(r)
   }

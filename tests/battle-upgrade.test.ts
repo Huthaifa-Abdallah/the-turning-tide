@@ -389,3 +389,20 @@ for (let map = 0; map < 6; map++)
     reset(s)
     assert.equal(s.moment, null)
   })
+
+test('compact snapshots independently restore default, active, and expired weapon states', () => {
+  const s = scene(1, 5)
+  const p = s.players[0]
+  const snapshot = () => unpack(JSON.parse(JSON.stringify(pack(s, {}))))
+  const base = snapshot()
+  assert.deepEqual(base.players[0], p)
+  base.players[0].struck.push(12)
+  assert.deepEqual(base.players[1].struck, [])
+  equip(p, 7, 125)
+  Object.assign(p, { bonus: GUARD, bonusUntil: 481, shield: 25, struck: [-3, 2], active: 4 })
+  assert.deepEqual(snapshot().players[0], p)
+  p.active = 0
+  expire(p, p.until)
+  assert.deepEqual(snapshot().players[0], p)
+  assert.equal(snapshot().players[0].until, 0)
+})
