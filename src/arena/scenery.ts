@@ -1,3 +1,4 @@
+import {fill} from '../i18n/canvas.ts'
 import { stages, phaseOf, type Block } from './maps.ts'
 import { type Match } from './model.ts'
 import { age, titles } from './moments.ts'
@@ -511,7 +512,7 @@ export function momentArt(c: C, s: Match) {
     c.font = 'bold 15px sans-serif'
     c.textAlign = 'center'
     c.fillStyle = sun
-    c.fillText(titles[s.map].toUpperCase(), 640, 75)
+    fill(c,titles[s.map].toUpperCase(), 640, 75)
     for (const [x, y, w] of areas) {
       const left = s.map === 4 ? x - 19 : x
       rect(c, left, y, w, 6, '#170e29')

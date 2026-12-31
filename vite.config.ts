@@ -4,6 +4,9 @@ import {VitePWA} from 'vite-plugin-pwa'
 // Installable and playable offline (single player, same keyboard and the Chronicle; online play still needs the server).
 // The page itself is fetched from the network first, so a new build shows on the next load instead of the one after.
 export default defineConfig({
+ build:{rollupOptions:{output:{manualChunks(id){
+  if(/\/i18n\/(chronicle|levels|quest|ui|arena)\.ts$/.test(id))return 'arabic-catalog'
+ }}}},
  plugins:[VitePWA({
   registerType:'autoUpdate',
   injectRegister:'script',
@@ -26,7 +29,7 @@ export default defineConfig({
   },
   workbox:{
    // Code, fonts, art and interface sounds are stored on the first visit. Music is stored as each track is first played.
-   globPatterns:['assets/*.{js,css,woff2}','*.{png,svg}','ui/*.{wav,png}','quest/*.png'],
+   globPatterns:['assets/*.{js,css,woff2}','*.{png,svg}','ar.webmanifest','ui/*.{wav,png}','quest/*.png'],
    maximumFileSizeToCacheInBytes:4*1024*1024,
    navigateFallback:null,
    cleanupOutdatedCaches:true,

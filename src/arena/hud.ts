@@ -1,3 +1,5 @@
+import {fill,stroke,measure} from '../i18n/canvas.ts'
+import {displayName,literal} from '../i18n/index.ts'
 import { balance, gift } from './balance.ts'
 import { colors, type Player, type Match } from './model.ts'
 import { weapons } from './weapons.ts'
@@ -31,7 +33,7 @@ export function text(
   c.fillStyle = color
   c.textAlign = align
   c.font = '700 ' + size + 'px "Outfit Variable",sans-serif'
-  c.fillText(value, x, y, limit)
+  fill(c,value, x, y, limit)
 }
 function bar(c: C, x: number, y: number, w: number, h: number, f: number, col: string) {
   c.fillStyle = '#293450'
@@ -67,7 +69,7 @@ function power(c: C, p: Player, s: Match, x: number, label: string) {
   text(c, x, 686, armed ? '✹' : ready ? label : String(Math.ceil(p.cool / 60)), ready || armed ? '#0b1024' : cream, label.length > 3 && ready && !armed ? 12 : 18, 'center', 40)
   const line = armed ? 'Press again' : a.name
   c.font = '700 12px "Outfit Variable",sans-serif'
-  const w = Math.min(96, c.measureText(line).width + 14)
+  const w = Math.min(96, measure(c,line).width + 14)
   plate(c, x - w / 2, 636, w, 16, ready || armed ? col : '#52658c')
   text(c, x, 648, line, cream, 12, 'center', w - 8)
 }
@@ -134,7 +136,7 @@ export function hud(c: C, s: Match, view: number, labels: boolean, local: boolea
       col = colors[p.slot]
     plate(c, x + 3, 7, width - 6, 44, p.id === view ? cream : '#486083')
     text(c, x + 12, 26, prefix(p), col, 15, 'left')
-    text(c, x + 57, 26, labels ? p.name : '', cream, narrow ? 18 : 16, 'left', width - 110)
+    text(c, x + 57, 26, labels ? literal(displayName(p.name)) : '', cream, narrow ? 18 : 16, 'left', width - 110)
     text(c, x + width - 13, 26, '✦ ' + p.wins, gold, 15, 'right')
     bar(c, x + 13, 34, width - 70, 7, p.hp / balance.hp, col)
     if (p.shield) bar(c, x + 13, 42, width - 70, 3, p.shield / balance.shield, '#aeffff')
@@ -159,7 +161,7 @@ export function tags(c: C, s: Match, view: number, labels: boolean, local: boole
     const col = colors[p.slot],
       self = p.id === view || local,
       near = !!cross && Math.hypot(cross[0] - p.x, cross[1] - p.y + 28) < 74
-    const name = labels && (intro || near) ? Array.from(p.name).slice(0, 12).join('') : '',
+    const name = labels && (intro || near) ? literal(displayName(p.name)) : '',
       line = prefix(p) + (name ? '  ' + name : '')
     let y = Math.max(68, p.y - 92)
     const x = clamp(p.x, 20, 1260)
@@ -169,9 +171,9 @@ export function tags(c: C, s: Match, view: number, labels: boolean, local: boole
       c.lineJoin = 'round'
       c.lineWidth = 5
       c.strokeStyle = '#0b1024'
-      c.strokeText(marks[p.slot], x, y + 6)
+      stroke(c,marks[p.slot], x, y + 6)
       c.fillStyle = self ? '#ffffff' : col
-      c.fillText(marks[p.slot], x, y + 6)
+      fill(c,marks[p.slot], x, y + 6)
       if (self) {
         c.beginPath()
         c.moveTo(x - 6, y + 10)
@@ -186,7 +188,7 @@ export function tags(c: C, s: Match, view: number, labels: boolean, local: boole
       continue
     }
     c.font = '700 14px "Outfit Variable",sans-serif'
-    const w = Math.min(150, Math.ceil(c.measureText(line).width) + 16)
+    const w = Math.min(150, Math.ceil(measure(c,line).width) + 16)
     while (used.some((v) => Math.abs(v.x - x) < (v.w + w) / 2 + 3 && Math.abs(v.y - y) < 21) && y > 60) y -= 21
     used.push({ x, y, w })
     const left = clamp(x - w / 2, 4, 1276 - w)

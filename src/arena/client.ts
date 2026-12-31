@@ -1,3 +1,4 @@
+import { putText } from '../i18n/dom.ts'
 import { gift } from './balance.ts'
 import { duck, sfx, tension } from '../audio.ts'
 import { profile } from '../maps.ts'
@@ -594,7 +595,7 @@ export function setupArena(ui: UI) {
         : padMode && !local
           ? 'Right stick  Aim   ·   RT  Fire   ·   X  Collect   ·   Y  Reload   ·   RB  Ability   ·   LT  Throw'
           : next
-    if (el('keys').textContent !== message) el('keys').textContent = message
+    putText(el('keys'), message)
     const left = Math.ceil(Math.abs(s.rules.seconds - s.t / 60))
     const label =
       (s.t > s.rules.seconds * 60 ? 'OT  ' : '') +
@@ -602,7 +603,7 @@ export function setupArena(ui: UI) {
       ':' +
       String(left % 60).padStart(2, '0') +
       (local ? '' : '   ·   ' + latency + ' ms')
-    if (el('stat').textContent !== label) el('stat').textContent = label
+    putText(el('stat'), label)
     fx = fx.filter((e) => now - e.at < 500)
     for (const cue of cues) if (cue.at <= now) cue.play()
     cues = cues.filter((cue) => cue.at > now)

@@ -1,3 +1,4 @@
+import {nameTag} from '../i18n/index.ts'
 // Story mode on the page: choosing champions, the online lobby, play, the trader's stall, the road map and the ending.
 // The rules live in sim.ts. A local game steps them here; an online game shows what the server sends.
 import {create,tick,advance,buy,blocked,price,pack,unpack,world,threat,EV,HIT,ACT,DOME,HEARTS,STAGES,type S} from './sim.ts'
@@ -98,7 +99,7 @@ function lobby(){
  const ready=room.seats.every(q=>q.ready&&q.pick>=0)
  shell.modal('qlobby','<small>Story mode · party of '+room.seats.length+'</small><h2>Gather your party</h2><p>Up to five can climb. Share this code: <b class="code">'+room.id+'</b></p>'+
   '<button class="edit" id="qlink">Copy invite link</button>'+
-  '<ul class="qseats">'+room.seats.map((q,i)=>'<li style="--element:'+(q.pick>=0?heroTint[q.pick]:'#8fa6c2')+'">'+(q.pick>=0?portrait(...heroWho[q.pick]):'<i class="portrait empty"></i>')+'<b>'+esc(q.name)+(i===room.you?' (you)':'')+'</b><span>'+(q.pick>=0?heroName[q.pick]+' · '+kits[q.pick].weapon:'Choosing…')+'</span><em>'+(!q.on?'Away':q.ready?'Ready':'Not ready')+'</em></li>').join('')+'</ul>'+
+  '<ul class="qseats">'+room.seats.map((q,i)=>'<li style="--element:'+(q.pick>=0?heroTint[q.pick]:'#8fa6c2')+'">'+(q.pick>=0?portrait(...heroWho[q.pick]):'<i class="portrait empty"></i>')+'<b>'+nameTag(q.name)+(i===room.you?' (you)':'')+'</b><span>'+(q.pick>=0?heroName[q.pick]+' · '+kits[q.pick].weapon:'Choosing…')+'</span><em>'+(!q.on?'Away':q.ready?'Ready':'Not ready')+'</em></li>').join('')+'</ul>'+
   (me.pick>=0?gift(me.pick):'')+faces(0,me.pick,taken)+
   '<p class="qnote">More climbers bring more Rens. Coins are shared, so nobody is left poor.'+(room.seats.length<5?' One champion nobody chooses will cross your path.':'')+'</p>'+
   shell.btn('qready',me.ready?'Not ready':'Ready','action'+(me.ready?'':' gold'))+(host?shell.btn('qgo','Begin the climb','action'+(ready?' gold':'')):'<p class="qnote">The host begins the climb when everyone is ready.</p>')+shell.btn('qcancel','Leave party','local'),'wide')
@@ -108,7 +109,6 @@ function lobby(){
  $('qcancel').onclick=()=>leave()
  if(host){($('qgo') as HTMLButtonElement).disabled=!ready;$('qgo').onclick=()=>send({type:'start'})}
 }
-const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]!))
 // ---- play ---------------------------------------------------------------------------------------------------
 function begin(s:S,net:boolean,me:number[],names:string[]){
  loadQuestArt()
@@ -414,6 +414,6 @@ function ending(s:S){
  shell.modal('qend','<small>The Crown of Hollowhorn</small><h2>The princess is free</h2>'+road(STAGES,STAGES-1,s.p.map(p=>heroTint[p.h]))+
   '<p>Morrath is gone and the mountain is quiet. Glacier walks home with the ones who came for her.</p>'+
   '<div class="qsum"><div><dl><dt>Time on the road</dt><dd>'+Math.floor(s.total/3600)+' min</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed, and he rang the bell':'')+'</dd><dt>Times a champion fell</dt><dd>'+s.falls+'</dd></dl></div>'+
-  '<div><dl>'+s.p.map((p,i)=>'<dt style="color:'+heroTint[p.h]+'">'+(r.names[i]||heroName[p.h])+'</dt><dd>'+p.kills+' foes</dd>').join('')+'</dl></div></div>'+shell.btn('qhome','Back to the valley'),'wide')
+  '<div><dl>'+s.p.map((p,i)=>'<dt style="color:'+heroTint[p.h]+'">'+nameTag(r.names[i]||heroName[p.h])+'</dt><dd>'+p.kills+' foes</dd>').join('')+'</dl></div></div>'+shell.btn('qhome','Back to the valley'),'wide')
  $('qhome').onclick=()=>leave()
 }

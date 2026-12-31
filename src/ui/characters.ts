@@ -1,3 +1,4 @@
+import {displayName} from '../i18n/index.ts'
 import {heroNames,type Profile} from '../maps.ts'
 import {colors,names} from '../sim.ts'
 import {champion,courts} from '../lore.ts'
@@ -13,5 +14,5 @@ export const selected=(i:number,j:number)=>{
 export const picked=(i:number)=>Number(document.querySelector<HTMLInputElement>('input[name=skin'+i+']:checked')!.value)
 // main.ts wires the events and paints the #mini preview, since both need the open dialog and the Chronicle.
 export function editor(i:number,a:Profile){
- return '<fieldset style="--element:'+colors[i]+'"><legend>'+names[i]+' courier · '+courts[i]+'</legend><div class="heroes">'+heroNames[i].map((v,j)=>'<label class="hero"><input type="radio" name="skin'+i+'" value="'+j+'" '+(j===a.skin?'checked':'')+'><span><i class="hero-art">'+stagePortrait(i,j)+'</i>'+v+'</span></label>').join('')+'</div><div class="bio"><canvas class="mini" id="mini'+i+'" width="184" height="184" aria-hidden="true"></canvas><div><div id="chosen'+i+'">'+selected(i,a.skin)+'</div><button class="edit" id="story'+i+'">Read their story</button></div></div><label class="codename">Codename<input class="name" id="nickname'+i+'" aria-label="'+names[i]+' codename" maxlength="12" value="'+a.name+'"></label></fieldset>'
+ return '<fieldset style="--element:'+colors[i]+'"><legend>'+names[i]+' courier · '+courts[i]+'</legend><div class="heroes">'+heroNames[i].map((v,j)=>'<label class="hero"><input type="radio" name="skin'+i+'" value="'+j+'" '+(j===a.skin?'checked':'')+'><span><i class="hero-art">'+stagePortrait(i,j)+'</i>'+v+'</span></label>').join('')+'</div><div class="bio"><canvas class="mini" id="mini'+i+'" width="184" height="184" aria-hidden="true"></canvas><div><div id="chosen'+i+'">'+selected(i,a.skin)+'</div><button class="edit" id="story'+i+'">Read their story</button></div></div><label class="codename">Codename<input class="name" dir="auto" id="nickname'+i+'" aria-label="'+names[i]+' codename" maxlength="12" value="'+displayName(a.name)+'"></label></fieldset>'
 }

@@ -1,3 +1,4 @@
+import {fill,measure} from '../i18n/canvas.ts'
 export let c:CanvasRenderingContext2D
 export function setContext(context:CanvasRenderingContext2D){c=context}
 export const gold='#ffe298',dark='#071226',teal='#8cffe3'
@@ -20,10 +21,10 @@ export function gem(x:number,y:number,r:number,col:string){
 }
 export function text(x:number,y:number,value:string,col=gold,size=16){
  c.font='800 '+size+'px "Outfit Variable",sans-serif';c.textAlign='center';c.textBaseline='middle'
- c.fillStyle=col;c.fillText(value,x,y)
+ c.fillStyle=col;fill(c,value,x,y)
 }
 export function badge(x:number,y:number,label:string,color=gold){
  c.font='800 15px "Outfit Variable",sans-serif'
- const w=Math.max(28,Math.ceil(c.measureText(label).width)+16)
+ const w=Math.max(28,Math.ceil(measure(c,label).width)+16)
  box(x-w/2-1,y-13,w+2,26,color);box(x-w/2,y-12,w,24,dark);text(x,y+1,label,color,15)
 }

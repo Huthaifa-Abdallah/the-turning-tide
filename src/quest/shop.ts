@@ -1,3 +1,4 @@
+import {arabic,displayName} from '../i18n/index.ts'
 // Pim's stall as an inventory. On the left stands the champion with hearts, purse and three equipment slots; on the
 // right are Pim's wares, one cell each, and a strip that tells what the chosen ware does and sells it.
 // The rules stay in sim.ts: this screen only asks `blocked` and `price`, and buys through the function it is given.
@@ -26,7 +27,7 @@ const pic=(id:string,cls='')=>'<img'+(cls?' class="'+cls+'"':'')+' src="/quest/i
 const roman=['I','II','III']
 // Whether a ware is already carried, so the cell can say so. Whether it may be bought is always `blocked`'s answer.
 const owned=(p:P,g:Good)=>g.id==='tonic'?p.hp>=HEARTS:g.id==='edge'?p.pow>=3:g.id==='quick'?!!p.quick:!!g.spell&&p.sp===g.spell
-const kind=(g:Good)=>g.spell?'Spell':g.id==='tonic'?'Tonic':'Upgrade'
+const kind=(g:Good)=>g.spell?'Spell':g.id==='tonic'?(arabic?'علاج':'Tonic'):'Upgrade'
 
 export function openStall(o:Stall){
  const {shell,i}=o
@@ -37,7 +38,7 @@ export function openStall(o:Stall){
   '<div class="pim"><img class="pimpic" src="/quest/pim.png" alt="" draggable="false"><div><small>Pim the Peddler</small><h2>Pim’s stall</h2></div><p>“'+pimHello[first.lv%pimHello.length]+'”</p></div>'+
   '<section class="kit" aria-label="Your champion">'+
    '<div class="niche"><canvas id="qchamp" width="264" height="246" aria-hidden="true"></canvas></div>'+
-   '<div class="me"><b class="who" id="qwho"></b><span class="hearts" id="qhearts" role="img">'+heart.repeat(HEARTS)+'</span><span class="purse" id="qpurse">'+coin+'<b></b><em> coins</em></span></div>'+
+   '<div class="me"><b class="who" id="qwho" translate="no" dir="auto"></b><span class="hearts" id="qhearts" role="img">'+heart.repeat(HEARTS)+'</span><span class="purse" id="qpurse">'+coin+'<b></b><em> coins</em></span></div>'+
    '<ul class="slots">'+
     '<li class="slot" id="qslot0"><span class="cell">'+svg('0 0 16 16',weapons[kits[p0.h].kind]||weapons[0])+'</span><span class="what"><small>Weapon</small><b></b></span><span class="pips" role="img"><i></i><i></i><i></i></span></li>'+
     '<li class="slot" id="qslot1"><span class="cell">'+pic('quick')+'</span><span class="what"><small>Gloves</small><b></b></span></li>'+
@@ -71,7 +72,7 @@ export function openStall(o:Stall){
   if(sig===last)return
   last=sig;dirty=true
   // The champion and what they carry.
-  $('#qwho').textContent=o.name||heroName[p.h]
+  $('#qwho').textContent=displayName(o.name||heroName[p.h])
   const hearts=$('#qhearts');hearts.setAttribute('aria-label',p.hp+' of '+HEARTS+' hearts')
   ;[...hearts.children].forEach((h,k)=>h.classList.toggle('on',k<p.hp))
   $('#qpurse b').textContent=String(p.coins)
@@ -153,7 +154,7 @@ export function openStall(o:Stall){
    was=armed
   }
   b.onkeydown=e=>{
-   const step=({ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2} as Record<string,number>)[e.key]
+   const step=({ArrowLeft:arabic?1:-1,ArrowRight:arabic?-1:1,ArrowUp:-2,ArrowDown:2} as Record<string,number>)[e.key]
    if(!step)return
    e.preventDefault()
    // Up and down move by one row of the grid as it is laid out now.
@@ -165,7 +166,7 @@ export function openStall(o:Stall){
   }
  })
  buyBtn.onclick=()=>purchase(sel)
- buyBtn.onkeydown=e=>{if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();cells[sel].focus()}}
+ buyBtn.onkeydown=e=>{if(e.key==='ArrowUp'||e.key===(arabic?'ArrowRight':'ArrowLeft')){e.preventDefault();cells[sel].focus()}}
  $('#qback').onclick=()=>shell.close()
 
  // The champion stands in the niche and breathes; a purchase makes them hop. The loop ends when the stall closes.

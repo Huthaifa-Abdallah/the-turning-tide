@@ -1,3 +1,5 @@
+import {fill,stroke} from '../i18n/canvas.ts'
+import {displayName,literal,arabic} from '../i18n/index.ts'
 import { pose as beast } from './creatures.ts'
 import { scenery, terrain, momentArt } from './scenery.ts'
 import { hud, plate, tags, text } from './hud.ts'
@@ -560,15 +562,15 @@ function banner(c: Ctx, value: string, sub: string, age: number, calm: boolean) 
   c.lineJoin = 'round'
   c.lineWidth = 16
   c.strokeStyle = INK
-  c.strokeText(value, 0, 0)
+  stroke(c,value, 0, 0)
   c.fillStyle = gold
-  c.fillText(value, 0, 0)
+  fill(c,value, 0, 0)
   if (sub) {
     c.font = '700 24px "Outfit Variable",sans-serif'
     c.lineWidth = 7
-    c.strokeText(sub, 0, 40)
+    stroke(c,sub, 0, 40)
     c.fillStyle = cream
-    c.fillText(sub, 0, 40)
+    fill(c,sub, 0, 40)
   }
   c.restore()
 }
@@ -589,9 +591,9 @@ function countdown(c: Ctx, s: Match, calm: boolean) {
   c.lineJoin = 'round'
   c.lineWidth = 13
   c.strokeStyle = INK
-  c.strokeText(String(n), 0, 26)
+  stroke(c,String(n), 0, 26)
   c.fillStyle = [gold, '#ff9d63', '#ff6d6d'][3 - n] || gold
-  c.fillText(String(n), 0, 26)
+  fill(c,String(n), 0, 26)
   c.restore()
 }
 function card(c: Ctx, s: Match, h: Show, shown: Shown[], calm: boolean) {
@@ -613,7 +615,7 @@ function card(c: Ctx, s: Match, h: Show, shown: Shown[], calm: boolean) {
   }
   const col = win ? colors[win.p.slot] : gold
   plate(c, 372, 334, 536, 132, col)
-  text(c, 640, 383, win ? 'P' + (win.p.slot + 1) + '  ' + win.p.name + ' wins' : 'Draw  ·  No point', cream, 40, 'center', 500)
+  text(c, 640, 383, win ? 'P' + (win.p.slot + 1) + '  ' + literal(displayName(win.p.name)) + (arabic ? ' حسم الجولة' : ' wins') : 'Draw  ·  No point', cream, 40, 'center', 500)
   // The last line of the feed already says who did it and with what.
   const [how] = (s.feed[0] || '').split('  ›  '),
     cause = how.split('  /  ').pop()
@@ -709,9 +711,9 @@ export function paint(
     c.lineWidth = 5.5
     c.strokeStyle = INK
     const y = v.y - (calm ? 0 : 34 * (1 - (1 - Math.min(1, v.age * 2.2)) ** 2))
-    c.strokeText(v.value, v.x, y)
+    stroke(c,v.value, v.x, y)
     c.fillStyle = v.color
-    c.fillText(v.value, v.x, y)
+    fill(c,v.value, v.x, y)
   }
   c.globalAlpha = 1
   const film = !calm && !!h.finale && now < cardAt(h)

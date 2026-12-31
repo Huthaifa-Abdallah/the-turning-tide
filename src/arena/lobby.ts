@@ -1,3 +1,4 @@
+import { canonicalName, displayName, nameTag } from '../i18n/index.ts'
 import { balance } from './balance.ts'
 import './arena.css'
 import { portrait } from '../ui/characters.ts'
@@ -59,7 +60,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
    .map(
      (
        p,
-     ) => `<div class="ar-seat" style="--marker:${colors[p.slot]}">${face(p.skin)}<strong>P${p.slot + 1} &nbsp; ${p.name} ${!local && p.id === me ? '· You' : ''}</strong>
+     ) => `<div class="ar-seat" style="--marker:${colors[p.slot]}">${face(p.skin)}<strong>P${p.slot + 1} &nbsp; ${nameTag(p.name)} ${!local && p.id === me ? '· You' : ''}</strong>
  <span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · ' + p.away + 's' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`,
    )
    .join('')}
@@ -68,7 +69,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
    .map(
      (
        p,
-     ) => `<div class="ar-hero"><label>P${p.slot + 1} <input class="ar-nick" id="nick${p.id}" value="${p.name}" maxlength="12" aria-label="Player ${p.slot + 1} codename"></label>
+     ) => `<div class="ar-hero"><label>P${p.slot + 1} <input class="ar-nick" id="nick${p.id}" dir="auto" value="${displayName(p.name)}" maxlength="12" aria-label="Player ${p.slot + 1} codename"></label>
  <div>${heroes.map((v, i) => `<button id="skin${p.id}-${i}" title="${v} · ${abilities[i].name}" aria-label="${v}" aria-pressed="${p.skin === i}" data-id="${p.id}" data-skin="${i}">${face(i)}</button>`).join('')}</div>${r.abilities ? `<p class="ar-power"><b>${abilities[p.skin].name}</b> ${abilities[p.skin].tip}</p>` : ''}</div>`,
    )
    .join('')}</div>
@@ -118,12 +119,12 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
   }
   for (const p of s.players.filter((p) => local || p.id === me)) {
     const field = el('nick' + p.id) as HTMLInputElement
-    const change = (skin: number) => send('hero', { id: p.id, name: field.value, skin })
+    const change = (skin: number) => send('hero', { id: p.id, name: canonicalName(field.value), skin })
     field.onchange = () => change(p.skin)
     panel.querySelectorAll<HTMLButtonElement>('button[data-id="' + p.id + '"]').forEach(
       (b) =>
         (b.onclick = () => {
-          if (heroes.includes(field.value)) field.value = heroes[Number(b.dataset.skin)]
+          if (heroes.includes(canonicalName(field.value))) field.value = displayName(heroes[Number(b.dataset.skin)])
           change(Number(b.dataset.skin))
         }),
     )
@@ -153,23 +154,23 @@ export function results(ui: UI, s: Match, me: number, send: Send, leave: () => v
     order = [...s.players].sort((a, b) => Number(b === champ) - Number(a === champ) || b.wins - a.wins || b.damage - a.damage)
   ui.modal(
     'arena-final',
-    `<small>ARENA &nbsp; / &nbsp; ${s.reason}</small><h2>${champ ? 'P' + (champ.slot + 1) + ' · ' + champ.name + ' wins!' : s.winner ? 'Winner left the room' : 'Shared victory'}</h2>
+    `<small>ARENA &nbsp; / &nbsp; ${s.reason}</small><h2>${champ ? 'P' + (champ.slot + 1) + ' · ' + nameTag(champ.name) + ' wins!' : s.winner ? 'Winner left the room' : 'Shared victory'}</h2>
  <div class="ar-podium">${[1, 0, 2]
    .filter((i) => order[i])
    .map(
      (i) =>
-       `<div class="ar-step s${i + 1}" style="--marker:${colors[order[i].slot]}">${face(order[i].skin)}<strong>${order[i].name}</strong><span>${i + 1}</span></div>`,
+       `<div class="ar-step s${i + 1}" style="--marker:${colors[order[i].slot]}">${face(order[i].skin)}<strong>${nameTag(order[i].name)}</strong><span>${i + 1}</span></div>`,
    )
    .join('')}</div>
  <div class="ar-awards">${awards(s)
-   .map((a) => `<div style="--marker:${colors[a.p.slot]}"><b>${a.title}</b>${a.p.name}<small>${a.note}</small></div>`)
+   .map((a) => `<div style="--marker:${colors[a.p.slot]}"><b>${a.title}</b>${nameTag(a.p.name)}<small>${a.note}</small></div>`)
    .join('')}</div>
  <div class="ar-summary"><b>Fighter</b><b>Wins</b><b>KOs</b><b>Damage</b><b>Hits</b>
  ${[...s.players]
    .sort((a, b) => b.wins - a.wins || b.damage - a.damage)
    .map(
      (p) =>
-       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${p.name}${p.online ? '' : ' · Away ' + p.away + 's'}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.min(100, Math.round((100 * p.hits) / p.shots)) + '%' : '—'}</span>`,
+       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${nameTag(p.name)}${p.online ? '' : ' · Away ' + p.away + 's'}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.min(100, Math.round((100 * p.hits) / p.shots)) + '%' : '—'}</span>`,
    )
    .join('')}</div>
  <div class="ar-actions"><button id="ar-leave">Leave</button>${s.host === me ? `<button class="action" id="ar-lobby">Return to lobby</button><button id="ar-rematch" class="action gold" ${s.players.length < 2 || s.players.some((p) => !p.online) ? 'disabled' : ''}>Rematch</button>` : 'Waiting for the host…'}</div>`,

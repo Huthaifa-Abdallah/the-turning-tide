@@ -1,4 +1,8 @@
-# The Turning Tide • Adventure, Race and Arena playtest
+# The Turning Tide • ميثاق الرماد
+
+اختر **العربية** من الشاشة الرئيسية أو من **الإعدادات ← اللغة**. يمكنك اللعب مع أصدقائك حتى لو اختار كلّ منكم لغة مختلفة.
+
+Switch between English and Arabic on the home screen or in **Settings → Language**. See the [localization guide](LOCALIZATION.md) for the glossary, source files and browser checks.
 
 A desktop browser game for two players. Use **Adventure** for cooperative puzzles, **Race** for competitive courses or **Arena** for laser matches. Choose **Create room** for internet play, or **Same keyboard** for two players on one computer.
 

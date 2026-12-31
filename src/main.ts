@@ -1,6 +1,9 @@
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import './menu.css'
+import './i18n/arabic.css'
+import {arabic,translate,canonicalName,displayName,graphemes,nameTag} from './i18n/index.ts'
+import {initLanguage,languageSetting,wireLanguage,putText} from './i18n/dom.ts'
 import {wordmark} from './ui/wordmark.ts'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
@@ -32,6 +35,7 @@ function paintLineup(now:number){
  }
 }
 $('wordmark').innerHTML=wordmark
+initLanguage()
 const icons:Record<string,string>={
  compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
  flag:'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0',
@@ -85,6 +89,7 @@ function modal(type:string,html:string,cls=''){
  const fresh=!panel.open||dialogType!==type
  release();dialogType=type;live=null;panel.className=cls;panel.innerHTML=html
  if(!panel.open)panel.showModal()
+ if(fresh)panel.scrollTop=0
  if(fresh){opened=performance.now();cue('open');if(prefs.motion&&!cls)enter([...panel.children])}
 }
 function close(){panel.close();dialogType='';live=null;release()}
@@ -129,7 +134,8 @@ function music(){
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake'|'reduced',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('reduced','Reduced Arena effects')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+languageSetting+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('reduced','Reduced Arena effects')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
+ wireLanguage()
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
  }
@@ -301,7 +307,7 @@ function editEvents(i:number,reopen:()=>void){
  document.querySelectorAll<HTMLInputElement>('input[name=skin'+i+']').forEach(input=>input.onchange=()=>{
   const name=$('nickname'+i) as HTMLInputElement
   $('chosen'+i).innerHTML=selected(i,Number(input.value))
-  if(heroNames[i].includes(name.value)||!name.value)name.value=heroNames[i][Number(input.value)]
+  if(heroNames[i].includes(canonicalName(name.value))||!name.value)name.value=displayName(heroNames[i][Number(input.value)])
  })
  $('story'+i).onclick=()=>{
   const j=picked(i)
@@ -310,7 +316,7 @@ function editEvents(i:number,reopen:()=>void){
  }
 }
 function saveHero(i:number){
- const a=profile(i,{name:($('nickname'+i) as HTMLInputElement).value,skin:picked(i)})
+ const a=profile(i,{name:canonicalName(($('nickname'+i) as HTMLInputElement).value),skin:picked(i)})
  save('name'+i,a.name);save('skin'+i,String(a.skin))
  heroes[i]=a
 }
@@ -318,7 +324,7 @@ function saveHero(i:number){
 let artReady=''
 const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]!))
 const everyone=champions.flat(),inks=['#a83a0c','#0a6480']
-const plain=(value:string)=>value.replace(/foundling/g,'child who was left behind').replace(/astronomer/g,'star scientist').replace(/oracle/g,'seer').replace(/courier/g,'messenger').replace(/warden/g,'guardian').replace(/tended/g,'looked after').replace(/thickened/g,'grew thicker').replace(/swore/g,'promised').replace(/unarmed/g,'without a weapon').replace(/reluctant/g,'unwilling at first').replace(/smuggler/g,'secret trader').replace(/scarce/g,'hard to find').replace(/treason/g,'betrayal').replace(/foresee/g,'see in advance').replace(/mid-charge/g,'while they were charging').replace(/haggles/g,'argues over prices').replace(/serene/g,'calm').replace(/far-sighted/g,'able to see far ahead').replace(/keepsake/g,'special item').replace(/…/g,'...').replace(/’/g,"'").replace(/“|”/g,'"').replace(/—/g,' - ').trim()
+const plain=(value:string)=>arabic?translate(value):value.replace(/foundling/g,'child who was left behind').replace(/astronomer/g,'star scientist').replace(/oracle/g,'seer').replace(/courier/g,'messenger').replace(/warden/g,'guardian').replace(/tended/g,'looked after').replace(/thickened/g,'grew thicker').replace(/swore/g,'promised').replace(/unarmed/g,'without a weapon').replace(/reluctant/g,'unwilling at first').replace(/smuggler/g,'secret trader').replace(/scarce/g,'hard to find').replace(/treason/g,'betrayal').replace(/foresee/g,'see in advance').replace(/mid-charge/g,'while they were charging').replace(/haggles/g,'argues over prices').replace(/serene/g,'calm').replace(/far-sighted/g,'able to see far ahead').replace(/keepsake/g,'special item').replace(/…/g,'...').replace(/’/g,"'").replace(/“|”/g,'"').replace(/—/g,' - ').trim()
 // Panels and cards already read, shared by every visit on this browser.
 const seen=new Set<string>()
 try{for(const v of JSON.parse(read('seen')||'[]'))seen.add(String(v))}catch{}
@@ -343,12 +349,18 @@ function cardHTML([i,j]:Who){
 }
 // Shows the first n characters of a panel's captions. The unseen rest still takes up its space,
 // so lines never jump while the text types out. Returns true once everything is visible.
+const captionParts=new Map<string,string[]>()
+function captionChars(s:string){
+ let parts=captionParts.get(s)
+ if(!parts){parts=graphemes(s);captionParts.set(s,parts)}
+ return parts
+}
 function captions(k:number,n:number){
  const p=shelf[leaf].panels[k]
  let left=n
  $('page').children[k].querySelectorAll('.cap').forEach((el,q)=>{
-  const full=plain(q?p.text2!:p.text),m=Math.max(0,Math.min(full.length,left))
-  el.children[0].textContent=full.slice(0,m);el.children[1].textContent=full.slice(m);left-=full.length
+  const full=captionChars(plain(q?p.text2!:p.text)),m=Math.max(0,Math.min(full.length,left))
+  el.children[0].textContent=full.slice(0,m).join('');el.children[1].textContent=full.slice(m).join('');left-=full.length
  })
  return left>=0
 }
@@ -436,7 +448,7 @@ function book(kind:Shelf='story',id='',back:(()=>void)|null=null){
  page.ontouchstart=e=>{from=e.touches[0].clientX}
  page.ontouchend=e=>{
   const dx=e.changedTouches[0].clientX-from
-  if(Math.abs(dx)>60){e.preventDefault();if(dx<0)advance();else retreat()}
+  if(Math.abs(dx)>60){e.preventDefault();if(arabic?dx>0:dx<0)advance();else retreat()}
  }
  leaf=Math.max(0,start);turn(leaf,kind==='cast')
  live=(t,dt)=>{
@@ -457,8 +469,8 @@ panel.addEventListener('keydown',e=>{
  if(dialogType!=='book')return
  if(e.repeat){if(/^(Enter|Space|Arrow|Page)/.test(e.code))e.preventDefault();return}
  const onButton=(e.target as HTMLElement).tagName==='BUTTON'
- if(e.code==='ArrowRight'||e.code==='PageDown'||(e.code==='Space'&&!onButton)){e.preventDefault();advance()}
- else if(e.code==='ArrowLeft'||e.code==='PageUp'){e.preventDefault();retreat()}
+ if(e.code===(arabic?'ArrowLeft':'ArrowRight')||e.code==='PageDown'||(e.code==='Space'&&!onButton)){e.preventDefault();advance()}
+ else if(e.code===(arabic?'ArrowRight':'ArrowLeft')||e.code==='PageUp'){e.preventDefault();retreat()}
 })
 window.addEventListener('resize',()=>{for(const v of stages)v.still=false})
 $('chronicle').onclick=()=>book()
@@ -519,7 +531,7 @@ function begin(){
   const who=solo||online?0:i,device=using[who],f=families[who]
   if(device==='touch')return ''
   const keys=prompts(i&&!solo?1:0,device,f),key=(n:number,label:string)=>' &nbsp; '+keys[n]+' '+label
-  return '<span style="color:'+colors[online?seat:i]+'">'+(online?heroes[seat].name:heroes[i].name)+key(0,'Move')+key(1,m.gear>=2?'Jump ×2':'Jump')+key(2,m.arena?'Shoot':'Use')+(m.gear?key(3,'Dash'):'')+(m.gear>=3?key(4,'Ward'):'')+(m.arena?key(5,'Drop'):'')+'</span>'
+  return '<span style="color:'+colors[online?seat:i]+'">'+nameTag(online?heroes[seat].name:heroes[i].name)+key(0,'Move')+key(1,m.gear>=2?'Jump ×2':'Jump')+key(2,m.arena?'Shoot':'Use')+(m.gear?key(3,'Dash'):'')+(m.gear>=3?key(4,'Ward'):'')+(m.arena?key(5,'Drop'):'')+'</span>'
  }
  controls=()=>{
   const device=using[0],f=families[0]
@@ -562,12 +574,12 @@ function won(ready:boolean[]=[]){
  }
  phase='won'
  const message=online&&ready[seat]?'Waiting for partner…':m.arena?'Next arena':m.race?'Next race':n===21?'Play again':'Next chamber'
- const title=m.race||m.arena?(drawn?'Tie':heroes[state.winner].name+' wins'):n===21?'Archives clear':'Chamber clear'
+ const title=m.race||m.arena?(drawn?'Tie':nameTag(heroes[state.winner].name)+' wins'):n===21?'Archives clear':'Chamber clear'
  const speaker=m.race||m.arena?(drawn?-1:state.winner):(n+state.attempt)%2
  const voice=speaker<0?null:champion(speaker,heroes[speaker].skin)
- const quip=voice?'<p class="quip">'+portrait(speaker,heroes[speaker].skin)+'<span>“'+cheers[voice.id][(n+state.attempt+speaker)%2]+'”<b>'+heroes[speaker].name+'</b></span></p>':''
- const body='<small>'+m.name+'</small><h2>'+title+'</h2><div class="rank">'+(m.arena?score(state,0)+'  —  '+score(state,1):rank+' · '+clock(state.t))+'</div><p>'+(m.arena?heroes[0].name+' vs '+heroes[1].name+' · '+clock(state.t):m.race?'Winning time':(m.legs?m.legs.length+' rooms cleared':'Seals '+seals(state)+' / 2')+' &nbsp; · &nbsp; Attempts '+state.attempt)+'</p>'+quip+'<div id="reward">'+unlock+'</div>'+btn('next',message)+(!online||!seat?btn('again',m.arena||m.race?'Rematch':'Replay chamber','action'):'')+btn('end','Leave game','local')
- if(dialogType==='won'&&$('next')?.textContent===message)return
+ const quip=voice?'<p class="quip">'+portrait(speaker,heroes[speaker].skin)+'<span>“'+cheers[voice.id][(n+state.attempt+speaker)%2]+'”<b>' +nameTag(heroes[speaker].name)+'</b></span></p>':''
+ const body='<small>'+m.name+'</small><h2>'+title+'</h2><div class="rank">'+(m.arena?score(state,0)+'  —  '+score(state,1):rank+' · '+clock(state.t))+'</div><p>'+(m.arena?nameTag(heroes[0].name)+' vs '+nameTag(heroes[1].name)+' · '+clock(state.t):m.race?'Winning time':(m.legs?m.legs.length+' rooms cleared':'Seals '+seals(state)+' / 2')+' &nbsp; · &nbsp; Attempts '+state.attempt)+'</p>'+quip+'<div id="reward">'+unlock+'</div>'+btn('next',message)+(!online||!seat?btn('again',m.arena||m.race?'Rematch':'Replay chamber','action'):'')+btn('end','Leave game','local')
+ if(dialogType==='won'&&$('next')?.textContent===translate(message))return
  const reward=$('reward')?.textContent
  modal('won',body)
  if(reward)$('reward').textContent=reward
@@ -594,8 +606,8 @@ function lobby(ready:boolean[]){
  if(dialogType==='hero'||dialogType==='book')return
  const paired=ready.length===2
  const label=ready[seat]?'Ready ✓  ·  Undo':paired?'Ready up':'Waiting for partner…'
- const players=[0,1].map(i=>'<div class="seat" style="color:'+colors[i]+'">'+portrait(i,heroes[i].skin)+heroes[i].name+(i===seat?' · You':'')+'<span>'+heroNames[i][heroes[i].skin]+', '+champion(i,heroes[i].skin).title+'<br>'+(ready[i]?'Ready':i<ready.length?'Connected':'Open seat')+'</span></div>').join('')
- if(dialogType==='lobby'&&panel.dataset.players===players&&$('ready').textContent===label&&panel.dataset.level===String(state.level))return
+ const players=[0,1].map(i=>'<div class="seat" style="color:'+colors[i]+'">'+portrait(i,heroes[i].skin)+nameTag(heroes[i].name)+(i===seat?' · You':'')+'<span>'+heroNames[i][heroes[i].skin]+', '+champion(i,heroes[i].skin).title+'<br>'+(ready[i]?'Ready':i<ready.length?'Connected':'Open seat')+'</span></div>').join('')
+ if(dialogType==='lobby'&&panel.dataset.players===players&&$('ready').textContent===translate(label)&&panel.dataset.level===String(state.level))return
  panel.dataset.level=String(state.level);panel.dataset.players=players
  modal('lobby','<small>Online multiplayer</small><h2>'+(maps[state.level].arena?'Private arena':maps[state.level].race?'Private race':'Private room')+'</h2><span class="code">'+id+'</span>'+(!paired?btn('copy',icon('copy')+'Copy invite link','action'):'')+'<div class="row" id="pair">'+players+'</div>'+btn('edit','Change courier','edit')+(seat?'<p>'+numberOf(state.level)+' · '+maps[state.level].name+'</p>':choose(state.level))+meta(state.level)+btn('ready',label)+btn('leave','Leave room','local'))
  const edit=()=>{
@@ -607,7 +619,7 @@ function lobby(ready:boolean[]){
  if($('copy'))$('copy').onclick=async()=>{
   if(inviteOrigin===location.origin&&['127.0.0.1','localhost'].includes(location.hostname))return toast('No public link found. Share the room code with your friend.')
   const url=inviteOrigin+'/#'+id
-  try{await navigator.clipboard.writeText(url);$('copy').textContent='Link copied ✓'}catch{window.prompt('Copy this invitation',url)}
+  try{await navigator.clipboard.writeText(url);$('copy').textContent='Link copied ✓'}catch{window.prompt(translate('Copy this invitation'),url)}
  }
  if(!seat)($('level') as HTMLSelectElement).onchange=e=>send({type:'select',level:Number((e.target as HTMLSelectElement).value)})
  ;($('ready') as HTMLButtonElement).disabled=!paired
@@ -722,13 +734,13 @@ function cap(code:string){
  return drawn(pic)?glyph(pic,spoke):'<kbd class="cap"><b>'+esc(name)+'</b></kbd>'
 }
 // One row of the key bar: move, jump, attack, roll, spell, trade and the ability, on a controller or on one player's keys.
-const prompts=(set:number,device:Device,f:Family)=>device==='pad'?(['move','a','x','b','y','lb','rb'] as const).map(k=>glyph(`${f}_${k}`,spoken(`${f}_${k}`))):[cap(bindings[set].left[0])+cap(bindings[set].right[0]),...actions.slice(2).map(a=>cap(bindings[set][a][0]))]
+const prompts=(set:number,device:Device,f:Family)=>device==='pad'?(['move','a','x','b','y','lb','rb'] as const).map(k=>glyph(`${f}_${k}`,spoken(`${f}_${k}`))):['<bdi dir="ltr">'+cap(bindings[set].left[0])+cap(bindings[set].right[0])+'</bdi>',...actions.slice(2).map(a=>cap(bindings[set][a][0]))]
 // A key by name on a small keycap. The four arrows are drawn, so they look alike in every font.
 const turns:Record<string,number>={ArrowLeft:0,ArrowUp:90,ArrowRight:180,ArrowDown:270}
 const keycap=(code:string)=>'<kbd>'+(code in turns?icon('back').replace('<svg','<svg style="rotate:'+turns[code]+'deg"')+'<span class="spoken">'+said[code]+'</span>':esc(label(code)))+'</kbd>'
 // Key names in running text: one player's key, or both players' keys for the same action.
 const kbd=(i:number,a:Action)=>keycap(bindings[i][a][0])
-const both=(a:Action,join=' / ')=>kbd(0,a)+join+kbd(1,a)
+const both=(a:Action,join=' / ')=>'<bdi dir="ltr">'+kbd(0,a)+join+kbd(1,a)+'</bdi>'
 // Letters are named as the player's own keyboard prints them, where the browser can tell.
 void (navigator as Navigator&{keyboard?:{getLayoutMap?:()=>Promise<Iterable<[string,string]>>}}).keyboard?.getLayoutMap?.().then(keys=>{
  setLayout(keys)
@@ -829,17 +841,17 @@ function steer(now:number){
    continue
   }
   const side=key==='left'?-1:key==='right'?1:0
-  if(side&&dialogType==='book'){if(side>0)advance();else retreat();continue}
+  if(side&&dialogType==='book'){if(arabic?side<0:side>0)advance();else retreat();continue}
   if(side&&el instanceof HTMLInputElement&&el.type==='range'){
    el.value=String(Number(el.value)+side*5);el.dispatchEvent(new Event('input',{bubbles:true}));continue
   }
   if(side&&el instanceof HTMLSelectElement){
-   const choices=[...el.options],next=choices[choices.indexOf(el.selectedOptions[0])+side]
+   const choices=[...el.options],next=choices[choices.indexOf(el.selectedOptions[0])+(arabic?-side:side)]
    if(next){el.value=next.value;el.dispatchEvent(new Event('change',{bubbles:true}));ui('move')}
    continue
   }
   if(!items.length)continue
-  const step=key==='up'||key==='left'?-1:1
+  const step=side&&arabic?-side:key==='up'||key==='left'?-1:1
   items[at<0?(step>0?0:items.length-1):(at+step+items.length)%items.length].focus({focusVisible:true} as FocusOptions)
   ui('move')
  }
@@ -859,7 +871,7 @@ function animate(now:number){
   if(phase==='battle')arena.frame(now,delta)
   else{quest.frame(now,delta);taps.clear()}
   $('fps').hidden=!prefs.stats
-  if(prefs.stats)$('fps').textContent=fps?fps+' FPS':'Measuring FPS'
+  if(prefs.stats)putText($('fps'),fps?fps+' FPS':'Measuring FPS')
  }else if(phase==='play'){
   while(acc>=1000/60){
    acc-=1000/60
@@ -906,14 +918,14 @@ function animate(now:number){
   const m=scene(visible),legs=maps[visible.level].legs,f=visible.flags
   if(legs){
    const title=m.name+'  ·  Room '+(visible.part+1)+' / '+legs.length
-   if($('title').textContent!==title)$('title').textContent=title
+   putText($('title'),title)
   }
   $('fps').hidden=!prefs.stats
-  if(prefs.stats)$('fps').textContent=fps?fps+' FPS':'Measuring FPS'
+  if(prefs.stats)putText($('fps'),fps?fps+' FPS':'Measuring FPS')
   const label=(online?names[visible.p[seat].el]+' · '+(rtt||'<1')+' ms  /  ':'')+(m.arena?
    clock(Math.max(0,7200-visible.t))+'  ·  '+score(visible,0)+'  —  '+score(visible,1):
    clock(visible.t)+'  ·  '+tier(visible.level,visible.t)+'  ·  '+((online?hasCP:visible.checkpoint)||visible.part?'◆ ':'')+(m.race?m.laps?'Laps  '+(f.lap0||0)+' / '+m.laps+'   ·   '+(f.lap1||0)+' / '+m.laps:'Race':'✦ '+seals(visible)+'/2')+'  ·  Try '+visible.attempt)
-  if($('stat').textContent!==label)$('stat').textContent=label
+  putText($('stat'),label)
  }
  requestAnimationFrame(animate)
 }
@@ -940,7 +952,7 @@ quest.setup({modal,close,open:()=>panel.open,dialog:()=>dialogType,toast,btn,rea
   share(players<2);if(players>1&&using[1]==='touch')using[1]='keys'
   controls=()=>questKeys(questPlayers);controls()
  },
- stat:text=>{if($('stat').textContent!==text)$('stat').textContent=text},
+ stat:text=>{putText($('stat'),text)},
  home:message=>{document.body.classList.remove('questing');home(message)},
  actKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_lb`):keyFor(i,DROP),
  skillKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_rb`):keyFor(i,SKILL)})

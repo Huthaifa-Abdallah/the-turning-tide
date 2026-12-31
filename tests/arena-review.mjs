@@ -1,3 +1,4 @@
+import { useArabic } from './arabic-canvas.mjs'
 import { chromium } from 'playwright-core'
 import { WebSocket } from 'ws'
 import { build } from 'esbuild'
@@ -21,6 +22,7 @@ const br = await chromium.launch({
 const errors = []
 async function browser(url = root) {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 840 }, serviceWorkers: 'block' })
+  if (process.env.TEST_LANGUAGE === 'ar') await ctx.addInitScript(() => localStorage.setItem('tide-language', 'ar'))
   const page = await ctx.newPage()
   page.setDefaultTimeout(15000)
   page.on('pageerror', (e) => {
@@ -187,7 +189,7 @@ try {
   const bundle = await build({
     stdin: {
       contents:
-        "export * from './src/arena/draw.ts';export * from './src/arena/model.ts';export * from './src/arena/sim.ts'",
+        "export {setLanguage} from './src/i18n/index.ts';export * from './src/arena/draw.ts';export * from './src/arena/model.ts';export * from './src/arena/sim.ts'",
       resolveDir: process.cwd(),
     },
     bundle: true,
@@ -196,6 +198,7 @@ try {
     globalName: 'game',
   })
   await art.addScriptTag({ content: bundle.outputFiles[0].text })
+  await useArabic(art, root, 'game')
   for (let i = 0; i < 6; i++) {
     await art.evaluate((i) => {
       const s = game.match(71, { ...game.presets.party, map: i })

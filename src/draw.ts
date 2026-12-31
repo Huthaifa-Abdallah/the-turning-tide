@@ -1,3 +1,4 @@
+import {displayName,literal} from './i18n/index.ts'
 import * as chapel from './rendering/belfry.ts'
 import {device} from './rendering/devices.ts'
 import {courier} from './rendering/courier.ts'
@@ -222,7 +223,7 @@ export function draw(s:State,seat:number,online:boolean,ping:Ping|null,now:numbe
    for(let n=0;n<5;n++)box(p.x-9+n*2,p.y-86+n*2,18-n*4,2,teal)
   }
   if(action||opt.labels){
-   const title=action||profiles[i].name+(online&&mine?' •':'')
+   const title=action||literal(displayName(profiles[i].name))+(online&&mine?' •':'')
    const other=s.p[1-i],overlap=i===1&&Math.abs(p.x-other.x)<118&&Math.abs(p.y-other.y)<30
    const y=Math.max(16,p.y-(m.arena?108:solo&&mine?104:92)-(overlap?32:0)),x=Math.max(88,Math.min(1192,p.x))
    badge(x,y-(use?.k==='mirror'&&use.w?29:0),title,colors[p.el])

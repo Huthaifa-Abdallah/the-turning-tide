@@ -1,3 +1,5 @@
+import {fill,stroke,measure,banner} from '../i18n/canvas.ts'
+import {arabic,translate,displayName,literal,shortName} from '../i18n/index.ts'
 // Paints a Story stage: backdrop, road, things on it, foes, champions, shots and the heads-up display.
 // Champions use the game's own sprites. Foes, the trader and the props are drawn here in code.
 import {hero} from '../heroes.ts'
@@ -484,7 +486,7 @@ function props(c:Ctx,s:S,t:number,rock:string[]){
    c.fillStyle=rock[0];c.fillRect(-6,0,52,tall);c.fillStyle=rock[2];c.fillRect(-6,0,5,tall);c.fillRect(41,0,5,tall)
    c.fillStyle='#ffd98a';for(let yy=tall-70;yy>0;yy-=120)c.fillRect(-6,yy,52,6)
    glow(c,20,tall-170,80,'#ffd98a33');c.fillStyle='#0a0f24';c.beginPath();c.arc(20,tall-170,22,0,2*pi);c.fill();c.strokeStyle='#ffd98a';c.lineWidth=3;c.stroke()
-   c.fillStyle='#ffd98a';c.font='900 22px "Space Grotesk Variable",sans-serif';c.textAlign='center';c.fillText(['','✦','⇅','⚷','▣','◎'][g.need],20,tall-162)
+   c.fillStyle='#ffd98a';c.font='900 22px "Space Grotesk Variable",sans-serif';c.textAlign='center';fill(c,['','✦','⇅','⚷','▣','◎'][g.need],20,tall-162)
    c.restore();return
   }
   c.globalAlpha=1-up*.5;c.translate(g.x+20,g.y0+up*tall)
@@ -505,7 +507,7 @@ function heart(c:Ctx,x:number,y:number,full:boolean){
 }
 function wrap(c:Ctx,text:string,max:number){
  const out:string[]=[];let line=''
- for(const word of text.split(' ')){const next=line?line+' '+word:word;if(c.measureText(next).width>max&&line){out.push(line);line=word}else line=next}
+ for(const word of translate(text).split(' ')){const next=line?line+' '+word:word;if(measure(c,next).width>max&&line){out.push(line);line=word}else line=next}
  out.push(line);return out
 }
 // A few grey motes kicked up from the ground.
@@ -697,8 +699,8 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
    c.restore()
   }
   c.font='700 15px "Space Grotesk Variable",sans-serif';c.textAlign='center'
-  c.fillStyle='#04071acc';const label=v.names[i]||heroName[p.h],lw=c.measureText(label).width+14;c.fillRect(p.x-lw/2,p.y-98,lw,20)
-  c.fillStyle=col;c.fillText(label,p.x,p.y-83)
+  c.fillStyle='#04071acc';const label=literal(displayName(v.names[i]||heroName[p.h])),lw=measure(c,label).width+14;c.fillRect(p.x-lw/2,p.y-98,lw,20)
+  c.fillStyle=col;fill(c,label,p.x,p.y-83)
  })
  for(const b of s.shots)if(b.x>cam-40&&b.x<cam+1320){
   // What falls from above marks the ground it will strike.
@@ -725,7 +727,7 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
  for(const k of v.words){
   const u=k.age/800;c.globalAlpha=Math.min(1,(1-u)*2.5)
   c.font='900 '+Math.round(k.size*(1+Math.max(0,.18-u)*2))+'px "Space Grotesk Variable",sans-serif'
-  c.strokeStyle='#04071a';c.lineWidth=6;c.strokeText(k.text,k.x,k.y-u*34);c.fillStyle=k.col;c.fillText(k.text,k.x,k.y-u*34)
+  c.strokeStyle='#04071a';c.lineWidth=6;stroke(c,k.text,k.x,k.y-u*34);c.fillStyle=k.col;fill(c,k.text,k.x,k.y-u*34)
  }
  c.globalAlpha=1
  c.restore()
@@ -748,8 +750,8 @@ function hud(c:Ctx,s:S,v:View,now:number){
   c.fillStyle=mine?'#081226e6':'#081226b0';c.beginPath();c.roundRect(14,y,p.sp?372:344,40,8);c.fill()
   c.strokeStyle=mine?col:col+'66';c.lineWidth=mine?2:1;c.stroke()
   c.fillStyle=col;c.font='800 16px "Space Grotesk Variable",sans-serif';c.textAlign='left'
-  c.fillText((v.names[i]||heroName[p.h]).slice(0,10),26,y+26)
-  if(p.away){c.fillStyle='#8fa6c2';c.fillText('away',128,y+26);return}
+  fill(c,literal(shortName(displayName(v.names[i]||heroName[p.h]),10)),26,y+26,96)
+  if(p.away){c.fillStyle='#8fa6c2';fill(c,'away',128,y+26);return}
   for(let k=0;k<HEARTS;k++)heart(c,134+k*22,y+20,!p.dead&&k<p.hp)
   // The heart just lost swells and splits where it was.
   const gone=(now-(struck[i]||-9999))/620
@@ -758,7 +760,7 @@ function hud(c:Ctx,s:S,v:View,now:number){
    for(const side of [-1,1]){c.save();c.beginPath();c.rect(side<0?-14:0,-16,14,28);c.translate(side*gone*9,gone*6);c.rotate(side*gone*.5);c.scale(1+gone*.7,1+gone*.7);c.clip();heart(c,0,0,true);c.restore()}
    c.restore()
   }
-  c.fillStyle='#ffd24a';c.beginPath();c.arc(256,y+20,8,0,2*pi);c.fill();c.fillStyle='#fff1cb';c.font='800 16px "Space Grotesk Variable",sans-serif';c.fillText(String(p.coins),270,y+26)
+  c.fillStyle='#ffd24a';c.beginPath();c.arc(256,y+20,8,0,2*pi);c.fill();c.fillStyle='#fff1cb';c.font='800 16px "Space Grotesk Variable",sans-serif';fill(c,String(p.coins),270,y+26)
   {
    // The champion's own ability: bright with its key when ready, a filling dial and the seconds left while it comes back.
    const sk=skills[p.h],ready=!p.ab,cx=320,key=v.keys[v.me.indexOf(i)]||''
@@ -766,34 +768,34 @@ function hud(c:Ctx,s:S,v:View,now:number){
    if(!ready){c.fillStyle=sk.col+'88';c.beginPath();c.moveTo(cx,y+20);c.arc(cx,y+20,14,-pi/2,-pi/2+2*pi*(1-p.ab/sk.cd));c.fill()}
    else if(mine){c.strokeStyle='#ffffff';c.globalAlpha=.45+.45*Math.sin(now/190);c.lineWidth=2;c.beginPath();c.arc(cx,y+20,16.5,0,2*pi);c.stroke();c.globalAlpha=1}
    c.fillStyle=ready?'#061126':'#eef4ff';c.font='900 13px "Space Grotesk Variable",sans-serif';c.textAlign='center'
-   c.fillText(ready?(key&&key.length<3?key:sk.name[0]):String(Math.ceil(p.ab/60)),cx,y+25);c.textAlign='left'
+   fill(c,ready?(key&&key.length<3?key:translate(sk.name)[0]):String(Math.ceil(p.ab/60)),cx,y+25);c.textAlign='left'
   }
   if(p.sp){
    // The spell button fills up again as its cooldown runs out.
    const ready=!p.scd,cx=354,total=[0,600,900,780,660][p.sp]
    c.fillStyle=ready?'#9bf7f3':'#24344e';c.beginPath();c.arc(cx,y+20,11,0,2*pi);c.fill()
    if(!ready){c.fillStyle='#9bf7f3';c.beginPath();c.moveTo(cx,y+20);c.arc(cx,y+20,11,-pi/2,-pi/2+2*pi*(1-p.scd/total));c.fill()}
-   c.fillStyle='#061126';c.font='900 13px "Space Grotesk Variable",sans-serif';c.textAlign='center';c.fillText(spellName[p.sp][0],cx,y+25)
+   c.fillStyle='#061126';c.font='900 13px "Space Grotesk Variable",sans-serif';c.textAlign='center';fill(c,translate(spellName[p.sp])[0],cx,y+25)
   }
  })
  if(v.blame&&v.blame.age<4.6&&!s.stage){
   // What took the heart and what to do about it, right under the hearts.
   const y=22+s.p.length*46,a=Math.min(1,v.blame.age*8,(4.6-v.blame.age)*2)
   c.globalAlpha=a;c.textAlign='left'
-  c.font='600 16px "Outfit Variable",sans-serif';const tw=c.measureText(v.blame.tip).width
-  c.font='800 16px "Space Grotesk Variable",sans-serif';const w=Math.max(tw,c.measureText(v.blame.title).width)+52
+  c.font='600 16px "Outfit Variable",sans-serif';const tw=measure(c,v.blame.tip).width
+  c.font='800 16px "Space Grotesk Variable",sans-serif';const w=Math.max(tw,measure(c,v.blame.title).width)+52
   c.fillStyle='#22060ef0';c.beginPath();c.roundRect(14,y,w,54,8);c.fill();c.strokeStyle='#ff5a72';c.lineWidth=2;c.stroke()
   heart(c,34,y+22,true);c.strokeStyle='#22060e';c.lineWidth=3;c.beginPath();c.moveTo(35,y+11);c.lineTo(31,y+18);c.lineTo(37,y+22);c.lineTo(33,y+29);c.stroke()
-  c.fillStyle='#ffb0bb';c.fillText(v.blame.title,52,y+22)
-  c.font='600 16px "Outfit Variable",sans-serif';c.fillStyle='#fff6e0';c.fillText(v.blame.tip,52,y+43)
+  c.fillStyle='#ffb0bb';fill(c,v.blame.title,52,y+22)
+  c.font='600 16px "Outfit Variable",sans-serif';c.fillStyle='#fff6e0';fill(c,v.blame.tip,52,y+43)
   c.globalAlpha=1
  }
  c.textAlign='right';c.font='700 16px "Space Grotesk Variable",sans-serif';c.fillStyle='#fff1cbcc'
- c.fillText('Stage '+(s.lv+1)+' of '+STAGES+'  ·  '+st.name,1264,30)
+ fill(c,'Stage '+(s.lv+1)+' of '+STAGES+'  ·  '+st.name,1264,30)
  {
   // The height gauge: the road of this stage from its lowest ground to the camp, with the party on it.
   const [hi,lo]=span(s),x=1254,y0=70,y1=236,at=(y:number)=>y1-(y1-y0)*Math.max(0,Math.min(1,(lo-y)/Math.max(1,lo-hi)))
-  c.fillStyle='#fff1cb99';c.font='700 14px "Space Grotesk Variable",sans-serif';c.fillText(v.height.toLocaleString('en')+' m',1264,52)
+  c.fillStyle='#fff1cb99';c.font='700 14px "Space Grotesk Variable",sans-serif';fill(c,v.height.toLocaleString('en')+' m',1264,52)
   c.fillStyle='#04071a99';c.beginPath();c.roundRect(x-7,y0-12,14,y1-y0+24,7);c.fill()
   c.fillStyle='#5a6a8a';c.fillRect(x-1,y0,2,y1-y0)
   c.fillStyle='#ffd98a';c.beginPath();c.moveTo(x-1,y0-8);c.lineTo(x-12,y0-4);c.lineTo(x-1,y0);c.fill();c.fillRect(x-1,y0-8,2,10)
@@ -804,38 +806,38 @@ function hud(c:Ctx,s:S,v:View,now:number){
   const name=boss.k===TRAITOR?heroName[s.tr]+', the traitor':foeName[boss.k]
   c.fillStyle='#04071acc';c.beginPath();c.roundRect(390,52,500,34,8);c.fill()
   c.fillStyle=boss.k===KING&&boss.st===1?'#8a80a8':'#ff4a8a';c.beginPath();c.roundRect(394,56,492*Math.max(0,boss.hp)/boss.max,26,6);c.fill()
-  c.fillStyle='#fff';c.textAlign='center';c.font='800 16px "Space Grotesk Variable",sans-serif';c.fillText(name+(boss.k===KING&&boss.st===1?'  ·  shielded':''),640,75)
+  c.fillStyle='#fff';c.textAlign='center';c.font='800 16px "Space Grotesk Variable",sans-serif';fill(c,name+(boss.k===KING&&boss.st===1?'  ·  shielded':''),640,75)
  }
  if(v.banner&&v.banner.age<3.4){
   const a=Math.min(1,v.banner.age*3,(3.4-v.banner.age)*2)
   c.globalAlpha=a;c.textAlign='center'
   c.fillStyle='#040718b8';c.fillRect(0,236,1280,150)
-  c.fillStyle='#9bf7f3';c.font='800 17px "Space Grotesk Variable",sans-serif';c.fillText(v.banner.top.toUpperCase().split('').join('\u2009'),640,272)
-  c.fillStyle='#fff1cb';c.font='900 54px Cinzel,serif';c.fillText(v.banner.main,640,328)
-  c.fillStyle='#e1ecff';c.font='500 20px "Outfit Variable",sans-serif';c.fillText(v.banner.sub,640,364)
+  c.fillStyle='#9bf7f3';c.font='800 17px "Space Grotesk Variable",sans-serif';fill(c,banner(v.banner.top),640,272)
+  c.fillStyle='#fff1cb';c.font='900 54px Cinzel,serif';fill(c,v.banner.main,640,328,1120)
+  c.fillStyle='#e1ecff';c.font='500 20px "Outfit Variable",sans-serif';fill(c,v.banner.sub,640,364,1140)
   c.globalAlpha=1
  }
  if(v.line){
   c.font='600 23px "Outfit Variable",sans-serif'
   const lines=wrap(c,v.line.text,820),h=58+lines.length*30,y=700-h
   c.fillStyle='#040a1cee';c.beginPath();c.roundRect(200,y,880,h,12);c.fill();c.strokeStyle=v.line.col;c.lineWidth=2;c.stroke()
-  c.textAlign='left';c.fillStyle=v.line.col;c.font='800 15px "Space Grotesk Variable",sans-serif';c.fillText(v.line.name.toUpperCase(),226,y+28)
+  c.textAlign=arabic?'right':'left';c.fillStyle=v.line.col;c.font='800 15px "Space Grotesk Variable",sans-serif';fill(c,v.line.name.toUpperCase(),arabic?1054:226,y+28)
   c.fillStyle='#fff6e0';c.font='600 23px "Outfit Variable",sans-serif'
-  lines.forEach((l,k)=>c.fillText(l,226,y+58+k*30))
+  lines.forEach((l,k)=>fill(c,l,arabic?1054:226,y+58+k*30,828))
  }else if(v.hint){
   c.font='700 18px "Outfit Variable",sans-serif';c.textAlign='center'
   const lines=wrap(c,v.hint,1000)
-  const width=Math.min(1036,Math.max(...lines.map(line=>c.measureText(line).width))+36)
+  const width=Math.min(1036,Math.max(...lines.map(line=>measure(c,line).width))+36)
   const height=18+lines.length*24,y=700-height
   c.fillStyle='#040a1cd9';c.beginPath();c.roundRect(640-width/2,y,width,height,12);c.fill()
-  c.fillStyle='#ffe9b8';lines.forEach((line,index)=>c.fillText(line,640,y+26+index*24))
+  c.fillStyle='#ffe9b8';lines.forEach((line,index)=>fill(c,line,640,y+26+index*24))
  }
  if(s.stage===2){
   c.fillStyle='#040718'+(Math.min(200,s.st*2)).toString(16).padStart(2,'0');c.fillRect(0,0,1280,720)
-  c.textAlign='center';c.fillStyle='#ff9ab0';c.font='900 50px Cinzel,serif';c.fillText(v.tide?'The Tide caught you':'All have fallen',640,330)
-  c.fillStyle='#e1ecff';c.font='500 22px "Outfit Variable",sans-serif';c.fillText('The road waits. You wake at the last camp.',640,372)
+  c.textAlign='center';c.fillStyle='#ff9ab0';c.font='900 50px Cinzel,serif';fill(c,v.tide?'The Tide caught you':'All have fallen',640,330)
+  c.fillStyle='#e1ecff';c.font='500 22px "Outfit Variable",sans-serif';fill(c,'The road waits. You wake at the last camp.',640,372)
   const last=v.tide?'It never stops. Keep moving, and leave the fights behind.':v.blame?v.blame.title+'. '+v.blame.tip:''
-  if(last){c.fillStyle='#ffd98a';c.font='600 20px "Outfit Variable",sans-serif';c.fillText(last,640,412)}
+  if(last){c.fillStyle='#ffd98a';c.font='600 20px "Outfit Variable",sans-serif';fill(c,last,640,412)}
  }
  if(v.flash>0){c.fillStyle='#ffffff'+Math.round(Math.min(1,v.flash)*120).toString(16).padStart(2,'0');c.fillRect(0,0,1280,720)}
 }

@@ -20,7 +20,7 @@ function makeId(){
  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
  return Array.from({length:8},()=>chars[randomInt(chars.length)]).join('')
 }
-const clean=(v:unknown,i:number)=>(typeof v==='string'?v:'').replace(/[^\p{L}\p{N} ]/gu,'').trim().slice(0,12)||'Climber '+(i+1)
+const clean=(v:unknown,i:number)=>(typeof v==='string'?v:'').replace(/[^\p{L}\p{N}\p{M} ]/gu,'').trim().slice(0,12)||'Climber '+(i+1)
 function tell(r:Room){
  const msg={type:'room',playing:!!r.s,seats:r.seats.map(q=>({name:q.name,pick:q.pick,ready:q.ready,on:!!q.ws}))}
  for(const q of r.seats)send(q.ws,msg)

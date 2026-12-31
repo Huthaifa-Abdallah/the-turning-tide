@@ -14,7 +14,7 @@ export const heroNames=[['Cinder','Vulcan','Sol'],['Ripple','Marina','Glacier']]
 export type Profile={name:string,skin:number}
 export function profile(i:number,v?:Partial<Profile>):Profile{
  const skin=[0,1,2].includes(v?.skin??-1)?v!.skin!:0
- const name=typeof v?.name==='string'?Array.from(v.name.replace(/[^\p{L}\p{N}_ -]/gu,'').trim()).slice(0,12).join(''):''
+ const name=typeof v?.name==='string'?Array.from(v.name.replace(/[^\p{L}\p{N}\p{M}_ -]/gu,'').trim()).slice(0,12).join(''):''
  return {skin,name:name||heroNames[i][skin]}
 }
 // Keep this order stable because saves and network messages use numeric map IDs.

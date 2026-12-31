@@ -1,3 +1,4 @@
+import { useArabic } from './arabic-canvas.mjs'
 import { build } from 'esbuild'
 import { cpus } from 'node:os'
 import { chromium } from 'playwright-core'
@@ -69,7 +70,10 @@ for (let i = 0; i < 1500; i++) {
 }
 console.log('Server ms at 96 projectiles with alternate snapshots', report(work))
 const bundle = await build({
-  entryPoints: ['src/arena/draw.ts'],
+  stdin: {
+    contents: "export {setLanguage} from './src/i18n/index.ts';export * from './src/arena/draw.ts'",
+    resolveDir: process.cwd(),
+  },
   bundle: true,
   format: 'iife',
   globalName: 'draw',
@@ -86,6 +90,7 @@ try {
   )
   await page.goto(root + '/benchmark')
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  await useArabic(page, root, 'draw')
   const times = await page.evaluate(
     (s) =>
       new Promise((resolve) => {
