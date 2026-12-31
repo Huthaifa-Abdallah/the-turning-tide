@@ -291,27 +291,37 @@ for (const [map, stage] of stages.entries())
     for (const start of s.players) {
       assert.ok(start.ground >= 0)
       assert.ok(stage.items.every(([x, y]) => Math.hypot(start.x - x, start.y - y) > 125))
+      const tricks = stage.sky ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4]
       const queue = [{ p: start, t: 0 }],
         seen = new Set<number>(),
         found = new Set<number>()
       for (let j = 0; j < queue.length && found.size < stage.items.length && j < 175; j++) {
         const from = queue[j]
         for (const dir of [L, R, 0])
-          for (const jump of [0, 1, 2, 3, 4]) {
-            const p = { ...from.p }
+          for (const jump of tricks) {
+            const p = { ...from.p },
+              airborne = new Set<number>()
             for (let t = 1; t <= 115; t++) {
               const time = from.t + t
+              // From 5 on the fighter turns round in the air, to fetch something and come back.
+              const turn = jump > 4 && t > 12 + jump * 5
               const bits =
-                dir |
+                (turn && dir ? L + R - dir : dir) |
                 (jump === 0
                   ? DROP
                   : (jump === 1 && t < 22) || (jump >= 2 && (t < 24 || (t > 25 && t < 54)))
                     ? JUMP
                     : 0) |
-                ((jump === 3 && t === 31) || (jump === 4 && t === 9) ? DASH : 0)
+                ((jump === 3 && t === 31) || (jump === 4 && t === 9) || (jump > 5 && t === 14 + jump * 5) ? DASH : 0)
               move(p, { bits, angle: dir === L ? Math.PI : 0 }, cache[time % 300], cache[(time - 1) % 300])
               if (p.y > 750) break
+              stage.sky?.forEach(([x, y]) => {
+                const i = stage.items.findIndex(([a, b]) => a === x && b === y)
+                if (Math.hypot(p.x - x, p.y - y) < 45) airborne.add(i)
+              })
               if (p.ground < 0) continue
+              // A pickup in the air only counts when the fighter also lands again.
+              for (const i of airborne) found.add(i)
               stage.items.forEach(([x, y], i) => {
                 if (Math.abs(p.x - x) < 38 && Math.abs(p.y - y) < 3) found.add(i)
               })

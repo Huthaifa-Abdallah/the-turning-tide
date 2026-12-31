@@ -1,5 +1,6 @@
 import { weaponStep } from './combat.ts'
 import { field, type Intent, type Match, type Player } from './model.ts'
+import { physics } from './rigid.ts'
 import { act } from './sim.ts'
 
 // A private copy of the arena for the local fighter. It runs the server's own movement, ability and weapon code, so a
@@ -13,12 +14,16 @@ export function rehearse(s: Match, me: Player): Match {
     events: [],
     broken: [...s.broken],
     wear: [...s.wear],
+    // Crates and hanging platforms are stepped here too, so the ground under the local fighter never lags behind them.
+    bodies: s.bodies.map((b) => ({ ...b })),
+    burns: {},
   }
 }
 export function predict(p: Player, cmd: Intent, world: Match, t: number) {
   const old = field(world, t)
   world.t = t + 1
   world.bullets.length = 0
+  physics(world, old)
   const blocks = field(world, t + 1)
   act(world, p, cmd, blocks, old, [])
   weaponStep(world, p, p.last, blocks, [])

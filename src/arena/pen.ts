@@ -6,7 +6,8 @@ export const HALO = 0,
   OUTLINE = 1,
   FILL = 2,
   SOLID = 3
-export const pen = { c: null as unknown as Ctx, mode: FILL, color: '#fff' }
+// halo is how far the player's colour reaches past the body.
+export const pen = { c: null as unknown as Ctx, mode: FILL, color: '#fff', halo: 3 }
 type Path = number[]
 // Closed shape. With soft on, corners are rounded by passing through the middle of each edge.
 function run(p: Path, soft: boolean) {
@@ -36,7 +37,7 @@ function finish(fill: string) {
   } else {
     c.lineJoin = 'round'
     c.strokeStyle = pen.mode === HALO ? pen.color : INK
-    c.lineWidth = pen.mode === HALO ? 8.2 : 4.4
+    c.lineWidth = pen.mode === HALO ? 4.4 + pen.halo : 4.4
     c.stroke()
   }
 }
@@ -62,7 +63,7 @@ export function limb(p: Path, width: number, fill: string) {
   for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1])
   c.lineCap = c.lineJoin = 'round'
   c.strokeStyle = pen.mode === FILL ? fill : pen.mode === OUTLINE ? INK : pen.color
-  c.lineWidth = width + (pen.mode === HALO ? 8.2 : pen.mode === OUTLINE ? 4.4 : 0)
+  c.lineWidth = width + (pen.mode === HALO ? 4.4 + pen.halo : pen.mode === OUTLINE ? 4.4 : 0)
   c.stroke()
 }
 // Interior details belong to the fill pass only, so they never thicken the silhouette.

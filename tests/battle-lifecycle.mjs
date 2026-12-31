@@ -32,7 +32,7 @@ async function tick(n) {
   }
   await delay(8)
 }
-async function connect(id, token, v = 3) {
+async function connect(id, token, v = 4) {
   const ws = new WebSocket('ws://127.0.0.1:' + server.address().port + '/arena')
   const c = { ws, send: (type, fields = {}) => ws.send(JSON.stringify({ type, v, epoch: c.s?.epoch, ...fields })) }
   clients.push(c)

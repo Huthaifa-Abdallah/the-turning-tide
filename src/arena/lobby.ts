@@ -7,6 +7,8 @@ import { colors, presets, type Match, type Rules } from './model.ts'
 import { stages } from './maps.ts'
 import { abilities } from './power.ts'
 import { bindings, label } from '../input.ts'
+import { levels } from './bot.ts'
+import { preview } from './draw.ts'
 
 export type UI = {
   modal: (type: string, html: string, cls?: string) => void
@@ -14,6 +16,7 @@ export type UI = {
   home: (msg?: string) => void
   toast: (s: string) => void
   show: () => void
+  music: () => void
   classic: (kind: string) => void
   canvas: HTMLCanvasElement
   prefs: { motion: boolean; labels: boolean; contrast: boolean; shake: boolean; reduced: boolean }
@@ -33,14 +36,16 @@ export function guide(local: boolean) {
  ${balance.hp} HP · Tonics heal up to ${balance.tonic}. Weapons last ${balance.power / 60}s. A new power replaces your old one.<br>
  Tideguard absorbs ${balance.shield} damage. Gale Feather gives a third jump. Forge Spark grants a second dash.<br>
  Dodge the marked lane for Fang and Wisp. Jump above the Golem’s ground slam.<br>
+ Sand crates are loose: push them, stand on them or shoot the bottom one away. Ice breaks, and it is slippery.<br>
  Aqua ledges let shots through. Brass lifts, stone and crates block fire. Break crates with attacks.</div>`
 }
 type Send = (type: string, data?: object) => void
-export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, leave: () => void) {
+export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, leave: () => void, solo = false) {
   const local = !code,
     host = s.host === me,
     r = s.rules,
     mine = s.players.find((p) => p.id === me)!
+  const most = local ? 5 : r.limit
   const ready = s.players.length >= 2 && s.players.every((p) => p.ready && p.online)
   const select = (title: string, k: keyof Rules, items: (string | number)[], values: (string | number)[] = items) =>
     `<label>${title}<select id="ar-${k}" ${host ? '' : 'disabled'}>${items.map((v, i) => `<option value="${values[i]}" ${r[k] === values[i] ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`
@@ -53,19 +58,20 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
   const pending = Array.from(panel.querySelectorAll<HTMLInputElement>('.ar-nick')).map((v) => [v.id, v.value])
   ui.modal(
     'arena-lobby',
-    `<div class="ar-top"><div><small>ARENA &nbsp; / &nbsp; ${local ? 'LOCAL DUEL' : 'PRIVATE ROOM'}</small><h2>Last player standing</h2></div>
+    `<div class="ar-top"><div><small>ARENA &nbsp; / &nbsp; ${solo ? 'SOLO PRACTICE' : local ? 'LOCAL DUEL' : 'PRIVATE ROOM'}</small><h2>Last player standing</h2></div>
  ${local ? '' : `<button id="ar-copy" title="Copy invite link"><span class="code">${code}</span>Copy invite</button>`}</div>
- <section class="ar-grid"><div><h3>Fighters <span>${s.players.length} / ${local ? 2 : r.limit}</span></h3>
+ <section class="ar-grid"><div><h3>Fighters <span>${s.players.length} / ${most}</span></h3>
  ${s.players
    .map(
      (
        p,
      ) => `<div class="ar-seat" style="--marker:${colors[p.slot]}">${face(p.skin)}<strong>P${p.slot + 1} &nbsp; ${nameTag(p.name)} ${!local && p.id === me ? '· You' : ''}</strong>
- <span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · ' + p.away + 's' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`,
+ ${p.bot ? `<select class="ar-level" id="level${p.id}" aria-label="Bot skill" ${host ? '' : 'disabled'}>${levels.map((v, i) => `<option value="${i + 1}" ${p.bot === i + 1 ? 'selected' : ''}>${v}</option>`).join('')}</select>${host ? `<button class="ar-drop" id="drop${p.id}" aria-label="Remove bot">✕</button>` : ''}</div>` : `<span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · ' + p.away + 's' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`}`,
    )
    .join('')}
+ ${host && s.players.length < most ? '<button id="ar-bot">+ Add a bot</button>' : ''}
  ${s.players
-   .filter((p) => local || p.id === me)
+   .filter((p) => !p.bot && (local || p.id === me))
    .map(
      (
        p,
@@ -76,8 +82,10 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
  <div><h3>Match rules <span>${host ? '' : 'Host chooses'}</span></h3>
  <div class="ar-presets">${['Competitive', 'Party'].map((v, i) => `<button id="preset${i}" aria-pressed="${r.party === !!i}" ${host ? '' : 'disabled'}>${v}</button>`).join('')}</div>
  <div class="ar-select">${local ? '' : select('Players', 'limit', [2, 3, 4, 5])}${select('Rounds', 'rounds', [3, 5, 7, 9])}${select('Time', 'seconds', ['45 sec', '60 sec', '90 sec', '120 sec'], [45, 60, 90, 120])}
- ${select('Battleground', 'map', ['Rotate maps', ...stages.map((a) => a.name)], [-1, 0, 1, 2, 3, 4, 5])}
+ ${select('Battleground', 'map', ['Rotate maps', ...stages.map((a) => a.name)], [-1, ...stages.map((_, i) => i)])}
  ${select('Weapon drops', 'pool', ['Core arsenal', 'All weapons', 'Melee', 'Pistols only'], ['standard', 'all', 'melee', 'pistols'])}</div>
+ <div class="ar-maps" role="group" aria-label="Battleground">${stages.map((a, i) => `<button data-map="${i}" title="${a.name}" aria-label="${a.name}" aria-pressed="${r.map === i}" ${host ? '' : 'disabled'}><canvas width="160" height="90"></canvas></button>`).join('')}</div>
+ <p class="ar-about">${r.map < 0 ? 'A new battleground every round.' : stages[r.map].about}</p>
  <div class="ar-checks">${toggle('abilities', 'Abilities')}${toggle('monsters', 'Ambushes')}${toggle('hazards', 'Hazards')}${toggle('healing', 'Healing')}${toggle('bonuses', 'Bonuses')}${toggle('moments', 'Map events')}</div>
  <div class="ar-sub">${r.party ? 'Random weapons and pickup times' : 'Fixed weapons and pickup times'} · ${balance.hp} HP · ${balance.power / 60}s weapons</div></div></section>
  <details class="ar-guide" ${openGuide ? 'open' : ''}><summary>Controls &amp; field guide</summary>${guide(local)}</details>
@@ -99,12 +107,25 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
     }
     el('ar-ready').onclick = () => send('ready')
   }
+  thumbs(panel)
   if (host) {
+    if (el('ar-bot')) el('ar-bot').onclick = () => send('bot', { op: 'add', level: s.players.filter((p) => p.bot).at(-1)?.bot || 2 })
+    for (const p of s.players.filter((p) => p.bot)) {
+      el('drop' + p.id).onclick = () => send('bot', { op: 'drop', id: p.id })
+      el('level' + p.id).onchange = () => send('bot', { op: 'level', id: p.id, level: Number((el('level' + p.id) as HTMLSelectElement).value) })
+    }
+    panel.querySelectorAll<HTMLButtonElement>('.ar-maps button').forEach(
+      (b) =>
+        (b.onclick = () => {
+          const n = Number(b.dataset.map)
+          send('rules', { rules: { ...r, map: r.map === n ? -1 : n } })
+        }),
+    )
     el('ar-start').onclick = () => send('start')
     for (const [i, preset] of [presets.competitive, presets.party].entries())
       el('preset' + i).onclick = () => send('rules', { rules: { ...preset, limit: r.limit } })
     panel
-      .querySelectorAll<HTMLInputElement | HTMLSelectElement>('.ar-grid select,.ar-grid input[type="checkbox"]')
+      .querySelectorAll<HTMLInputElement | HTMLSelectElement>('.ar-select select,.ar-grid input[type="checkbox"]')
       .forEach((v) => {
         v.onchange = () => {
           const k = v.id.slice(3)
@@ -117,7 +138,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
         }
       })
   }
-  for (const p of s.players.filter((p) => local || p.id === me)) {
+  for (const p of s.players.filter((p) => !p.bot && (local || p.id === me))) {
     const field = el('nick' + p.id) as HTMLInputElement
     const change = (skin: number) => send('hero', { id: p.id, name: canonicalName(field.value), skin })
     field.onchange = () => change(p.skin)
@@ -132,6 +153,20 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
   for (const [id, value] of pending) if (name === id && el(id)) (el(id) as HTMLInputElement).value = value
   if (name && panel.contains(el(name))) el(name).focus({ preventScroll: true })
   panel.scrollTop = scroll
+}
+// The pictures are painted one per frame, so opening the lobby never stalls.
+function thumbs(panel: HTMLElement) {
+  const list = [...panel.querySelectorAll<HTMLCanvasElement>('.ar-maps canvas')]
+  let k = 0,
+    tries = 0
+  const next = () => {
+    if (k >= list.length || !list[k].isConnected || tries > 400) return
+    const im = preview(k)
+    if (im) list[k++].getContext('2d')!.drawImage(im, 0, 0, 160, 90)
+    else tries++
+    requestAnimationFrame(next)
+  }
+  requestAnimationFrame(next)
 }
 // Up to three awards, each to a different fighter, from numbers the match already keeps.
 function awards(s: Match) {
@@ -170,7 +205,7 @@ export function results(ui: UI, s: Match, me: number, send: Send, leave: () => v
    .sort((a, b) => b.wins - a.wins || b.damage - a.damage)
    .map(
      (p) =>
-       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${nameTag(p.name)}${p.online ? '' : ' · Away ' + p.away + 's'}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.min(100, Math.round((100 * p.hits) / p.shots)) + '%' : '—'}</span>`,
+       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${nameTag(p.name)}${p.bot ? ' · ' + levels[p.bot - 1] : ''}${p.online ? '' : ' · Away ' + p.away + 's'}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.min(100, Math.round((100 * p.hits) / p.shots)) + '%' : '—'}</span>`,
    )
    .join('')}</div>
  <div class="ar-actions"><button id="ar-leave">Leave</button>${s.host === me ? `<button class="action" id="ar-lobby">Return to lobby</button><button id="ar-rematch" class="action gold" ${s.players.length < 2 || s.players.some((p) => !p.online) ? 'disabled' : ''}>Rematch</button>` : 'Waiting for the host…'}</div>`,

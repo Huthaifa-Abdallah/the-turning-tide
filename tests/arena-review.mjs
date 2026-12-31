@@ -102,7 +102,7 @@ try {
         ws.ready = true
         ws.send(JSON.stringify({ type: 'ready', epoch }))
       }
-      if (m.phase === 'live' && m.players.find((x) => x[0] === ws.pid)?.[5] !== undefined) {
+      if (m.phase === 'live' && m.players.find((x) => x[0] === ws.pid)?.[6] !== undefined) {
         ws.event ||= !!m.moment
         ws.monster ||= !!m.monsters.length
         const bits = 128 | ((m.t + j * 17) % 80 < 25 ? 4 : 0) | ((m.t + j * 17) % 80 < 40 ? 1 : 2)
@@ -122,7 +122,7 @@ try {
       JSON.stringify({
         type: 'join',
         id: p.url().split('-').at(-1),
-        v: baseline ? 1 : 3,
+        v: baseline ? 1 : 4,
         name: ['مغامرالأعماق', 'MarinerPrime', 'MarinerPrime', 'Cinder'][j],
         skin: j % 2,
       }),

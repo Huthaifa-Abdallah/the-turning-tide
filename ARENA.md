@@ -19,6 +19,8 @@ Competitive uses a fixed pickup order and timers. Party randomizes drops and ena
 | Courier ability | Right click or C | I | RB |
 | Spectate next survivor | Tab or click | Shared view | RB when out |
 
+**Play alone.** Choose **Arena → Same keyboard → Play alone with bots**. Add one to four bots and give each its own level: Easy, Normal, Hard, Expert or Training dummy. When you are out, the rest of the round plays faster. Online, the host can fill empty seats with bots. A person who joins a full lobby takes the last bot's seat. Bots never keep an empty room or the next round running.
+
 Same-screen play assigns the first controller to P2. Keyboard defaults follow the existing binding slots. R, left Shift and U are shortcuts when unbound. Left click is reserved for Arena fire. Settings includes Reduced Arena effects, Ambient motion, High contrast and Show codenames. Arena hit shake is on unless the system asks for reduced motion. Settings turns it off. Last Player Standing targets desktop keyboard/mouse and standard gamepads.
 
 ## Match and balance
@@ -62,12 +64,27 @@ One bonus at a time. A different bonus replaces it. Death and round resets clear
 
 Map events preview for 1.4 seconds and last up to six seconds. Look for the Courtyard bell steps, alternating Brassworks pistons, the Aqueduct spillway, Moonspire prism lift, Rift supply drop and falling Hall masonry. Occupied cover is skipped. No new events start in overtime.
 
+**Four stages have their own rules.**
+
+| Stage | What is different |
+| --- | --- |
+| The Crumbling Bastion | 22 loose crates in four towers. Push them, stand on them, shoot the lowest one away. A crate that lands on a fighter hurts by its speed, up to 45. Leaning on one never hurts. |
+| The Crimson Abyss | Two platforms on three chains each and a drop between them. They tilt up to about seven degrees under weight. One pickup floats over the drop and can be reached and left again. In Party a gale blows after its warning. |
+| The Shattered Glacier | Slippery ground, and ice that cracks where it is hit and then breaks. A broken wall takes its ledge along. The floor always stays. Everything returns next round. |
+| The Solar Executioner | A cannon rests 3.2 s, charges 1.1 s, warns 0.5 s, burns 1.4 s and cools 1.3 s. The marked lane is exactly the lane that burns. A dashed line shows where a moving beam will end. About half a second inside it is deadly. Overtime shortens the rest, never the warning. |
+
+**Settings → Arena view** holds five crosshair presets with size, gap, outline, colour, opacity, centre dot, hit marker and adaptive contrast. It also has particle density, fighter outlines, health above fighters, colour-blind safe colours and flashes. Everything is saved on the device.
+
 ## Editing and measurement
 
 - `src/arena/balance.ts` holds HP, item durations, shield values, cooldowns and event windows. Set `power` in ticks, normally 10–15 seconds times 60. `weapons.ts` holds damage, ranges, intervals and magazines. `strike.ts` owns the blade geometry shared by the simulation and renderer.
 - `maps.ts`, `moments.ts`, `drops.ts` and `encounters.ts` define terrain, event schedules, safe pads and AI. `power.ts` holds the six abilities.
+- `rigid.ts` moves crates and hanging platforms, `shape.ts` holds the geometry of turned blocks, `laser.ts` the cannon and `bot.ts` the computer fighters. All four run in the shared simulation.
+- `palette.ts` holds every colour by meaning, the theme of each stage and the Arena view settings. `crosshair.ts` and `options.ts` use it.
+- `vistas.ts` paints the four new backdrops and their weather. `props.ts` draws crates, ice, chains and the cannon.
+- `src/compose.ts` contains the four stage pieces as notes and turns them into samples. `src/score.ts` plays them as three layers: calm, fight, and the last two fighters or overtime. The samples are computed in a worker, so there is no audio file to download.
 - `rig.ts` poses the jointed fighters, `figure.ts` and `gear.ts` draw them with the outline passes in `pen.ts`. `show.ts` keeps everything that exists only on screen, such as particles, lights, hit stop, falling fighters and the camera. None of it can change the simulation. `scenery.ts`, `creatures.ts`, `draw.ts` and `hud.ts` draw the rest.
-- `room.ts`, `wire.ts`, `client.ts` and `controls.ts` handle connections, snapshots, reconciliation and input. `predict.ts` runs the server's own rules for the local fighter in a private copy of the arena, so shots, recoil and abilities answer at once. Damage always comes from the server. Protocol v3 requires old clients to refresh. Simulation runs at 60 Hz with approximately 30 snapshots per second.
+- `room.ts`, `wire.ts`, `client.ts` and `controls.ts` handle connections, snapshots, reconciliation and input. `predict.ts` runs the server's own rules for the local fighter in a private copy of the arena, so shots, recoil and abilities answer at once. Damage always comes from the server. Protocol v4 requires old clients to refresh. Simulation runs at 60 Hz with approximately 30 snapshots per second.
 
 ### Reproducible checks
 
@@ -85,7 +102,13 @@ node tests/browser.mjs
 node tests/story.mjs
 node tests/arena-review.mjs
 node tests/arena-replay.mjs
+node tests/arena-solo.mjs
+node tests/arena-maps.mjs
+node --experimental-strip-types tests/arena-bots.mjs
+node --experimental-strip-types tests/arena-jump.mjs
 ~~~
+
+`arena-solo` clicks through solo play, bots and Arena view in both languages. `arena-maps` lets bots fight on every stage and saves pictures. Set MAPS, AT, BOTS, or VISION=protanopia to simulate colour blindness. `arena-bots` needs no server and plays two people and three bots in one room. `arena-jump` measures how the jump key feels. MAP=6 makes `battle-perf` measure another stage. WAV=folder with `npm test` saves the four pieces as sound files.
 
 The lifecycle test runs a separate loopback server with an accelerated clock. The review script launches its own built server on port 4377. The replay tool builds its own development page. Add `--practice` to open the playable frame inspector. Select scenarios with 1–6, step with the arrow keys and toggle geometry with D. These controls are absent from the shipped client. `node tests/arena-poses.mjs` draws pose sheets for every courier and weapon. Screenshots go to `../../arena-review/after` by default. Set SHOTS to change the location. The comparison gallery uses a sibling `before` folder when available.
 
@@ -108,7 +131,7 @@ The balance script also tracks a stationary, moving and evasive target at 40, 25
 
 ### Automated playtest and performance
 
-Production build, type checking and 147 checks passed. One of them replays up to 240 ticks of random input for each courier and weapon through the server step and the browser prediction and requires equal results. The browser and socket suites exercised two to five independent seats, a complete five-player match and rematch, same-screen play, virtual controller, focus loss, zoom, fullscreen, high contrast, reduced effects, spectator entry, lobby return, host migration, simultaneous reconnect, overtime and token expiry. Three leave/rejoin cycles used the same invite, including a host departure. Adventure, Race, Classic Arena and Story were checked separately. Frame inspection for pickaxe, spear and sniper at simulated 60, 100 and 144 Hz placed the first visible hit within 7 ms across the samples.
+Production build, type checking and 177 checks passed. One of them replays up to 240 ticks of random input for each courier and weapon through the server step and the browser prediction and requires equal results. The browser and socket suites exercised two to five independent seats, a complete five-player match and rematch, same-screen play, virtual controller, focus loss, zoom, fullscreen, high contrast, reduced effects, spectator entry, lobby return, host migration, simultaneous reconnect, overtime and token expiry. Three leave/rejoin cycles used the same invite, including a host departure. Adventure, Race, Classic Arena and Story were checked separately. Frame inspection for pickaxe, spear and sniper at simulated 60, 100 and 144 Hz placed the first visible hit within 7 ms across the samples.
 
 Measurements on an Intel Core i5-4570 at 3.20 GHz, Node 22.13.1 and Chrome 159.0.8154.113 in headless mode. All values are milliseconds. Frame intervals use requestAnimationFrame timestamps. Draw submission measures CPU time spent issuing Canvas commands. The server benchmark measures a step with serialization on alternate ticks after warmup.
 
@@ -124,4 +147,39 @@ The full loop ran in a 1280×840 browser with one client and four scripted peers
 
 For four fighters plus a spectator, the mean snapshot is 904 bytes, excluding WebSocket framing. Observed loopback echo median / p95 was 0.80 / 1.37 ms. With 35–65 ms of simulated upstream delay, scheduled input to observed acknowledgement took 111 / 131 ms median / p95. That includes test scheduling, polling and server ticks. None of these measurements estimates a friend's internet ping.
 
-**Next human playtest.** Play one three-round Competitive match and one Party match with the same friends. Can everyone recognize their own marker during a pileup? Is there time to dodge each creature on a real connection? Does taking a spear, pickaxe or sniper feel worth leaving cover? Record the map, number of players, weapon and round time for unfair spawns or stalls. Automated play cannot decide competitive balance.
+Later stress runs on the same machine, with every crate and platform awake and all ice cracked. Draw submission and server step in milliseconds, median / p95 / worst.
+
+| Stage | Draw | Server step | FPS |
+| --- | ---: | ---: | ---: |
+| Brassworks | 2.2 / 2.7 / 4.1 | 0.21 / 0.36 / 1.44 | 100 |
+| The Crumbling Bastion | 2.0 / 2.3 / 2.9 | 0.52 / 0.60 / 1.08 | 100 |
+| The Crimson Abyss | 2.2 / 2.5 / 3.0 | 0.20 / 0.34 / 1.09 | 100 |
+| The Shattered Glacier | 2.1 / 2.5 / 3.1 | 0.24 / 0.38 / 2.74 | 100 |
+| The Solar Executioner | 2.1 / 2.4 / 2.9 | 0.21 / 0.34 / 2.04 | 100 |
+
+A Bastion snapshot with many moving crates is about 2.6 KB, 2.9 KB at most. Sleeping crates that never moved cost nothing.
+
+## Why it is built this way
+
+**Jumping.** Two causes made jumps feel late or lost. A press during a dash was ignored, and a press before landing was remembered for only 83 ms.
+
+| Measured with `arena-jump` | Before | After |
+| --- | ---: | ---: |
+| Jump pressed 1 / 3 / 5 / 7 ticks into a dash | lost / 83 / 50 / 17 ms | 0 ms |
+| Earliest remembered press before landing | 83 ms | 117 ms |
+| Full turn on the ground / in the air | 100 / 200 ms | 83 / 150 ms |
+| Full jump height | 151 px | 151 px |
+
+A jump now ends a dash, gravity is lower near the peak while the key is held, and leaving a moving platform keeps its speed. Celeste's designer describes the same [forgiveness rules](https://maddymakesgames.com/articles/celeste_and_forgiveness/).
+
+**Crates.** `rigid.ts` is a small solver with [sequential impulses and warm starting](https://box2d.org/files/ErinCatto_SequentialImpulses_GDC2006.pdf), the method behind Box2D. Each contact remembers its push for the next tick, which is what keeps a tower of seven still. [Rapier](https://www.npmjs.com/package/@dimforge/rapier2d-compat) adds several megabytes and its normal build does not promise equal results on every platform. Our prediction needs the same rules in Node and in the browser. A custom solver is the right size for boxes of one shape. Use a library if stages ever need joints, circles or hundreds of bodies.
+
+**Network.** Bodies at rest send no speed, as [Glenn Fiedler recommends](https://gafferongames.com/post/state_synchronization/). The cannon sends nothing at all, because its whole cycle is a function of the round clock.
+
+**Bots.** They act through the same buttons as people and see the fight late: a [perfect reaction feels unfair](https://hackaday.com/2016/08/16/creating-unbeatable-videogame-ai), and [weak recovery](https://www.ssbwiki.com/AI_flaw) is the usual weakness of platform fighters. Before a jump they run the real movement code a short way ahead and choose a landing. Levels differ in delay, aim error and turning speed, never in damage or HP.
+
+**Readability.** Light is drawn at 40% of its former strength, at most ten lights exist at once and backdrops are darker than anything a fighter can touch. Weapons sit in a ring and gifts in a square, so [shape repeats what colour says](https://gameaccessibilityguidelines.com/ensure-no-essential-information-is-conveyed-by-a-fixed-colour-alone/). The safe fighter colours follow the idea of [Okabe and Ito](https://jfly.uni-koeln.de/color).
+
+**Music.** Each piece has three loops of equal length that start on the same sample, so layers can enter and leave without losing the beat. A first version used an offline Web Audio graph and needed 16 to 25 seconds per piece. Computing only the samples where a note sounds takes about two seconds in a worker.
+
+**Next human playtest.** Play one three-round Competitive match and one Party match with the same friends. Can everyone recognize their own marker during a pileup? Is there time to dodge each creature on a real connection? How do the four stage pieces sound? They were checked by measurement for level, tuning and clean loops, and nobody has judged them by ear yet. Does taking a spear, pickaxe or sniper feel worth leaving cover? Record the map, number of players, weapon and round time for unfair spawns or stalls. Automated play cannot decide competitive balance.

@@ -1,11 +1,14 @@
 import { weapons } from './weapons.ts'
 import { reach, HOOK } from './power.ts'
-import { solid, type Block } from './maps.ts'
+import { solid, stages, type Block } from './maps.ts'
 import { colors, type Event, type Match, type Player } from './model.ts'
 import { animate, body, recoil, type Body } from './rig.ts'
 import { muzzle, suits } from './figure.ts'
 import { clamp } from './move.ts'
 import { blade } from './strike.ts'
+import { themes, view as look } from './palette.ts'
+import type { Scar } from './props.ts'
+import { shotOf, LASER, beam } from './laser.ts'
 
 // What the audience sees and the match never hears about: bodies between frames, sparks, light, camera and the last
 // blow of a round. One Show belongs to one canvas. Nothing here writes to a Match or uses its random numbers.
@@ -66,6 +69,10 @@ export type Show = {
   banner: { text: string; sub: string; at: number } | null
   rest: number
   calm: boolean
+  scars: Map<number, Scar[]> // Where the ice was hit, in the frame of each block.
+  mark: { at: number; kill: boolean } | null // The last hit of the followed fighter, for the crosshair.
+  dust: string
+  blocks: Block[]
 }
 const make = (now: number): Show => ({
   now,
@@ -108,6 +115,10 @@ const make = (now: number): Show => ({
   banner: null,
   rest: 0,
   calm: false,
+  scars: new Map(),
+  mark: null,
+  dust: '#b9c6e2',
+  blocks: [],
 })
 const shows = new WeakMap<object, Show>()
 export const showOf = (canvas: object) => shows.get(canvas)
@@ -130,6 +141,7 @@ export function bit(h: Show, v: Partial<Bit> & { kind: number; x: number; y: num
 }
 // A fan of bits thrown along an angle. Speeds are in pixels per second.
 function spray(h: Show, n: number, x: number, y: number, angle: number, wide: number, speed: number, v: Partial<Bit> & { kind: number; life: number }) {
+  n = Math.round(n * (look.particles / 100) * 0.8)
   for (let i = 0; i < n; i++) {
     const a = angle + pick(-wide, wide),
       k = speed * pick(0.35, 1)
@@ -137,7 +149,7 @@ function spray(h: Show, n: number, x: number, y: number, angle: number, wide: nu
   }
 }
 export function glow(h: Show, x: number, y: number, r: number, color: string, life = 0.16) {
-  if (h.lights.length < 24) h.lights.push({ x, y, r, life, full: life, color })
+  if (h.lights.length < 10 && look.flashes) h.lights.push({ x, y, r: r * 0.7, life, full: life, color })
 }
 const jolt = (h: Show, amount: number) => (h.trauma = Math.min(1, h.trauma + amount))
 export const pose = (h: Show, p: Player) => {
@@ -159,7 +171,7 @@ export function shoot(h: Show, p: { x: number; y: number }, b: Body | undefined,
   if (!w.speed || h.calm) return
   const dir = Math.cos(angle) < 0 ? -1 : 1,
     [x, y] = b ? muzzle(b, gun) : [p.x + Math.cos(angle) * 30, p.y - 22 + Math.sin(angle) * 30]
-  const big = [15, 13, 30, 34, 0, 16][gun]
+  const big = [12, 10, 23, 25, 0, 12][gun]
   bit(h, { kind: STAR, x: x + Math.cos(angle) * 5, y: y + Math.sin(angle) * 5, life: 0.055, size: big, turn: angle, color: w.color })
   glow(h, x, y, big * 5, w.color, 0.09)
   spray(h, gun === 2 ? 9 : gun === 3 ? 6 : 3, x, y, angle, gun === 2 ? 0.4 : 0.22, 430, { kind: SPARK_LINE, life: 0.16, size: 2, drag: 7, color: '#ffe9ad' })
@@ -178,7 +190,34 @@ export function happen(h: Show, e: Fx, s: Match, view: number) {
     if (p) shoot(h, p, source, n, angle)
     if (e.owner === view && [2, 3].includes(n)) jolt(h, 0.3)
   }
+  if (v === 'crack') {
+    const b = h.blocks[n]
+    if (b?.w) {
+      const list = h.scars.get(n) ?? []
+      list.push({ x: clamp(e.x - b.x, 3, b.w - 3), y: clamp(e.y - b.y, 3, b.h - 3), r: 9 + Math.min(34, e.target * 0.36), turn: angle, kind: s.players.find((a) => a.id === e.owner)?.gun ?? 0 })
+      if (list.length > 9) list.shift()
+      h.scars.set(n, list)
+    }
+    if (!calm) spray(h, 3 + Math.min(9, e.target / 9), e.x, e.y, angle + Math.PI, 0.8, 240, { kind: SHARD, life: 0.5, size: 3.2, spin: 12, fall: 700, drag: 1, color: Math.random() > 0.5 ? '#8fd0d6' : '#e8f2f7' })
+  }
+  if (v === 'shatter') {
+    const b = stages[s.map].blocks[n]
+    h.scars.delete(n)
+    jolt(h, 0.45)
+    if (!calm && b) {
+      // Shards come from the whole block and carry the direction of the last blow.
+      const push = e.owner ? Math.cos(angle) * 190 : 0
+      for (let k = 0; k < 26 * (look.particles / 100); k++)
+        bit(h, { kind: SHARD, x: b.x + Math.random() * b.w, y: b.y + Math.random() * b.h, vx: pick(-150, 150) + push, vy: pick(-260, 60), life: pick(0.7, 1.3), size: pick(4, 11), spin: pick(-9, 9), turn: pick(0, 6), fall: 860, drag: 0.5, color: ['#4f97a4', '#7fc0c8', '#dcecf2'][k % 3] })
+      for (let k = 0; k < 9 * (look.particles / 100); k++) bit(h, { kind: PUFF, x: b.x + Math.random() * b.w, y: b.y + 4, vx: pick(-70, 70), vy: pick(-60, 10), life: pick(0.5, 0.9), size: pick(8, 15), drag: 2, color: '#e3eef6' })
+    }
+  }
+  if (v === 'thud') {
+    if (n > 4) dust(h, e.x, e.y, Math.min(7, n / 2), 12)
+    if (n > 9) jolt(h, 0.12)
+  }
   if (v === 'hit') {
+    if (e.owner === view && e.target !== view) h.mark = { at: h.now, kill: false }
     const heavy = clamp(n / 42, 0.12, 1),
       mine = e.owner === view || e.target === view
     if (target) {
@@ -217,7 +256,9 @@ export function happen(h: Show, e: Fx, s: Match, view: number) {
     if (target) bit(h, { kind: RING, x: e.x, y: e.y - 26, life: 0.24, size: 40, color: '#8ffcff' })
   }
   if (v === 'kill') {
-    const beast = n < 0
+    const beast = n < 0,
+      fallen = s.players.find((a) => a.id === e.target)
+    if (fallen && e.target !== view && fallen.attacker === view) h.mark = { at: h.now, kill: true }
     jolt(h, beast ? 0.35 : 0.75)
     h.energy = 1
     const color = beast ? '#ffb27a' : suits[n]?.base || '#ffd9a0'
@@ -271,7 +312,7 @@ export function happen(h: Show, e: Fx, s: Match, view: number) {
     h.energy = 1
     bit(h, { kind: RING, x: e.x, y: e.y - (v === 'slam' ? 8 : 0), life: 0.34, size: n || reach.orb, color })
     bit(h, { kind: RING, x: e.x, y: e.y - (v === 'slam' ? 8 : 0), life: 0.2, size: (n || 90) * 0.7, color: '#ffffff' })
-    glow(h, e.x, e.y - 10, 300, color, 0.28)
+    glow(h, e.x, e.y - 10, 220, color, 0.2)
     if (v === 'slam') dust(h, e.x, e.y, 16, n)
     else if (!calm) {
       spray(h, 20, e.x, e.y, 0, Math.PI, 520, { kind: SPARK_LINE, life: 0.4, size: 3.4, drag: 4, color: '#fff0b4' })
@@ -280,15 +321,20 @@ export function happen(h: Show, e: Fx, s: Match, view: number) {
   }
   if (v === 'crate') {
     jolt(h, 0.25)
-    if (!calm) spray(h, 16, e.x, e.y, -Math.PI / 2, 1.6, 420, { kind: SHARD, life: 0.9, size: 7, spin: 10, fall: 900, drag: 0.8, color: '#c47a45' })
+    if (!calm) {
+      const way = e.owner ? angle : -Math.PI / 2
+      spray(h, 10, e.x, e.y, way, 1.3, 430, { kind: SHARD, life: 0.95, size: 8, spin: 11, fall: 900, drag: 0.7, color: '#a8743f' })
+      spray(h, 8, e.x, e.y, -Math.PI / 2, 1.7, 330, { kind: SHARD, life: 0.8, size: 5, spin: 15, fall: 900, drag: 0.8, color: '#d8ab6c' })
+    }
     dust(h, e.x, e.y + 20, 8, 30)
   }
 }
 export function dust(h: Show, x: number, y: number, n: number, wide = 14) {
   if (h.calm) return
+  n *= look.particles / 100
   for (let i = 0; i < n; i++) {
     const d = pick(-1, 1)
-    bit(h, { kind: PUFF, x: x + d * wide * 0.5, y: y - 2, vx: d * (40 + wide * 1.4), vy: pick(-60, -10), life: pick(0.3, 0.55), size: pick(4, 8), drag: 4, color: '#b9c6e2' })
+    bit(h, { kind: PUFF, x: x + d * wide * 0.5, y: y - 2, vx: d * (40 + wide * 1.4), vy: pick(-60, -10), life: pick(0.3, 0.55), size: pick(3, 7), drag: 4, color: h.dust })
   }
 }
 // Time runs normally except around the last blow of a round.
@@ -305,6 +351,9 @@ export function advance(canvas: object, s: Match, now: number, view: number, fx:
   const real = clamp((now - h.now) / 1000, 0, 0.05)
   h.now = now
   h.calm = calm
+  h.blocks = blocks
+  h.dust = themes[s.map]?.dust ?? '#b9c6e2'
+  for (const i of h.scars.keys()) if (!s.wear[i]) h.scars.delete(i)
   if (h.epoch !== s.epoch || h.phase !== s.phase) {
     const fresh = s.phase === 'countdown'
     h.epoch = s.epoch
@@ -315,6 +364,8 @@ export function advance(canvas: object, s: Match, now: number, view: number, fx:
       h.bodies.clear()
       h.corpses.length = h.loose.length = h.numbers.length = h.slashes.length = h.lights.length = h.live = 0
       h.banner = null
+      h.scars.clear()
+      h.mark = null
       h.alive = 0
       h.trauma = 0
       h.cam = { x: 640, y: 360, z: 1 }
@@ -355,6 +406,8 @@ export function advance(canvas: object, s: Match, now: number, view: number, fx:
     }
     const falling = b.air,
       speed = b.dy,
+      heading = b.dx ?? 0,
+      resting = b.rested,
       dashing = b.trail.length
     animate(b, q, dt, { blocks, won: s.phase === 'result' && p.id === s.winner && now > cardAt(h) - 250 })
     if (dt && falling && !b.air && speed > 5) {
@@ -362,12 +415,24 @@ export function advance(canvas: object, s: Match, now: number, view: number, fx:
       if (speed > 12 && p.id === view) jolt(h, 0.12)
     }
     if (dt && !falling && b.air && q.dy < -8) dust(h, q.x, q.y, 4, 10)
+    // The second jump kicks off a small flat ring, so it is never mistaken for the first.
+    if (dt && falling && b.air && speed > -8 && q.dy < -11) bit(h, { kind: RING, x: q.x, y: q.y, life: 0.2, size: 20, color: h.dust })
+    const floor = blocks[p.ground]
+    if (dt && !calm && !b.air && floor) {
+      // Turning hard, or sliding on ice.
+      if (heading * p.dx < 0 && Math.abs(heading) > 2) dust(h, q.x + Math.sign(heading) * 9, q.y, 3, 5)
+      if (floor.slick && Math.abs(p.dx) > 1.6 && Math.random() < dt * 22) bit(h, { kind: SHARD, x: q.x - Math.sign(p.dx) * 9, y: q.y - 1, vx: -p.dx * 14, vy: pick(-60, -15), life: 0.28, size: 2, fall: 500, spin: 8, color: '#e8f2f7' })
+    }
+    b.dx = p.dx
+    b.rested = !p.rest
+    if (dt && b.rested && resting === false && p.id === view) bit(h, { kind: RING, x: q.x, y: q.y - 4, life: 0.18, size: 15, color: '#78fbd3' })
     if (dt && p.dash && !dashing) dust(h, q.x - Math.sign(p.dx) * 8, q.y, 5, 8)
     if (dt && !calm && !b.air && b.speed > 4 && Math.random() < dt * 7) dust(h, q.x - Math.sign(p.dx) * 8, q.y, 1, 4)
     if (b.gun.swinging && !calm) sweep(h, b, p, blocks)
     shown.push({ p: q, b })
   }
   for (const id of h.bodies.keys()) if (!s.players.some((p) => p.id === id)) h.bodies.delete(id)
+  if (s.map === LASER && dt && !calm) burn(h, s, blocks, dt)
   physics(h, dt, blocks)
   // Light fades in real time, so slow motion never leaves a fighter washed out.
   h.lights = h.lights.filter((v) => (v.life -= real) > 0)
@@ -377,6 +442,14 @@ export function advance(canvas: object, s: Match, now: number, view: number, fx:
   h.sy = k * Math.sin(now * 0.083 + 2) * Math.cos(now * 0.031)
   frame(h, s, real, calm)
   return { h, shown }
+}
+// Sparks where the solar beam strikes.
+function burn(h: Show, s: Match, blocks: Block[], dt: number) {
+  const v = shotOf(s)
+  if (v.phase !== 'fire' || !v.live) return
+  const path = beam(v.angle, blocks),
+    n = dt * 70 * (look.particles / 100)
+  for (let k = 0; k < n; k++) if (Math.random() < n - k) bit(h, { kind: SPARK_LINE, x: path.x + path.dx + pick(-14, 14), y: path.y + path.dy - 2, vx: pick(-260, 260), vy: pick(-320, -60), life: 0.35, size: 2.2, fall: 700, drag: 1.5, color: '#ffc46a' })
 }
 function sweep(h: Show, b: Body, p: Player, blocks: Block[]) {
   const last = h.slashes.find((v) => v.b === b && v.age < 0.03),
@@ -468,7 +541,7 @@ function frame(h: Show, s: Match, dt: number, calm: boolean) {
     x = win ? (win.x + h.finale.x) / 2 : h.finale.x
     y = win ? (win.y - 24 + h.finale.y) / 2 : h.finale.y
     rate = 9
-  } else if (!calm && s.phase === 'live' && !s.moment && s.t > 60 && s.t < s.rules.seconds * 60 - 300) {
+  } else if (!calm && s.phase === 'live' && s.map !== 7 && !s.moment && s.t > 60 && s.t < s.rules.seconds * 60 - 300) {
     let l = 1280,
       r = 0,
       t = 720,

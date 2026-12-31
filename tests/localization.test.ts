@@ -20,6 +20,9 @@ import { weapons } from '../src/arena/weapons.ts'
 import { abilities } from '../src/arena/power.ts'
 import { gifts } from '../src/arena/balance.ts'
 import { titles } from '../src/arena/moments.ts'
+import { levels } from '../src/arena/bot.ts'
+import { looks } from '../src/arena/palette.ts'
+import { readFileSync } from 'node:fs'
 import { stages } from '../src/arena/maps.ts'
 
 const check = (strings: string[]) => {
@@ -94,8 +97,15 @@ test('map titles, puzzle labels, arena weapons, abilities and drops are covered'
     ...tools,
     ...Object.values(puzzleTitle),
     ...pigments,
-    ...stages.map((m) => m.name),
+    ...stages.flatMap((m) => [m.name, m.about]),
     ...titles,
+    ...levels,
+    ...looks,
+    'Falling crate',
+    'Solar beam',
+    ...['Sand and Timber', 'Leaves over the Drop', 'Thin Ice', 'The Engine Wakes'],
+    // Every label of the Arena view page, read from its source.
+    ...[...readFileSync('src/arena/options.ts', 'utf8').matchAll(/(?:slider|check)\('\w+', '([^']+)'/g)].map((m) => m[1]),
     ...weapons.map((w) => w.name),
     ...abilities.flatMap((a) => [a.name, a.tip]),
     ...gifts.map((g) => g.name),

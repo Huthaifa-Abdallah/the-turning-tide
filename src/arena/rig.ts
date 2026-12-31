@@ -93,6 +93,8 @@ export type Body = {
   gun: { x: number; y: number; a: number; stretch: number; u: number; swinging: boolean }
   clock: number
   held: number
+  dx?: number // Speed and dash seen last frame, for dust and the dash cue.
+  rested?: boolean
   gesture: number
   hold: number
   jolt: number

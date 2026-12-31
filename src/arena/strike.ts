@@ -1,5 +1,5 @@
 import { stops, type Block } from './maps.ts'
-import { trace, clamp } from './move.ts'
+import { cast, clamp, trace } from './shape.ts'
 import type { Player, Monster } from './model.ts'
 import { weapons } from './weapons.ts'
 
@@ -11,7 +11,7 @@ export function ray(blocks: Block[], x: number, y: number, a: number, length: nu
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i]
     if (!stops(b)) continue
-    const t = trace(x, y, dx, dy, b.x - r, b.y - r, b.w + r * 2, b.h + r * 2)
+    const t = cast(b, b, x, y, dx, dy, r)
     if (t <= 1 && t * length < dist) {
       index = i
       dist = t * length
@@ -21,7 +21,7 @@ export function ray(blocks: Block[], x: number, y: number, a: number, length: nu
 }
 // True when stone, brass, a crate or ice stands between a point and that point plus (dx, dy).
 export const blocksRay = (blocks: Block[], x: number, y: number, dx: number, dy: number) =>
-  blocks.some((b) => stops(b) && trace(x, y, dx, dy, b.x, b.y, b.w, b.h) !== Infinity)
+  blocks.some((b) => stops(b) && cast(b, b, x, y, dx, dy) !== Infinity)
 export function blade(p: Player, frame: number, blocks: Block[]) {
   const w = weapons[p.gun],
     u = clamp(frame / (w.active - 1), 0, 1),
@@ -34,7 +34,7 @@ export function blade(p: Player, frame: number, blocks: Block[]) {
   return { x, y, angle, dist, index, dx: Math.cos(angle) * dist, dy: Math.sin(angle) * dist, r: p.gun === 7 ? 6 : 11 }
 }
 // Capsule vs hurtbox. Test the shaft, straight edges and four rounded corners.
-export function contact(b: ReturnType<typeof blade>, p: Player | Monster) {
+export function contact(b: { x: number; y: number; dx: number; dy: number; r: number }, p: Player | Monster) {
   const w = 'kind' in p && p.kind === 2 ? 24 : 16,
     left = p.x - w,
     top = p.y - 45

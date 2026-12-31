@@ -6,6 +6,7 @@ import { profile } from '../maps.ts'
 import { fighter, match, rules, type Match, type Intent } from './model.ts'
 import { begin, reset, step } from './sim.ts'
 import { pack } from './wire.ts'
+import { control, recruit, DUMMY } from './bot.ts'
 
 const graceMs = 40000
 type Frame = Intent & { n: number }
@@ -61,11 +62,15 @@ function remove(r: Room, a: Seat) {
   a.ws = null
   owner(r)
   if (!r.seats.length) {
+    // Bots never keep an empty room running.
+    r.s.players = []
     reset(r.s)
     r.expires = Date.now() + 60000
   }
-  if (r.s.phase === 'lobby') r.s.players.forEach((p) => (p.ready = false))
+  if (r.s.phase === 'lobby') unready(r.s)
 }
+const unready = (s: Match) => s.players.forEach((p) => (p.ready = !!p.bot))
+const people = (s: Match) => s.players.filter((p) => !p.bot).length
 wss.on('connection', (ws, req) => {
   req.socket.setNoDelay(true)
   let room: Room | undefined,
@@ -107,7 +112,7 @@ wss.on('connection', (ws, req) => {
     }
     if (!msg || typeof msg.type !== 'string') return fail(ws, 'Invalid message.')
     if (!room || !me) {
-      if (msg.v !== 3) return fail(ws, 'Refresh to update your game.')
+      if (msg.v !== 4) return fail(ws, 'Refresh to update your game.')
       if (msg.type === 'create') {
         if (rooms.size >= cap) return fail(ws, 'Arena is busy. Try again soon.')
         let id = randomBytes(4).toString('hex').toUpperCase()
@@ -131,7 +136,10 @@ wss.on('connection', (ws, req) => {
         Object.assign(s.players.find((p) => p.id === me!.id)!, { online: true, away: 0, queued: 0 })
         me.until = 0
       } else if (msg.type === 'join' || msg.type === 'create') {
-        if (room.seats.length >= s.rules.limit) {
+        // A person takes the place of a bot while the room is still being set up.
+        const spare = s.players.filter((p) => p.bot).at(-1)
+        if (s.players.length >= s.rules.limit && spare && s.phase === 'lobby') s.players = s.players.filter((p) => p !== spare)
+        if (s.players.length >= s.rules.limit) {
           const held = room.seats.filter((a) => !a.ws)
           return fail(
             ws,
@@ -198,7 +206,7 @@ wss.on('connection', (ws, req) => {
       }
       return
     }
-    if (msg.type === 'lobby' && host && (s.phase === 'final' || s.players.length === 1)) {
+    if (msg.type === 'lobby' && host && (s.phase === 'final' || people(s) === 1)) {
       r.seats.forEach(clear)
       reset(s)
     } else if (
@@ -213,13 +221,20 @@ wss.on('connection', (ws, req) => {
       begin(s)
     } else if (s.phase === 'lobby') {
       if (msg.type === 'rules' && host && msg.rules && typeof msg.rules === 'object') {
-        s.rules = rules(msg.rules, r.seats.length)
-        s.players.forEach((p) => (p.ready = false))
+        s.rules = rules(msg.rules, s.players.length)
+        unready(s)
         s.epoch++
       } else if (msg.type === 'hero' && Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6) {
         p.skin = msg.skin
         p.name = profile(+(p.skin >= 3), { name: msg.name, skin: p.skin % 3 }).name
         p.ready = false
+      } else if (msg.type === 'bot' && host) {
+        const bot = s.players.find((p) => p.bot && p.id === msg.id),
+          level = Number.isInteger(msg.level) && msg.level >= 1 && msg.level <= DUMMY ? msg.level : 0
+        if (msg.op === 'add' && s.players.length < s.rules.limit) recruit(s, r.next++, level || 2)
+        else if (msg.op === 'drop' && bot) s.players = s.players.filter((p) => p !== bot)
+        else if (msg.op === 'level' && bot && level) bot.bot = level
+        else return
       } else if (msg.type === 'ready') p.ready = !p.ready
       else if (msg.type === 'start' && host && s.players.length >= 2 && s.players.every((p) => p.ready && p.online))
         begin(s)
@@ -266,14 +281,16 @@ export function tickRooms() {
       }
       if (a.last && a.miss++ < 6) inputs.set(a.id, a.last)
     }
-    // Active timers keep running. Delay a duel's next round until a reserved seat returns or expires.
+    // Active timers keep running. Delay the next round until a reserved seat returns or expires when nobody else is left
+    // to play it. Bots do not count: they never play on without a person.
     if (
       s.phase === 'result' &&
       s.frames === 1 &&
-      s.players.filter((p) => p.online).length < 2 &&
+      (s.players.filter((p) => p.online).length < 2 || !s.players.some((p) => p.online && !p.bot)) &&
       s.players.some((p) => !p.online)
     )
       continue
+    control(s, inputs)
     step(s, inputs)
     if (epoch !== s.epoch) {
       r.seats.forEach(clear)

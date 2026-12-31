@@ -1,21 +1,25 @@
 import {Howl,Howler} from 'howler'
 import {ZZFX} from 'zzfx'
+import {Score} from './score.ts'
+import {pieces,type Piece} from './compose.ts'
 
 // Three buses under one master: music (Howler, cross-faded), effects (ZzFX, built from code) and interface (Kenney clips).
 // Sliders are 0..100. Gains stay linear so the balance matches the mix the game shipped with.
 export type Mix={master:number,music:number,effects:number,muted:boolean}
-export type Song='cistern'|'forge'|'race'|'sprint'
+export type Song='cistern'|'forge'|'race'|'sprint'|Piece
+export const songNames:Record<Song,string>={forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line',
+ bastion:'Sand and Timber',abyss:'Leaves over the Drop',glacier:'Thin Ice',executioner:'The Engine Wakes'}
 const mix:Mix={master:70,music:35,effects:75,muted:false}
-const FADE=700,trim:Record<Song,number>={cistern:1,forge:.66,race:1,sprint:.8}
-const songs:Partial<Record<Song,Howl>>={}
+const FADE=700,trim:Record<Song,number>={cistern:1,forge:.66,race:1,sprint:.8,bastion:.85,abyss:.95,glacier:.9,executioner:.75}
+const songs:Partial<Record<Song,Howl|Score>>={}
 let current:Song|''='',bus:GainNode|null=null,fadeUntil=0
 
 // ZzFX opens a context of its own when it loads. Its samples play through Howler's context here, so release it.
 void ZZFX.audioContext.close().catch(()=>{})
 const level=()=>mix.muted?0:mix.master/100
 // The Arena raises the music as a round gets tense and dips it under a heavy blow.
-let lift=1,dip=1,dipTimer=0,rate=1
-const musicLevel=(s:Song)=>Math.min(1,level()*mix.music/100*trim[s]*lift*dip)
+let lift=1,dip=1,dipTimer=0,rate=1,heat=0
+const musicLevel=(s:Song)=>Math.min(1,level()*mix.music/100*trim[s]*(songs[s] instanceof Score?1:lift)*dip)
 const effectsLevel=()=>level()*mix.effects/100
 function effectsBus(){
  Howler.volume(1)
@@ -34,12 +38,14 @@ export function setMix(next:Partial<Mix>){
 }
 export const playing=()=>current
 const settle=()=>{if(current&&Date.now()>=fadeUntil)songs[current]!.volume(musicLevel(current))}
-// 0 is an ordinary moment, 1 the last two fighters, 2 overtime.
+// -1 is before and after a round, 0 an ordinary moment, 1 the last two fighters, 2 overtime.
+// A layered piece answers by adding layers. The recorded tracks can only speed up a little.
 export function tension(n:number){
- const next=[1,1.04,1.09][n]
- if(next===rate)return
- rate=next;lift=[1,1.18,1.32][n]
- if(current)songs[current]!.rate(rate)
+ if(n===heat)return
+ heat=n;rate=[1,1,1.04,1.09][n+1];lift=[1,1,1.18,1.32][n+1]
+ const s=current&&songs[current]
+ if(s instanceof Score)s.heat(n)
+ else if(s)s.rate(rate)
  settle()
 }
 export function duck(ms=180){
@@ -48,20 +54,23 @@ export function duck(ms=180){
 }
 // Start a track, or cross-fade to it from the one that is playing.
 export function song(next:Song){
+ const own=pieces.includes(next as Piece)
+ if(own&&!Howler.usingWebAudio)next='race'
  if(next===current){if(Date.now()>=fadeUntil)songs[next]!.volume(musicLevel(next));return}
  const old=current&&songs[current]
  if(old)glide(old,0,()=>old.stop())
- const s=songs[next]??=new Howl({src:['/'+next+(next==='sprint'?'.wav':'.mp3')],loop:true,volume:0})
+ const s=songs[next]??=own&&next!=='race'?new Score(next as Piece):new Howl({src:['/'+next+(next==='sprint'?'.wav':'.mp3')],loop:true,volume:0})
  current=next
- s.off('fade');s.stop();s.volume(0);s.rate(rate);s.play();glide(s,musicLevel(next))
+ s.off('fade');s.stop();s.volume(0);s.rate(s instanceof Score?1:rate);if(s instanceof Score)s.heat(heat);s.play();glide(s,musicLevel(next))
 }
 // Howler never finishes a fade between equal volumes, which happens while muted, so those jump instead.
-function glide(h:Howl,to:number,done?:()=>void){
+function glide(h:Howl|Score,to:number,done?:()=>void){
  const from=h.volume()
  h.off('fade')
  if(Math.abs(from-to)<.02){h.volume(to);done?.();return}
- if(done)h.once('fade',done)
  fadeUntil=Date.now()+FADE
+ if(h instanceof Score){h.fade(from,to,FADE,done);return}
+ if(done)h.once('fade',done)
  h.fade(from,to,FADE)
 }
 
@@ -108,6 +117,14 @@ const recipes={
  parry:[.6,0,1480,,.03,.3,1,1.9,,,620,.03,,.05,,,.05,.6,.04],
  beat:[.5,0,58,.005,.04,.13,0,1.5,-.6,,,,,.1,,,,.7,.03],
  bell:[.9,0,392,.01,.5,.9,1,1.1,,,,,,,,,.2,.8,.2],
+ // The things the new stages are made of: planks giving way, ice cracking and bursting, and the solar cannon.
+ wood:[.6,0,190,,.02,.13,4,2.2,-3,,,,.018,1.5,,.35,,.6,.03],
+ ice:[.34,0,1720,,.01,.09,2,2.6,-9,,-420,.012,.02,.7,,,,.5,.02],
+ shatter:[.62,0,980,.002,.06,.5,2,2.4,-3,,540,.03,.045,1.1,,.05,.07,.5,.09],
+ charge:[.4,0,92,.75,.28,.12,2,1.2,5.2,.08,,,.05,.12,,,,.6,.05],
+ lock:[.34,0,880,.004,.07,.05,1,1.4,,,,,.075,,,,,.7,.02],
+ beam:[.62,0,74,.02,1.1,.3,2,1.7,,,,,,1.1,9,.18,.04,.8,.1],
+ steam:[.3,0,1400,.05,.2,.55,4,.3,-1.4,,,,,2.6,,,,.4,.1],
  fall:[.8,0,220,.04,.3,.6,1,1.5,-2,,-80,.15,,,,,.2,.7,.2],
 } satisfies Record<string,(number|undefined)[]>
 export type Sfx=keyof typeof recipes|'win'

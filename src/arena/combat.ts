@@ -1,11 +1,12 @@
-import { balance } from './balance.ts'
+import { balance, chip, punch } from './balance.ts'
+import { blastBodies, bodyOf, lose, shove, wake } from './rigid.ts'
 import { blade, contact } from './strike.ts'
 export { pickups } from './drops.ts'
 import { effect, equip, FIRE, random, RELOAD, type Match, type Monster, type Player } from './model.ts'
-import { stops, type Block } from './maps.ts'
+import { stages, stops, type Block } from './maps.ts'
 import { push, toss, weapons } from './weapons.ts'
 import { drag } from './power.ts'
-import { clamp, trace } from './move.ts'
+import { cast, clamp, trace } from './shape.ts'
 
 type Target = Player | Monster
 export type Hit = {
@@ -70,17 +71,33 @@ export function hurt(s: Match, hits: Hit[]) {
     }
   }
 }
-function breakable(s: Match, b: Block, i: number, d: number) {
-  if (b.kind === 'crate' && !s.broken.includes(i)) {
-    s.wear[i] = (s.wear[i] || 0) + d
-    if (s.wear[i] >= balance.crate) {
-      s.broken.push(i)
-      effect(s, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, 'crate')
-    }
-  }
+export const lasts = (b: Block) => b.tough ?? balance.crate
+// A blow against scenery: it pushes what is loose and wears what can break.
+export function breakable(s: Match, b: Block, i: number, d: number, gun = -1, x = b.x + b.w / 2, y = b.y + b.h / 2, angle = 0, by = 0) {
+  if (b.free && gun >= 0) shove(s, i, x, y, Math.cos(angle) * punch[gun], Math.sin(angle) * punch[gun], by)
+  if ((b.kind !== 'crate' && b.kind !== 'frost') || s.broken.includes(i)) return
+  const frost = b.kind === 'frost'
+  s.wear[i] = (s.wear[i] || 0) + (frost && gun >= 0 ? chip[gun] : d)
+  if (s.wear[i] >= lasts(b)) smash(s, b, i, angle, by)
+  else if (frost) effect(s, { x, y }, 'crack', i, by, angle, Math.min(99, frost && gun >= 0 ? chip[gun] : d))
+}
+export function smash(s: Match, b: Block, i: number, angle = 0, by = 0) {
+  if (s.broken.includes(i)) return
+  const at = { x: b.x + b.w / 2, y: b.y + b.h / 2 },
+    body = bodyOf(s, i)
+  if (body) {
+    wake(s, body)
+    lose(s, body)
+    blastBodies(s, at.x, at.y, 40, 1.6, by)
+  } else s.broken.push(i)
+  effect(s, at, b.kind === 'frost' ? 'shatter' : 'crate', i, by, angle)
+  // What hung on it goes with it.
+  stages[s.map].blocks.forEach((o, j) => {
+    if (o.hold === i) smash(s, o, j, angle, by)
+  })
 }
 export function sight(blocks: Block[], x: number, y: number, dx: number, dy: number) {
-  return blocks.every((b) => !stops(b) || trace(x, y, dx, dy, b.x, b.y, b.w, b.h) === Infinity)
+  return blocks.every((b) => !stops(b) || cast(b, b, x, y, dx, dy) === Infinity)
 }
 function swing(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
   const w = weapons[p.gun],
@@ -91,7 +108,8 @@ function swing(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
     const key = 100000000 + path.index
     if (path.index >= 0 && !p.struck.includes(key)) {
       p.struck.push(key)
-      breakable(s, blocks[path.index], path.index, p.gun === 6 ? balance.crate : w.damage)
+      const b = blocks[path.index]
+      breakable(s, b, path.index, p.gun === 6 ? (b.free ? balance.crumble : balance.crate) : w.damage, p.gun, path.x + path.dx, path.y + path.dy, path.angle, p.id)
       effect(s, { x: path.x + path.dx, y: path.y + path.dy }, 'impact', 0, p.id, path.angle)
     }
     function test(a: Target) {
@@ -130,6 +148,7 @@ function fire(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
   p.dx = clamp(p.dx - Math.cos(p.angle) * push[p.gun], -11, 11)
   const lift = Math.sin(p.angle) * push[p.gun]
   if (p.ground < 0) p.dy = clamp(p.dy - lift, -12.4, 15)
+  else shove(s, p.ground, p.x, p.y, -Math.cos(p.angle) * push[p.gun] * 0.6, 0)
   if (!p.ammo && p.reserve) p.reload = w.reload
   for (let n = 0; n < w.pellets && s.bullets.length < 96; n++) {
     const a =
@@ -262,7 +281,7 @@ export function projectiles(s: Match, blocks: Block[], old: Block[], hits: Hit[]
       const a = blocks[i],
         o = old[i]
       if (!stops(a)) continue
-      const t = trace(b.x, b.y, dx - a.x + o.x, dy - a.y + o.y, o.x, o.y, a.w, a.h)
+      const t = cast(a, o, b.x, b.y, dx, dy)
       if (t < first) {
         index = i
         first = t
@@ -326,7 +345,7 @@ export function projectiles(s: Match, blocks: Block[], old: Block[], hits: Hit[]
       })
     } else if (index >= 0) {
       effect(s, b, 'impact', 0, b.owner, Math.atan2(dy, dx))
-      breakable(s, blocks[index], index, b.thrown ? toss.damage : w.damage)
+      breakable(s, blocks[index], index, b.thrown ? toss.damage : w.damage, b.gun, b.x, b.y, Math.atan2(dy, dx), b.owner)
     } else if (b.left > 0 && b.x >= 0 && b.x <= 1280 && b.y >= 0 && b.y <= 720) {
       if (b.thrown) b.vy += toss.drop
       s.bullets[kept++] = b
