@@ -11,6 +11,8 @@ const baseline = process.argv.includes('before'),
 mkdirSync(out, { recursive: true })
 const server = spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: '4377', HOST: '127.0.0.1' } })
 const root = 'http://127.0.0.1:4377'
+// Wait until the server answers instead of racing its start.
+for (let i = 0; i < 100 && !(await fetch(root).catch(() => null)); i++) await new Promise((r) => setTimeout(r, 50))
 const br = await chromium.launch({
   channel: 'chrome',
   headless: true,
@@ -118,7 +120,7 @@ try {
       JSON.stringify({
         type: 'join',
         id: p.url().split('-').at(-1),
-        v: baseline ? 1 : 2,
+        v: baseline ? 1 : 3,
         name: ['مغامرالأعماق', 'MarinerPrime', 'MarinerPrime', 'Cinder'][j],
         skin: j % 2,
       }),

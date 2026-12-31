@@ -16,7 +16,7 @@ async function connect(type, fields = {}) {
   const p = {
     ws,
     send(type, values = {}) {
-      ws.send(JSON.stringify({ type, v: 2, epoch: p.s?.epoch, ...values }))
+      ws.send(JSON.stringify({ type, v: 3, epoch: p.s?.epoch, ...values }))
     },
     times: [],
     airborne: new Set(),
@@ -72,7 +72,7 @@ try {
   const send = (p, n, bits, epoch = p.s.epoch) =>
     p.send('input', { frames: [[n, bits, 0]], epoch, hp: 5000, damage: 999, wins: 12 })
   send(a, 1, 2, old)
-  send(a, 2, 1024)
+  send(a, 2, 2048)
   send(a, 3, 2 ** 16)
   send(e, 1, 2)
   a.send('rules', { rules: { map: 4 } })

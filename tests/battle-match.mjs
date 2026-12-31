@@ -16,7 +16,7 @@ async function connect(id = '', token = '') {
   const peer = {
     ws,
     send(type, msg = {}) {
-      ws.send(JSON.stringify({ type, v: 2, epoch: peer.s?.epoch, ...msg }))
+      ws.send(JSON.stringify({ type, v: 3, epoch: peer.s?.epoch, ...msg }))
     },
   }
   let n = 0,

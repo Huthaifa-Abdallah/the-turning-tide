@@ -27,7 +27,7 @@ import { timeline } from '../src/arena/moments.ts'
 import { pack, unpack } from '../src/arena/wire.ts'
 
 function scene(map = 0, n = 2, seed = 51) {
-  const s = match(seed, { ...presets.party, map })
+  const s = match(seed, { ...presets.party, map, abilities: false })
   s.players = Array.from({ length: n }, (_, j) => fighter(j + 1, j, 'Echo', 0))
   begin(s)
   s.phase = 'live'
