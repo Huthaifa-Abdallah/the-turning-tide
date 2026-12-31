@@ -76,6 +76,9 @@ const recipes={
  gate:[.6,0,90,.03,.2,.35,2,1.6,2,,,,,.6,,.2,.1,.7,.1],
  bell:[.9,0,392,.01,.5,.9,1,1.1,,,,,,,,,.2,.8,.2],
  fall:[.8,0,220,.04,.3,.6,1,1.5,-2,,-80,.15,,,,,.2,.7,.2],
+ // Stone dragged over stone, and a trampoline letting go.
+ scrape:[.34,0,62,.02,.09,.1,4,1,,,,,,2.4,,.3,,.6,.03],
+ boing:[.6,0,140,.01,.07,.32,1,1.4,11,,,,,,,,.04,.7,.05],
 } satisfies Record<string,(number|undefined)[]>
 export type Sfx=keyof typeof recipes|'win'
 const built:Partial<Record<keyof typeof recipes,AudioBuffer>>={}

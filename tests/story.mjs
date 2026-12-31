@@ -98,6 +98,33 @@ try{
  await c.context().close()
  console.log('The trader’s stall, the camp map, saving and the ending passed.')
  // A party of two in an online room.
+ // A new climb from the valley opens with a scene that is watched and clicked on, then Morrath on the road, then play.
+ const n=await open('?probe')
+ await n.click('#story');await n.click('#solo')
+ await n.waitForSelector('.qhero.lost:has-text("Taken by the Rens")')
+ await n.click('#qgo');await n.waitForSelector('#game:visible')
+ await n.waitForFunction(()=>window.questState()?.scene===1)
+ await n.waitForTimeout(700);assert.ok(await lit(n)>.3,'the scene is painted')
+ assert.equal(await n.innerText('#stat'),'The night she was taken')
+ // A click on the picture finishes the line, and the next click moves on.
+ const beat=()=>n.evaluate(()=>window.questState().scene)
+ await n.click('#game canvas');await n.waitForTimeout(250)
+ assert.equal(await beat(),1,'the first click only finishes the words')
+ await n.click('#game canvas');await n.waitForFunction(()=>window.questState().scene===2)
+ // The attack key clicks too. Clicked through to the knock on the door, one click knocks.
+ for(let k=0;k<12&&await beat()<4;k++){await n.keyboard.press('KeyE');await n.waitForTimeout(160)}
+ assert.equal(await beat(),4)
+ await n.waitForTimeout(500);await n.click('#game canvas')
+ await n.waitForFunction(()=>window.questState().clk===1||window.questState().scene>4)
+ // Holding the use key passes the rest by: then Morrath is seen on the road, and a press starts the stage.
+ await hold(n,['KeyS'],1400)
+ await n.waitForFunction(()=>window.questState().scene===0&&window.questState().intro>0)
+ await n.waitForTimeout(700);await n.keyboard.press('KeyW')
+ await n.waitForFunction(()=>window.questState().intro===0)
+ await hold(n,['KeyD'],700)
+ assert.ok(await n.evaluate(()=>window.questState().p[0].x)>250,'and the climb is played')
+ await n.context().close()
+ console.log('The opening scene: clicks and keys move it on, it can be passed by, and the climb follows.')
  const host=await open('?stage=1'),guest=await open('?stage=1')
  await host.click('#story');await host.click('#host')
  await host.waitForSelector('text=Gather your party')

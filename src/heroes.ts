@@ -3,7 +3,8 @@
 import {colors} from './sim.ts'
 type Ctx=CanvasRenderingContext2D
 // lean tilts the body, sx and sy squash or stretch it, spin turns it head over heels and push shifts it forward: the caller's own motion on top of the built-in run, jump and breathing.
-export type Pose={dx?:number,ground?:boolean,v?:number,dash?:number,ward?:number,glory?:number,lean?:number,sx?:number,sy?:number,spin?:number,push?:number}
+// bare leaves out the tool a champion carries and the arm that holds it, for a caller that draws both itself, in motion.
+export type Pose={bare?:boolean,dx?:number,ground?:boolean,v?:number,dash?:number,ward?:number,glory?:number,lean?:number,sx?:number,sy?:number,spin?:number,push?:number}
 const INK='#0a0f24',CREAM='#fff3d2',SHADE='#f0cc98',GOLD='#ffe298',BRASS='#c98a2e',RICH='#ffcf4a',NIGHT='#071226',WHITE='#ffffff'
 // [element][skin] → base, shadow, light
 const palettes=[
@@ -11,7 +12,8 @@ const palettes=[
  [['#20aabf','#0a6a8a','#96eef2'],['#3757c9','#1d2a75','#86a2ff'],['#74cfcc','#2a7f8c','#defff9']]
 ]
 const pi=Math.PI
-let c:Ctx,ink=false,T=0,A='',B='',L='',M='',stride=0,lift=0,moving=false,air=false
+let c:Ctx,ink=false,T=0,A='',B='',L='',M='',stride=0,lift=0,moving=false,air=false,bare=false
+export const tones=(seat:number,skin:number)=>palettes[seat][skin]
 // Outlined rectangle. The outline pass runs first for every part, so only the silhouette is inked.
 function r(x:number,y:number,w:number,h:number,col:string){
  if(ink){c.fillStyle=INK;c.fillRect(Math.round(x)-2,Math.round(y)-2,w+4,h+4)}
@@ -120,9 +122,11 @@ function vulcan(){
  const sway=Math.sin(T*4)*1.5,flick=Math.sin(T*15)*2,cloak='#3b1228'
  poly([-11,-31,-19,-12+sway,-21,-3+sway,-15,-6,-12,-1,-6,-7,-3,-30],cloak)
  dp([-19,-12+sway,-21,-3+sway,-17,-5,-16,-12],'#5c1e38')
- poly([-5,-22,-2,-24,-15,-57,-18,-55],'#6b4526')
- r(-28,-66,17,11,'#474c66');d(-28,-66,17,3,'#7c84a6');d(-28,-66,3,11,BRASS);d(-14,-66,3,11,BRASS)
- d(-23,-62,7,4,L)
+ if(!bare){
+  poly([-5,-22,-2,-24,-15,-57,-18,-55],'#6b4526')
+  r(-28,-66,17,11,'#474c66');d(-28,-66,17,3,'#7c84a6');d(-28,-66,3,11,BRASS);d(-14,-66,3,11,BRASS)
+  d(-23,-62,7,4,L)
+ }
  poly([-9,-53,-19,-60+flick,-15,-52,-25,-50-flick,-17,-45,-23,-41+flick,-11,-42],L)
  dp([-10,-51,-16,-55+flick,-14,-49,-19,-47-flick,-12,-45],'#fff0a8')
  legs('#2a1422',BRASS,'#4a2136')
@@ -134,7 +138,7 @@ function vulcan(){
  r(9,-12,3,8,'#c8243c');d(9,-12,3,2,GOLD)
  poly([-20,-24,-18,-33,-6,-34,-5,-24],A);d(-19,-28,13,2,BRASS);d(-18,-32,11,2,L)
  poly([5,-24,6,-34,18,-33,20,-24],A);d(6,-28,13,2,BRASS);d(7,-32,11,2,L)
- r(12,-22,7,7,B);d(12,-22,7,2,BRASS)
+ if(!bare){r(12,-22,7,7,B);d(12,-22,7,2,BRASS)}
  poly([-16,-36,-21,-29,-12,-28],B)
  oct(-16,-54,33,28,5,A)
  d(-16,-47,4,16,B);d(-11,-53,16,2,L)
@@ -167,10 +171,12 @@ function sol(){
  dp([-15,-3,15,-3,14,-8,-14,-8],B);d(-14,-7,28,2,GOLD)
  for(const x of [-9,0,9]){d(x-1,-15,3,3,L);d(x,-18,1,9,L)}
  dp([-8,-29,-3,-29,-10,-9,-13,-9],B)
- poly([1,-27,13,-25,19,-17,17,-10,7,-14],L);d(14,-14,5,3,GOLD)
- r(17,-52,3,50,'#7a4a22');d(17,-52,1,50,'#b0733a')
- diamond(18,-58,7,RICH);dd(18,-58,4,'#fff9d8')
- for(let k=0;k<4;k++){const a=T*.8+k*pi/2;d(18+Math.cos(a)*11-1,-58+Math.sin(a)*11-1,3,3,GOLD)}
+ if(!bare){
+  poly([1,-27,13,-25,19,-17,17,-10,7,-14],L);d(14,-14,5,3,GOLD)
+  r(17,-52,3,50,'#7a4a22');d(17,-52,1,50,'#b0733a')
+  diamond(18,-58,7,RICH);dd(18,-58,4,'#fff9d8')
+  for(let k=0;k<4;k++){const a=T*.8+k*pi/2;d(18+Math.cos(a)*11-1,-58+Math.sin(a)*11-1,3,3,GOLD)}
+ }
  r(-11,-31,22,5,hat);dd(3,-28,4,GOLD)
  oct(-14,-52,29,26,5,A);d(-14,-46,4,15,B)
  oct(-6,-47,22,20,4,CREAM);d(-5,-30,18,2,SHADE)
@@ -193,7 +199,7 @@ function solAura(front:boolean){
   const x=Math.cos(a)*29,y=-27+Math.sin(a)*7
   glow(x,y,11,'#ffe27c85');spark(x,y,5,'#fff9d8');spark(x,y,3,'#ffd23a')
  }
- if(front)glow(18,-58,17,'#ffe27c70')
+ if(front&&!bare)glow(18,-58,17,'#ffe27c70')
 }
 
 function ripple(){
@@ -204,7 +210,7 @@ function ripple(){
  for(let x=-15;x<14;x+=6){d(x,-9,4,2,foam);d(x+1,-11,2,2,foam)}
  d(-6,-22,2,2,L);d(-8,-19,6,2,L);d(-8,-17,2,2,L)
  poly([-16,-24,-11,-26,-10,-12+sway*.4,-15,-9+sway*.4],A);d(-15,-12,4,2,B)
- poly([9,-26,15,-24,15,-9-sway*.4,10,-11-sway*.4],A);d(10,-12,5,2,B)
+ if(!bare){poly([9,-26,15,-24,15,-9-sway*.4,10,-11-sway*.4],A);d(10,-12,5,2,B)}
  poly([-6,-52,3,-54,5,-62,1,-69,-6,-73,-11,-70+sway*.5,-6,-66,-6,-60],A)
  dp([-2,-56,1,-62,-1,-68,-4,-70,-2,-64],L)
  oct(-16,-54,33,30,7,A)
@@ -246,7 +252,7 @@ function marina(){
  for(const y of [-25,-20,-15])d(5,y,2,2,GOLD)
  dp([-12,-21,-12,-24,13,-13,13,-10],'#6b4424')
  d(1,-18,5,5,GOLD);d(2,-17,3,3,'#6b4424');d(3,-18,1,5,GOLD)
- poly([8,-27,15,-25,16,-13,9,-14],A);d(9,-15,7,2,GOLD);r(10,-13,5,4,CREAM)
+ if(!bare){poly([8,-27,15,-25,16,-13,9,-14],A);d(9,-15,7,2,GOLD);r(10,-13,5,4,CREAM)}
  poly([-13,-43,-24,-48-fin,-21,-40,-25,-34+fin,-13,-33],L)
  dp([-13,-41,-22,-45-fin,-20,-40,-13,-38],'#eaf6ff')
  oct(-15,-52,31,28,6,B)
@@ -328,7 +334,7 @@ const auras=[[cinderAura,vulcanAura,solAura],[rippleAura,marinaAura,glacierAura]
 export function hero(ctx:Ctx,seat:number,skin:number,el:number,t:number,p:Pose={}){
  c=ctx;T=t
  ;[A,B,L]=palettes[el][skin];M=colors[el]
- air=p.ground===false;moving=!!p.dx
+ air=p.ground===false;moving=!!p.dx;bare=!!p.bare
  stride=moving&&!air?Math.round(Math.sin(t*21)*6):0
  lift=air?Math.max(-1,Math.min(1,(p.v||0)/9)):0
  const paint=bodies[seat][skin] as (seat:number)=>void,aura=auras[seat][skin]

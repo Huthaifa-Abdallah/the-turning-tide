@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {threat,open,EV,HIT,WHY,ROLL,SKILL,DOME,FALL,create,tick,advance,retry,purse,buy,blocked,pack,unpack,world,LEFT,RIGHT,JUMP,ATK,ACT,HEARTS,STAGES,type S,type P} from '../src/quest/sim.ts'
-import {build,under,along,legAt,moverX,moverY,targetY,T,REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,KING,WARDEN,BLOOM,IMP} from '../src/quest/world.ts'
+import {threat,open,EV,HIT,WHY,ROLL,SKILL,DOME,FALL,INTRO,create,tick,advance,retry,purse,buy,blocked,pack,unpack,world,prologue,scene,might,toughness,danger,LEFT,RIGHT,JUMP,ATK,ACT,HEARTS,STAGES,type S,type P} from '../src/quest/sim.ts'
+import {build,under,along,legAt,moverX,moverY,targetY,inDark,T,ROOF,STONE,REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,KING,WARDEN,BLOOM,IMP,WORM} from '../src/quest/world.ts'
 import {goods,talk,stages,kits,skills,causes,foeTips,foeName} from '../src/quest/story.ts'
+import {beats,wordsOf} from '../src/quest/film.ts'
 
 // A simple player for tests. It fights what is near, follows the marked way through the hard climbs and crossings,
 // and otherwise walks the way the road runs, jumping when the road is blocked or missing and jumping again in the air when one jump is not enough.
@@ -18,7 +19,7 @@ function bot(s:S,i:number){
  const p=s.p[i],w=world(s)
  if(s.lv!==stageOf||s.t<3){stageOf=s.lv;if(s.t<3||!at.length){at=s.p.map(()=>0);since=s.p.map(()=>0);still=s.p.map(()=>0)}}
  if(p.dead||p.away)return 0
- let m=0,jump=false,twice=false
+ let m=0,jump=false,twice=false,lean=false
  const way=w.legs[legAt(w,p.x,p.y)].dir,pu=along(w,p.x,p.y)
  const go=(x:number,slack=8)=>{if(p.x<x-slack)m|=RIGHT;else if(p.x>x+slack)m|=LEFT}
  const face=(x:number)=>{if(Math.sign(x-p.x)!==p.f)m|=x>p.x?RIGHT:LEFT}
@@ -54,13 +55,27 @@ function bot(s:S,i:number){
   // Skip marks already passed, then head for the next one if it is close; otherwise just walk on.
   const mark=(k:number)=>{const v=w.path[k];if(!v)return null;const mv=w.movers[v[3]];return v[2]===3?[moverX(mv,s.t)+mv[2]/2,moverY(mv,s.t),3,v[3],v[4]]:v}
   const here=(v:number[])=>p.g&&Math.abs(p.x-v[0])<(v[2]===3?40:30)&&Math.abs(p.y-v[1])<6
-  for(let k=at[i];k<Math.min(w.path.length,at[i]+3);k++){const v=mark(k)!;if(here(v)&&!(v[2]===2&&k===at[i])&&!(v[2]===1&&k===at[i])){at[i]=k+1;since[i]=s.t}}
+  // A stone still to be moved is never passed by walking over its mark.
+  const unmoved=(v:number[])=>v[2]===5||(v[2]===4&&Math.abs(s.blocks[v[3]]-(v[4]>0?w.blocks[v[3]][5]:w.blocks[v[3]][4]))>1)
+  for(let k=at[i];k<Math.min(w.path.length,at[i]+3);k++){const v=mark(k)!;if(unmoved(v))break;if(here(v)&&!(v[2]===2&&k===at[i])&&!(v[2]===1&&k===at[i])){at[i]=k+1;since[i]=s.t}}
   // A mark left well behind was passed some other way.
   for(let v=mark(at[i]);v&&along(w,v[0],v[1])<pu-260&&v[1]>p.y-40&&(v[2]===0||v[2]===3);v=mark(at[i]))at[i]++
   // Stuck for a long time: try the mark before this one again, unless it is far back down the road.
   if(s.t-since[i]>420){const back=mark(at[i]-1);if(back&&along(w,back[0],back[1])>pu-300)at[i]--;since[i]=s.t}
   const v=mark(at[i])
-  if(v&&along(w,v[0],v[1])-pu<460){
+  // A stone to move: lean on it until it stands against the wall, or take hold of it and walk it back onto its plate.
+  const stone=v&&(v[2]===4||v[2]===5)&&along(w,v[0],v[1])-pu<900?w.blocks[v[3]]:null,bx=stone?s.blocks[v![3]]:0
+  if(stone&&v![2]===4&&unmoved(v!)){
+   const dn=v![4],mid=bx+stone[2]/2
+   if((p.x-mid)*dn>0){go(mid-dn*(stone[2]/2+70),8);if(Math.abs(p.x-mid)<stone[2]/2+40)jump=true}
+   else m|=dn>0?RIGHT:LEFT
+   lean=true;since[i]=s.t
+  }else if(stone&&v![2]===5&&(bx-v![0])*v![4]>8){
+   const dn=v![4],near=dn>0?bx-14:bx+stone[2]+14
+   if(p.pp===2||Math.abs(p.x-near)<5)m|=ACT|(dn>0?LEFT:RIGHT);else go(near,2)
+   lean=true;since[i]=s.t
+  }else if(stone&&v![2]===5){at[i]++;since[i]=s.t}
+  else if(v&&along(w,v[0],v[1])-pu<460){
    const [tx,ty,kind,ref,who]=v,dx=tx-p.x,side=Math.sign(dx)||way,count=w.plates.filter(pl=>pl[2]===ref).length||1
    const lifts=kind===3&&!!w.movers[ref][6],riding=p.on&&!!w.movers[p.on-1][6]
    // A ledge that has fallen away: wait for it to grow back.
@@ -100,7 +115,7 @@ function bot(s:S,i:number){
   }
  }
  // Walking into a block or a step: jump it, and jump again if it is higher than that.
- still[i]=m&(LEFT|RIGHT)&&Math.abs(p.vx)<.4&&!crate?(still[i]||0)+1:0
+ still[i]=m&(LEFT|RIGHT)&&Math.abs(p.vx)<.4&&!crate&&!lean?(still[i]||0)+1:0
  if(still[i]>5){jump=true;if(!p.g)twice=true}
  else if(!p.g&&m&(LEFT|RIGHT))jump=true
  if(jump){
@@ -126,7 +141,7 @@ function play(n:number,limit:number,heal=true){
 }
 for(const n of [1,3,5])test('A party of '+n+' can climb all eight stages',()=>{
  const {s,times,caught}=play(n,60*60*120)
- assert.equal(s.stage,3,'stopped on stage '+(s.lv+1)+' at x '+s.p.map(p=>Math.round(p.x)).join(',')+' y '+s.p.map(p=>Math.round(p.y)).join(',')+' of '+world(s).x0+'..'+world(s).w+', '+Math.round(along(world(s),s.p[0].x,s.p[0].y))+' of '+Math.round(world(s).len)+' along, fight '+s.enc+', foes '+s.foes.length+', marks '+at.join(',')+' next '+JSON.stringify(world(s).path[at[0]]))
+ assert.equal(s.stage,3,'stopped on stage '+(s.lv+1)+' at x '+s.p.map(p=>Math.round(p.x)).join(',')+' y '+s.p.map(p=>Math.round(p.y)).join(',')+' of '+world(s).x0+'..'+world(s).w+', '+Math.round(along(world(s),s.p[0].x,s.p[0].y))+' of '+Math.round(world(s).len)+' along, fight '+s.enc+', foes '+s.foes.length+', marks '+at.join(',')+' next '+JSON.stringify(world(s).path[at[0]])+' stones '+s.blocks.map(Math.round)+' gates '+s.gates+' g '+s.p.map(p=>p.g+'/'+p.pp)+' act '+s.act)
  assert.equal(times.length,STAGES)
  console.log('party of '+n+': stage minutes '+times.map(t=>(t/3600).toFixed(1)).join(' ')+'  total '+(times.reduce((a,b)=>a+b,0)/3600).toFixed(0)+' min, coins '+s.p[0].coins+', restarts '+caught)
 })
@@ -152,7 +167,7 @@ test('More players meet more and tougher foes, and one unchosen champion turns t
  assert.equal(build(2,1,0).plates.length,1);assert.equal(build(2,2,0).plates.length,2);assert.equal(build(2,5,0).plates.length,3)
  assert.equal(create([0,1,2,3,4],3).tr,-1)
  const two=create([0,3],3)
- assert.ok([1,2,4].includes(two.tr))
+ assert.ok([2,4].includes(two.tr))
 })
 test('Coins are shared, the trader checks purse and place, and a campaign can be saved',()=>{
  const s=create([0,1],5),w=world(s)
@@ -213,8 +228,8 @@ function duel(k:number,gap=150,hero=0){
  return {s,p,f:s.foes[0]}
 }
 test('No foe takes a heart without a warning, and every lost heart has a cause with advice',()=>{
- for(const k of [REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,WARDEN,BLOOM,IMP]){
-  const {s,p,f}=duel(k)
+ for(const k of [REN,WISP,BRUTE,HOWL,BEG,GNASH,TRAITOR,CAPTAIN,WARDEN,BLOOM,IMP,WORM]){
+  const {s,p,f}=duel(k,k===WORM?90:150)
   let warned=0,run=0,hurts=0,seen=0
   for(let t=0;t<900;t++){
    p.hp=HEARTS
@@ -314,17 +329,17 @@ test('The road climbs: stages rise, some turn back on themselves, and no shelf c
  }
 })
 test('After a long fall a champion stands on safe ground away from the edge, not on the brink',()=>{
- // The first pit of the first stage: walk to its brink, step off and see where the fall puts them.
- const s=create([0],5),w=world(s),p=s.p[0],c=w.crumbles[0],edge=c[0]-70
+ // The pit on the middle floor of the mill: walk to its brink, step off and see where the fall puts them. That floor runs right to left.
+ const s=create([0],5,2),w=world(s),p=s.p[0],c=w.crumbles[0],dir=w.legs[legAt(w,c[0],c[1])].dir,edge=dir>0?c[0]-70:c[0]+c[2]+70,on=dir>0?RIGHT:LEFT
  // The fight before the pit is over and its gate is open.
  s.enc=w.encs.length;s.gates=s.gates.map(()=>60)
- p.x=p.sx=edge-300;p.y=p.sy=c[1]+4
- for(let t=0;t<200&&p.x<edge-4;t++)tick(s,[RIGHT])
+ p.x=p.sx=edge-dir*300;p.y=p.sy=c[1]+4
+ for(let t=0;t<200&&(edge-p.x)*dir>4;t++)tick(s,[on])
  assert.ok(under(w,p.sx+60,p.sy-4)===p.sy&&under(w,p.sx-60,p.sy-4)===p.sy,'the remembered ground has room on both sides')
- assert.ok(edge-p.sx>=60,'and is '+(edge-p.sx)+' from the brink')
+ assert.ok((edge-p.sx)*dir>=60,'and is '+(edge-p.sx)*dir+' from the brink')
  const hp=p.hp
- for(let t=0;t<200&&p.hp===hp;t++)tick(s,[RIGHT])
- assert.equal(p.hp,hp-1);assert.ok(edge-p.x>=60,'set down '+(edge-p.x)+' from the brink');assert.equal(p.y,p.sy)
+ for(let t=0;t<200&&p.hp===hp;t++)tick(s,[on])
+ assert.equal(p.hp,hp-1);assert.ok((edge-p.x)*dir>=60,'set down '+(edge-p.x)*dir+' from the brink');assert.equal(p.y,p.sy)
  for(let t=0;t<60;t++)tick(s,[0])
  assert.equal(p.hp,hp-1,'and stays there')
 })
@@ -388,4 +403,129 @@ test('A climb can start on any stage, with coins for the stages below it',()=>{
  // A saved climb keeps its own coins, not the starting purse.
  const kept=create([1],9,4);kept.p[0].coins=7
  assert.equal(unpack(pack(kept))!.p[0].coins,7)
+})
+
+// A champion set down somewhere on a stage, standing still.
+function put(s:S,x:number,y:number,i=0){const p=s.p[i];p.x=p.sx=x;p.y=p.sy=y;p.vx=p.vy=0;p.g=true;p.inv=0;return p}
+test('The first stage is the meadows by moonlight: worms come first, and nothing is a Ren until the tunnel',()=>{
+ const w=build(0,1,0)
+ assert.ok(stages[0].meadow)
+ assert.equal(w.posts[0][2],WORM,'the first creature on the road is a worm')
+ assert.deepEqual(talk[0].at[0][0][0],'lead','whoever gets there first speaks')
+ const firstRen=Math.min(...w.encs.map(e=>e.u0))
+ assert.ok(w.posts.filter(p=>along(w,p[0],p[1])<firstRen).every(p=>p[2]===WORM),'only worms before the first fight')
+ // A worm rears up before it snaps, bites someone who stands still and lies open afterwards.
+ const s=create([0],11),p=put(s,w.posts[0][0]-60,w.posts[0][1])
+ let seen=new Set<number>(),hurt=false
+ for(let t=0;t<600&&!hurt;t++){tick(s,[0]);for(const f of s.foes){seen.add(f.st);if(f.st===3)assert.ok(open(f))}hurt=p.hp<HEARTS}
+ assert.ok(hurt&&seen.has(1)&&seen.has(2))
+})
+test('A trampoline throws a champion to the top of a cliff no jump can reach',()=>{
+ const s=create([0],3),w=world(s),pad=w.pads[0],p=put(s,pad[0]-60,pad[1])
+ assert.ok(pad[2]>22,'it throws harder than a spring')
+ let top=pad[1]
+ for(let t=0;t<200;t++){tick(s,[RIGHT]);top=Math.min(top,p.y);if(p.g&&p.y<pad[1]-300)break}
+ assert.ok(p.g&&p.y<=pad[1]-400,'landed '+(pad[1]-p.y)+' up')
+ assert.ok(pad[1]-top>420&&pad[1]-top<560,'the bounce reaches '+(pad[1]-top))
+ // A second jump pressed on the way up never slows the bounce.
+ const q=create([0],3),r=put(q,pad[0],pad[1])
+ tick(q,[0]);const v=r.vy;tick(q,[JUMP]);assert.ok(r.vy<=v+1)
+})
+test('A stone can be pushed to a wall to climb it, and pulled where it cannot be pushed',()=>{
+ const s=create([0],3),w=world(s),[a,b]=w.blocks,wall=a[5]+a[2]
+ // Without the stone the wall is too high: the champion leans on it and jumps, and stays below.
+ const p=put(s,wall-30,a[1])
+ let best=p.y
+ for(let t=0;t<200;t++){tick(s,[RIGHT|(t%3?JUMP:0)]);best=Math.min(best,p.y)}
+ assert.ok(p.y>=a[1]-STONE[1]-1&&best>a[1]-275,'two jumps reach '+(a[1]-best))
+ // Leaning on the stone slides it, and it stops at the wall.
+ const t2=create([0],3),q=put(t2,a[0]-40,a[1])
+ for(let t=0;t<600&&t2.blocks[0]<a[5];t++){tick(t2,[RIGHT]);assert.ok(q.x+13<=t2.blocks[0]+.01,'never inside the stone')}
+ assert.equal(t2.blocks[0],a[5]);assert.ok(t2.ev.some(e=>e[1]===EV.push))
+ // From its top, two jumps reach the road above.
+ put(t2,a[5]+a[2]/2,a[1]-a[3])
+ for(let t=0;t<200&&!(q.g&&q.y<a[1]-200);t++)tick(t2,[RIGHT|(q.g||q.vy<-.6||(q.air&&!(q.m&JUMP))?JUMP:0)])
+ assert.ok(q.g&&q.y<=a[1]-270,'stands '+(a[1]-q.y)+' up')
+ // The second stone stands against its door. Pushing does nothing; holding on and walking away brings it onto the plate, and the door opens.
+ const u=create([0],3),r=put(u,b[0]-14,b[1]),gate=w.plates[0][2]
+ for(let t=0;t<60;t++)tick(u,[RIGHT])
+ assert.equal(u.blocks[1],b[0],'it cannot be pushed through the door');assert.equal(u.gates[gate],0)
+ put(u,b[0]-14,b[1])
+ for(let t=0;t<400&&!u.gates[gate];t++){tick(u,[ACT|LEFT]);assert.equal(r.f,1,'the champion keeps facing the stone')}
+ assert.ok(u.gates[gate]>0&&u.blocks[1]<b[0]-100,'pulled to '+u.blocks[1])
+ // A champion standing on the plate is not heavy enough.
+ const v=create([0],3);put(v,w.plates[0][0],w.plates[0][1])
+ for(let t=0;t<30;t++)tick(v,[0])
+ assert.equal(v.gates[gate],0)
+})
+test('The road forks, runs through the dark and turns back over itself',()=>{
+ const w=build(0,1,0),tunnel=w.darks[0]
+ assert.ok(w.solids.some(r=>r[6]===1),'a high way over the low one')
+ assert.ok(w.gems.length>0,'with a heart on it')
+ assert.ok(inDark(w,(tunnel[0]+tunnel[1])/2,tunnel[3]-50)&&!inDark(w,w.spawn[0],w.spawn[1])&&!inDark(w,tunnel[0]-200,tunnel[3]-50))
+ assert.ok(w.encs[0].x0>tunnel[0]&&w.encs[0].x1<tunnel[1],'the first Rens wait in the tunnel')
+ assert.equal(tunnel[3]-40-tunnel[2],ROOF)
+ // Forks on other stages too, and the cave is dark from end to end.
+ assert.ok([1,3,7].every(lv=>build(lv,1,0).solids.some(r=>r[6]===1)))
+ const cave=build(5,1,0);assert.ok(inDark(cave,cave.spawn[0],cave.spawn[1]))
+})
+test('Foes grow with the party\'s weapons, and the mountain eases or presses with how the climb is going',()=>{
+ const s=create([0],5),base=toughness(s)
+ assert.equal(might(s),1);assert.equal(danger(s),'Medium to hard')
+ s.p[0].pow=3;s.p[0].quick=1
+ const gain=might(s),harder=toughness(s)/base
+ assert.ok(gain>2.5&&harder>1.5&&harder<gain,'weapons gained '+gain+', foes '+harder)
+ // A stage that cost no hearts turns the heat up; falling and starting again turn it down.
+ const heat=s.heat;s.stage=1;advance(s);assert.ok(s.heat>heat);assert.equal(s.lv,1)
+ const hot=s.heat;retry(s);assert.ok(s.heat<hot)
+ s.heat=0;assert.equal(danger(s),'Medium');s.heat=1;assert.equal(danger(s),'Hard')
+ // A new foe on the same stage is tougher for a sharper party, and the heat is kept in a saved climb.
+ const hp=(pow:number,h:number)=>{const q=create([0],5,1),w=world(q);q.p[0].pow=pow;q.heat=h;put(q,w.posts[0][4],w.posts[0][1]);tick(q,[0]);return q.foes[0].max}
+ assert.ok(hp(3,.35)>hp(0,.35)&&hp(0,1)>hp(0,0))
+ s.heat=.8;assert.equal(unpack(pack(s))!.heat,.8)
+})
+// One press of a key, then letting go: a click.
+const press=(s:S,m:number,who=0)=>{const on=s.p.map((_,i)=>i===who?m:0);tick(s,on);tick(s,s.p.map(()=>0))}
+test('A new climb opens with a scene that is watched: the leader clicks it on, and then Morrath is seen on the road',()=>{
+ const s=create([0,3],5),x=s.p[0].x
+ assert.equal(s.scene,0);prologue(s);assert.equal(s.scene,1);assert.equal(scene(s),null)
+ // Nobody moves while it plays, and only the leader's clicks count.
+ for(let t=0;t<60;t++)tick(s,[RIGHT,RIGHT])
+ assert.equal(s.p[0].x,x);assert.equal(s.t,0)
+ for(let k=0;k<4;k++)press(s,ATK,1)
+ assert.equal(s.scene,1,'the second player cannot click the story on')
+ // A line types itself out. The first click finishes it and the next one moves on.
+ const typed=Math.ceil(beats[0].text.length*1.7)+10
+ assert.ok(s.sct<typed);press(s,JUMP);assert.equal(s.scene,1);assert.ok(s.sct>=typed)
+ for(let t=0;t<10;t++)tick(s,[0,0])
+ press(s,ATK);assert.equal(s.scene,2)
+ // Clicked through to the end: every beat in order, each click that does something is heard, and both dodges are made.
+ const seen=new Set<number>(),made:number[]=[];let read=0,guard=0
+ while(s.scene&&guard++<4000){
+  const b=beats[s.scene-1];seen.add(s.scene-1)
+  if(b.kind===1)tick(s,[0,0]);else{for(let t=0;t<22;t++)tick(s,[0,0]);press(s,ATK)}
+  for(const e of s.ev)if(e[0]>read){read=e[0];if(e[1]===EV.click&&e[3])made.push(e[3])}
+ }
+ assert.equal(s.scene,0);assert.equal(seen.size,beats.length-1,'every beat after the first was shown')
+ assert.deepEqual(made,[1,1],'both dodges made')
+ // Then the road, with Morrath on it: still nobody moves, until it is over or a press ends it.
+ assert.deepEqual(scene(s)![0],3)
+ for(let t=0;t<40;t++)tick(s,[RIGHT,0]);assert.equal(s.p[0].x,x)
+ press(s,JUMP);assert.equal(scene(s),null)
+ for(let t=0;t<40;t++)tick(s,[RIGHT,0])
+ assert.ok(s.p[0].x>x+100)
+ // Left quite alone the scene still reaches its end: lines move on by themselves, clicks are made for a leader who is not there, and a dodge not made is a blow taken.
+ const q=create([1],5);prologue(q);let missed=0,steps=0
+ for(;q.scene&&steps<60*600;steps++){tick(q,[0]);if(q.ok===2)missed=1}
+ assert.equal(q.scene,0);assert.ok(missed,'the blow lands');assert.ok(steps>60*120,'unwatched it takes '+Math.round(steps/60)+' seconds')
+ // Holding the use key for a second passes it by. A saved climb does not show it again.
+ const k=create([2],5);prologue(k);for(let t=0;t<59;t++)tick(k,[ACT]);assert.ok(k.scene);tick(k,[ACT]);assert.equal(k.scene,0)
+ assert.equal(unpack(pack(s))!.scene,0)
+ // The script: seven pictures and a title, a fight to watch with two dodges, three blows and a finish, and words for a party without Vulcan.
+ assert.deepEqual([...new Set(beats.map(b=>b.shot))],[0,1,2,3,4,5,6,7])
+ assert.equal(beats.filter(b=>b.kind===3).length,2);assert.ok(beats.some(b=>b.kind===4&&b.n>=6))
+ const ask=beats.find(b=>b.alt)!;assert.notEqual(wordsOf([0,3],ask),wordsOf([1,3],ask))
+ // Vulcan saw it all and called the others: he is never the one who turns.
+ for(let seed=1;seed<40;seed++)for(const picks of [[0],[0,3],[2,3,4],[0,2,3,4]])assert.notEqual(create(picks,seed).tr,1)
+ assert.equal(create([0,2,3,4],5).tr,-1)
 })

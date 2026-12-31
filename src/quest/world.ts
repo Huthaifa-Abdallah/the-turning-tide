@@ -2,7 +2,7 @@
 // A stage is a road up the mountain, written as a list of steps. The road can turn back on itself and climb to a
 // higher shelf, so a stage is one or more legs stacked above each other. Each leg runs one way, right or left.
 // The same inputs always build the same stage, so the server and every player hold identical worlds without sending them.
-export const REN=0,WISP=1,BRUTE=2,HOWL=3,BEG=4,GNASH=5,TRAITOR=6,CAPTAIN=7,KING=8,WARDEN=9,BLOOM=10,IMP=11
+export const REN=0,WISP=1,BRUTE=2,HOWL=3,BEG=4,GNASH=5,TRAITOR=6,CAPTAIN=7,KING=8,WARDEN=9,BLOOM=10,IMP=11,WORM=12
 export const STAGES=8
 export type Wave=[kind:number,count:number,paid?:number][]
 // x0 and x1 are the two ends of the ground the fight is locked to, left then right. top is how high its walls reach.
@@ -13,18 +13,24 @@ export type Enc={x0:number,x1:number,gy:number,top:number,u0:number,dir:number,w
 export type Leg={x0:number,dir:number,len:number,low:number,a:number,b:number,u:number}
 export type World={
  x0:number,w:number,len:number,legs:Leg[],
- solids:number[][],                                    // rock as [x, y, width, height, leg]: the road, blocks, pillars, walls, roofs
+ // Rock as [x, y, width, height, leg, kind, part]: the road, blocks, pillars, walls, roofs. kind 1 is cut stone, 2 bare ground with nothing growing.
+ // part is 0 for the road itself, 1 for the high way of a fork, 2 for rock that is no road at all and 3 for the floor of a side cave.
+ solids:number[][],
  faces:number[][],                                     // the mountain's face behind a raised shelf, for the painter: [x, y, width]
  ledges:number[][],coins:number[][],encs:Enc[],
  // What opens a gate: 0 a fight won, 1 stones lit, 2 a lever, 3 a key, 4 every plate stood on at once, 5 every target struck
  gates:{x:number,y0:number,y1:number,u:number,need:number,ref:number}[],
  runes:{stones:number[][],T:number}[],levers:number[][],cages:{x:number,y:number,kind:string,hp:number}[],
- crates:number[][],spikes:number[][],jets:number[][],blades:number[][],drops:number[][],pads:number[][],gems:number[][],wells:number[][],roofs:number[][],
+ crates:number[][],spikes:number[][],jets:number[][],blades:number[][],drops:number[][],gems:number[][],wells:number[][],roofs:number[][],
+ pads:number[][],                                      // springs and trampolines: [x, y, how hard it throws]
+ darks:number[][],                                     // places the daylight does not reach: [left, right, top, bottom, how dark]
  movers:number[][],                                    // islands that slide or lift: [x, y, width, travel, period, offset, rise]
  crumbles:number[][],                                  // ledges that fall away under you: [x, y, width]
- keys:number[][],plates:number[][],                    // plates as [x, y, gate]
+ keys:number[][],plates:number[][],                    // plates as [x, y, gate, heavy]: a heavy one only answers to a stone pushed onto it
  targets:number[][],                                   // dart boards that slide up and down: [x, y, travel, period, offset, gate]
  ropes:number[][],                                     // a post to throw a rope from and the bridge it makes: [post x, post y, from, to, y]
+ // Stones that can be pushed and pulled along the ground: [left edge, ground, width, height, as far left as it goes, as far right]
+ blocks:number[][],
  posts:number[][],                                     // creatures that hold a stretch of road outside any fight: [x, y, kind, how near you come before they wake, the place you come near]
  bats:number[][],                                      // cave bats that sweep back and forth: [x, y, travel, period, offset]
  path:number[][],                                      // the intended way through the hard parts, for tests: [x, y, kind, ref, who]
@@ -33,6 +39,8 @@ export type World={
 }
 // Sizes shared with the rules and the painter. T is how thick a raised shelf is.
 export const CRATE=[64,150],JET=[150,55],DEPTH=290,T=70
+// How high the roof of a tunnel is, and the size of a stone that can be pushed.
+export const ROOF=270,STONE=[92,104]
 const swing=(m:number[],t:number)=>.5-.5*Math.cos((t+m[5])/m[4]*6.283)
 export const moverX=(m:number[],t:number)=>m[0]+m[3]*swing(m,t)
 export const moverY=(m:number[],t:number)=>m[1]-(m[6]||0)*swing(m,t)
@@ -42,10 +50,11 @@ const cache=new Map<string,World>()
 export function build(lv:number,n:number,tr:number):World{
  const key=lv+':'+n+':'+(tr<0?0:1),hit=cache.get(key)
  if(hit)return hit
- const w:World={x0:0,w:0,len:0,legs:[{x0:0,dir:1,len:0,low:1e9,a:0,b:0,u:0}],solids:[],faces:[],ledges:[],coins:[],encs:[],gates:[],runes:[],levers:[],cages:[],crates:[],spikes:[],jets:[],blades:[],drops:[],pads:[],gems:[],wells:[],roofs:[],
-  movers:[],crumbles:[],keys:[],plates:[],targets:[],ropes:[],posts:[],bats:[],path:[],chase:false,tideEnd:0,cave:false,shop:-1,shopY:0,says:[],exit:0,exitY:0,exitU:0,spawn:[140,600]}
+ const w:World={x0:0,w:0,len:0,legs:[{x0:0,dir:1,len:0,low:1e9,a:0,b:0,u:0}],solids:[],faces:[],ledges:[],coins:[],encs:[],gates:[],runes:[],levers:[],cages:[],crates:[],spikes:[],jets:[],blades:[],drops:[],pads:[],darks:[],gems:[],wells:[],roofs:[],
+  movers:[],crumbles:[],keys:[],plates:[],targets:[],ropes:[],blocks:[],posts:[],bats:[],path:[],chase:false,tideEnd:0,cave:false,shop:-1,shopY:0,says:[],exit:0,exitY:0,exitU:0,spawn:[140,600]}
  // The pen: where the road has got to, how high, which way it runs and which leg it is on. base is the height the leg began at.
- let x=0,g=600,d=1,leg=0,base=600,said=0
+ // shelf is set while a high road is being laid over a low one, bare while the road runs under rock, where nothing grows.
+ let x=0,g=600,d=1,leg=0,base=600,said=0,shelf=0,bare=0
  const big=(k:number)=>k===TRAITOR||k===CAPTAIN||k===KING
  // More players bring more foes. A solo player meets the written numbers. The third value is how many of them carry coins.
  const scale=(waves:Wave[])=>waves.map(v=>v.map(([k,c])=>[k,big(k)?c:c+Math.floor(c*(n-1)*.34),c] as [number,number,number]))
@@ -56,10 +65,10 @@ export function build(lv:number,n:number,tr:number):World{
  const wp=(px:number,py:number,kind=0,ref=0,who=-1)=>w.path.push([px,py,kind,ref,who])
  const arc=(cx:number,y:number,gold:number)=>{for(let j=0;j<gold;j++)w.coins.push([cx+(j-(gold-1)/2)*44,y-34-Math.round(Math.sin((j+.5)/gold*Math.PI)*46)])}
  // Ground on the first leg is the mountain itself. Higher legs are shelves, as thick as they have risen since the leg began.
- const thick=()=>leg?Math.max(T,base+T-g):900
+ const thick=()=>shelf||(leg?Math.max(T,base+T-g):900)
  const road=(len:number,gold=0)=>{
   const l=at(x,0,len)
-  w.solids.push([l,g,len,thick(),leg]);if(leg)w.faces.push([l,g+thick(),len])
+  w.solids.push([l,g,len,thick(),leg,bare,shelf?1:0]);if(leg&&!shelf)w.faces.push([l,g+thick(),len])
   arc(l+len/2,g,gold);x+=d*len
  }
  const gap=(wide=150)=>{x+=d*wide}
@@ -83,10 +92,63 @@ export function build(lv:number,n:number,tr:number):World{
   g-=h;wp(pt(x,60),g);road(220,2)
  }
  const drop=(h:number)=>{g+=h*100;road(170)}
+ // A trampoline at the foot of a cliff far too high to climb. One bounce carries a champion over the top.
+ const bounce=(h:number)=>{
+  const s=x;road(230)
+  w.pads.push([pt(s,150),g,Math.sqrt(1.24*(h+80))])
+  for(let k=1;k<4;k++)w.coins.push([pt(s,150),g-40-h*k/3.3])
+  g-=h;wp(pt(x,80),g);road(260,2)
+ }
+ // A wall too high for two jumps, and a stone some way back from it. Push the stone to the wall and climb from its top.
+ const boulder=(h=280)=>{
+  const s=x,len=600,[wd,ht]=STONE;road(len,2)
+  const a=at(s,60,wd),b=at(s,len-wd,wd)
+  w.blocks.push([at(s,190,wd),g,wd,ht,Math.min(a,b),Math.max(a,b)])
+  wp(b+wd/2,g-ht,4,w.blocks.length-1,d)
+  g-=h;wp(pt(x,70),g);road(260,2)
+ }
+ // A door, a plate that only a stone is heavy enough for, and the stone standing against the door itself.
+ // There is no room to get behind it, so it cannot be pushed: take hold and pull.
+ const haul=()=>{
+  const s=x,len=640,[wd,ht]=STONE,id=w.gates.length;road(len,2)
+  const a=at(s,70,wd),b=at(s,len-48-wd,wd),pl=pt(s,250)
+  w.plates.push([pl,g,id,1]);w.blocks.push([b,g,wd,ht,Math.min(a,b),Math.max(a,b)])
+  wp(pl-wd/2,g,5,w.blocks.length-1,d)
+  door(4,id)
+ }
+ // A stretch where loose stones hang from the roof.
+ const loose=(k:number,len=560)=>{const s=x;road(len,2);for(let j=0;j<k;j++)w.drops.push([pt(s,len*(j+1)/(k+1)),g-ROOF])}
+ // A tunnel through the hill. The rock closes over the road and the daylight stays outside: whatever is written inside is met in the dark.
+ // over is how far above the road the next shelf of the mountain lies. Everything between is solid.
+ const tunnel=(over:number,inside:()=>void)=>{
+  const s=x;bare=2;inside();bare=0
+  const l=Math.min(s,x),len=Math.abs(x-s)
+  w.solids.push([l,g-over,len,over-ROOF,leg+1,2,2]);w.faces.push([l,g-ROOF,len]);w.roofs.push([l,l+len,g-ROOF]);w.darks.push([l,l+len,g-ROOF,g+40,.95])
+ }
+ // The road parts: a low way and a high way over the same ground, joined again at the far end. Each is written as its own list of steps.
+ // The high way is a shelf reached by a ledge at this end and left by stepping off the other.
+ const fork=(up:number,low:()=>void,high:(room:number)=>void)=>{
+  const s=x,g0=g
+  low()
+  const e=x,room=Math.abs(e-s)-560
+  if(g!==g0)throw Error('the low way of a fork must end as high as it began')
+  const ll=at(s,150,96);w.ledges.push([ll,g0-140,96]);w.coins.push([ll+48,g0-180])
+  x=pt(s,300);g=g0-up;shelf=46
+  high(room)
+  if(Math.abs(x-pt(s,300))>room+1)throw Error('the high way of a fork is '+(Math.abs(x-pt(s,300))-room)+' too long')
+  shelf=0;x=e;g=g0
+ }
+ // A high way made of islands of turf a long jump apart, with gold on each and a heart on the middle one.
+ const skyway=(room:number)=>{
+  const k=Math.max(2,Math.round(room/400)),len=(room-(k-1)*165)/k
+  for(let j=0;j<k;j++){road(len,j%2?2:3);if(j===k>>1)heart(len/2);if(j<k-1)gap(165)}
+ }
+ // A heart to find, a little above where the road has got to.
+ const heart=(back=0)=>w.gems.push([pt(x,-back),g-64])
  // Broken ruins: columns of stone blocks, up to three high, to climb over.
  const blocks=(heights:number[])=>{
   const s=x;road(heights.length*62+150)
-  heights.forEach((h,k)=>{if(h){const l=at(s,75+k*62,62);w.solids.push([l,g-58*h,62,58*h,leg]);if(h>1)w.coins.push([l+31,g-58*h-40])}})
+  heights.forEach((h,k)=>{if(h){const l=at(s,75+k*62,62);w.solids.push([l,g-58*h,62,58*h,leg,1]);if(h>1)w.coins.push([l+31,g-58*h-40])}})
  }
  // Traps. Each lays its own stretch of road.
  const spikes=()=>{const s=x;road(540);for(const a of [150,340]){const l=at(s,a,88);w.spikes.push([l,g,88]);arc(l+44,g-66,2)}}
@@ -133,7 +195,7 @@ export function build(lv:number,n:number,tr:number):World{
   road(280+count*320)
   for(let k=0;k<count;k++){
    const o=210+k*320,ll=at(s,o-70,84),pl=at(s,o+40,96)
-   w.ledges.push([ll,g-150,84]);w.solids.push([pl,g-300,96,300,leg]);w.plates.push([pl+48,g-300,id]);w.coins.push([ll+42,g-190])
+   w.ledges.push([ll,g-150,84]);w.solids.push([pl,g-300,96,300,leg,1]);w.plates.push([pl+48,g-300,id]);w.coins.push([ll+42,g-190])
    wp(ll+42,g-150);wp(pl+48,g-300,2,id,k)
   }
   wp(pt(x,-90),g);door(4,id)
@@ -157,7 +219,7 @@ export function build(lv:number,n:number,tr:number):World{
  const sidecave=()=>{
   const s=x,len=980,floor=g+DEPTH
   for(const [a,b] of [[0,150],[258,len-220],[len-112,len]])w.solids.push([s+a,g,b-a,96,leg])
-  w.solids.push([s,floor,len,900,leg]);w.wells.push([s+204,g]);w.roofs.push([s,s+len,g+96])
+  w.solids.push([s,floor,len,900,leg,2,3]);w.wells.push([s+204,g]);w.roofs.push([s,s+len,g+96])
   for(let j=0;j<7;j++)w.coins.push([s+300+j*56,floor-40])
   w.gems.push([s+520,floor-70]);w.spikes.push([s+330,floor,80]);w.jets.push([s+640,floor,30]);w.pads.push([s+len-166,floor])
   w.coins.push([s+len-166,floor-150],[s+len-166,floor-230])
@@ -166,7 +228,7 @@ export function build(lv:number,n:number,tr:number):World{
  // A stretch of real cave: a low roof, bats that sweep across and stones that fall. The roof is the gallery above, or solid rock when there is none.
  const cavern=(len:number,roofed=false)=>{
   const s=x,l=at(s,0,len)
-  if(roofed)w.solids.push([l,g-1170,len,900,leg])
+  if(roofed)w.solids.push([l,g-1170,len,900,leg,2,2])
   w.roofs.push([l,l+len,g-290]);road(len,3)
   for(let a=220,k=0;a<len-160;a+=250,k++){
    if(k%2)w.drops.push([pt(s,a),g-290]);else w.bats.push([pt(s,a),g-70-(k%4)*22,150,170+k*14,k*50])
@@ -238,17 +300,22 @@ export function build(lv:number,n:number,tr:number):World{
  // The valley wall behind the first step.
  w.solids.push([-T,180,T,1320,0])
  const stage:(()=>void)[]=[
-  // 1 The Quiet Road: one long slope out of the valley. Ruins, spikes, a first bluff to learn the second jump on, and the first Rens.
-  ()=>{road(560,4);blocks([1,2,0,1]);hike(3);spikes();bluff();barricade();guard(WISP,2);cliff(2);say();fight([[[REN,2]],[[REN,2],[WISP,2]]]);crumbleRun(3);guard(BLOOM,1);hike(2);shop();horde([[[REN,2],[WISP,4]],[[REN,3],[WISP,4]]],1300);end()},
+  // 1 The Quiet Road: a bright morning in the meadows, then through the hill and back over the top of it. Worms in the grass, a stone to push,
+  // a high way and a low way, a trampoline up the cliff, and a tunnel with a stone to pull and the first Rens waiting in the dark.
+  ()=>{road(620,4);blocks([1,2,0,1]);hike(2);say();guard(WORM,3,640);boulder()
+   fork(280,()=>{guard(WORM,2,640);barricade();road(480,3)},()=>{road(280,3);gap(160);road(200,2);heart(100);gap(160);road(140,1)})
+   spikes();bounce(420);shop()
+   tunnel(560,()=>{road(300,2);loose(2);ambush([[WORM,4]]);haul();say();fight([[[REN,2]],[[REN,2],[WISP,2]]])});turn(560)
+   road(260,2);guard(BLOOM,1);horde([[[WORM,4],[REN,2]],[[REN,3],[WISP,4]]],1300);end()},
   // 2 Lantern Woods: the road doubles back. Below, sliding islands and a well; above, the key at the top of the tower and the lantern swarm.
-  ()=>{road(420,3);islands(2);guard(BLOOM,1);sidecave();blocks([2,1,3]);ambush([[WISP,3]]);hike(2);turn(560)
+  ()=>{road(420,3);islands(2);guard(BLOOM,1);sidecave();fork(300,()=>{blocks([2,1,3]);ambush([[WISP,3]],700);road(320,2)},skyway);hike(2);turn(560)
    road(220,2);say();tower();fight([[[WISP,5]],[[REN,3],[BLOOM,1]]]);shop();cliff(3,true);guard(HOWL,1);horde([[[WISP,6],[REN,2]],[[REN,4],[HOWL,1]],[[WISP,6],[HOWL,2]]]);end()},
   // 3 The Weeping Mill: three floors of the mill, one above the other. A plate for each player, a lift, and the old man in the cage at the top.
   ()=>{road(420,3);jets();cliff(2);plates();say();guard(HOWL,1);turn(620,'lift')
    road(240,2);fight([[[HOWL,2],[REN,2]],[[BLOOM,1],[WISP,4]]]);crumbleRun(4);road(200);blades();ambush([[WISP,4]]);turn(540,'bats')
    road(260,2);shop();cage('tobin',[[[REN,3],[WISP,4]],[[HOWL,2],[REN,3]],[[BRUTE,1],[WISP,4]]]);end()},
   // 4 Brass Foothills: a long stair of rock. Dart boards, Gnashers, a lift up the last face and brutes at the top.
-  ()=>{road(420,3);guard(GNASH,1);hike(3);blocks([1,2,3,0,2,1]);darts(3);say();fight([[[BRUTE,1],[GNASH,1]],[[REN,3],[BLOOM,1]]]);cliff(3);jets();bluff();islands(3);road(180);ambush([[IMP,2],[WISP,2]]);lift(450);shop();horde([[[BRUTE,1],[REN,4]],[[GNASH,2],[WISP,6]],[[BRUTE,2],[IMP,2]]]);end()},
+  ()=>{road(420,3);guard(GNASH,1);hike(3);blocks([1,2,3,0,2,1]);darts(3);say();fight([[[BRUTE,1],[GNASH,1]],[[REN,3],[BLOOM,1]]]);cliff(3);fork(300,()=>{jets();barricade();road(360,3)},skyway);bluff();islands(3);road(180);ambush([[IMP,2],[WISP,2]]);lift(450);shop();horde([[[BRUTE,1],[REN,4]],[[GNASH,2],[WISP,6]],[[BRUTE,2],[IMP,2]]]);end()},
   // 5 The Broken Bridge: across the gorge and up its far side. Ropes to throw, islands, a lever up a falling climb, a lift, and Beggles after your coins.
   ()=>{road(380,2);rope();guard(BEG,2);islands(3);road(200);say();fight([[[BEG,3],[REN,3]],[[GNASH,1],[HOWL,2]]]);hike(3);crumbleRun(5);road(160);blades();rope();lever();guard(WARDEN,1);gap(190);road(300,2);lift(360);shop();horde([[[BEG,3],[WISP,6]],[[WARDEN,1],[HOWL,2],[REN,3]],[[BEG,4],[WARDEN,1],[WISP,4]]]);end()},
   // 6 The Deep Cave: down into the mountain, then up through three galleries. Bats, falling stones, Cinder imps, crystals to light, and a friend who turns.
@@ -258,7 +325,7 @@ export function build(lv:number,n:number,tr:number):World{
   // 7 The Long Run: the Hollow Tide is behind you from the first step. One long rising road. Do not stop.
   ()=>{w.chase=true;road(760,4);blocks([1,2,1]);spikes();hike(2);crumbleRun(3);road(300,2);barricade();guard(REN,2);cliff(2);jets();islands(2);road(300,2);guard(WISP,3);bluff();blocks([2,2,1,2]);blades();barricade();cliff(2);guard(GNASH,1);gap(180);road(260,2);crumbleRun(4);road(300,2);hike(3);jets();cliff(2);guard(BLOOM,2);islands(2);road(460,4);w.tideEnd=x-200;say();shop();end()},
   // 8 The Crown of Hollowhorn: the road winds round the peak three times. His last guard holds the second turn, and Morrath waits at the top.
-  ()=>{road(520,4);shop();cliff(3,true);blades();guard(WARDEN,1);ambush([[WISP,4]]);turn(560,'hard')
+  ()=>{road(520,4);shop();cliff(3,true);fork(250,()=>{blades();guard(WARDEN,1,560)},skyway);ambush([[WISP,4]]);turn(560,'hard')
    road(240,2);darts(3);horde([[[REN,4],[WISP,6]],[[HOWL,2],[WARDEN,1],[REN,3]],[[BRUTE,2],[IMP,2],[WISP,4]]]);turn(560,'lift')
    road(300,3);fight([[[KING,1]]],1300,-1,true);end()}
  ]
@@ -276,9 +343,13 @@ export function build(lv:number,n:number,tr:number):World{
  const roof=(px:number,py:number)=>{let top=py-640;for(const [rx,ry,rw,rh] of w.solids)if(px>=rx&&px<=rx+rw&&ry+rh<=py-60&&ry+rh>top)top=ry+rh;return top}
  for(const gt of w.gates)gt.y0=roof(gt.x+20,gt.y1)
  for(const e of w.encs)e.top=roof((e.x0+e.x1)/2,e.gy)
+ // A stage under the mountain is dark from end to end.
+ if(w.cave)w.darks.push([w.x0-2000,w.w+2000,-9000,9000,.9])
  cache.set(key,w)
  return w
 }
+// Whether a place lies where the daylight does not reach.
+export const inDark=(w:World,x:number,y:number)=>w.darks.some(d=>x>d[0]+70&&x<d[1]-70&&y>d[2]&&y<d[3]+30)
 // Which leg of the road a point is on: the highest shelf it stands on or above.
 export function legAt(w:World,x:number,y:number){
  for(let k=w.legs.length-1;k>0;k--){const l=w.legs[k];if(y<=l.low&&x>=l.a&&x<=l.b)return k}

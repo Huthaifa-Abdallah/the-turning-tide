@@ -54,6 +54,20 @@ These are the defaults. **Settings → Controls** (also reachable from the help 
 
 The Rens have taken Princess Glacier up Mount Hollowhorn. Rens are hollow hoods with a single weeping eye: pieces torn from Morrath, who was once the seventh champion. He wanted to rule, left the other six to learn the magic that feeds on pain, and it changed him into the Hollow King. He wants Glacier's blood so his kind can breed faster. The other five champions climb eight stages to bring her home.
 
+**One night.** Rens and their king burn in sunlight, so whatever Morrath wants with Glacier he must do before dawn, and the whole climb happens in a single night. Every stage carries its hour beside its name, from midnight on the Quiet Road to dawn at the Crown. Over the last fight the sky pales and the sun comes up, and when Morrath falls its light burns him away.
+
+**The opening scene.** A new climb from stage 1 begins with the night she was taken. It is a scene to watch, not to play, in large pictures of its own that look nothing like the road: the street outside Ripple's house, his room by candlelight, the doorway as the lamps go out, the fight, the chase, the ridge, the bell. It plays by itself once champions are chosen and the climb is begun; there is no separate button for it.
+
+- Glacier goes to sit with Ripple, who has a fever, while Vulcan keeps watch. When she comes out the lamps die, Rens rise all round her and take her. Vulcan fights the biggest of them and beats it, but the others carry her off, and on the ridge he sees whose shadow is waiting. He runs back, rings the bell, and the champions set out.
+- Every line types itself out and then waits. A click finishes the line; the next click goes on. Nothing is rushed.
+- At some moments a click does something: knock on the door, cool Ripple's brow, raise the hammer, dodge the big one's rush before the ring closes, strike three times, finish it with fast clicks, run, ring the bell. A missed dodge is a blow taken, and the scene goes on.
+- A click is a mouse click or a tap on the picture, or the attack or jump key.
+- **The leader clicks.** With more than one player, the first player on one device, or the one who created the party online, clicks the scene on. Everyone else watches the same thing at the same moment and is told the leader is clicking.
+- Holding the use key (S, Right Shift or LB) for one second lets the leader skip it. If the leader does nothing at all, lines move on by themselves after a while, so a party is never stuck.
+- Vulcan saw her taken and called the others together, so he is never the champion who turns on the party. If he is not one of those who climb, he says the big one broke his arm and sends them on.
+
+After the scene, Morrath is seen on the road itself carrying her off to the right before anyone can move, and the mission is stamped across the screen. Jump or attack skips that part.
+
 Choose **Story** on the main screen, then one of the four buttons.
 
 | Button | What it starts |
@@ -115,8 +129,21 @@ A foe only hurts you with an attack, and every attack warns first. Bumping into 
 | Gnasher | Rock with teeth. Nothing cracks it while it rolls. | Dizzy when it stops. |
 | Thornbloom | Shut petals turn every blow. | Open after it spits three thorns. |
 | Cinder imp | Lobs coals that leave the ground burning. | Empty-handed after a throw. |
+| Hollow worm | The first creature on the road. It inches close, rears up and snaps. | Lies flat after the snap. |
 
 Some creatures guard a stretch of road without locking the party in. Every third blow in a row lands harder.
+
+### The first stage and what it teaches
+
+The Quiet Road is the meadows by moonlight: grass, flowers and trees that bend as champions walk through, fireflies, lit windows in the valley behind and Mount Hollowhorn ahead under its ring of dark cloud. It is the easiest stage, and it is not a straight line.
+
+- **Worms.** The first creatures are worms in the grass. Whoever reaches them first says so.
+- **A stone to push.** A wall is too high for two jumps. Walk into the stone to slide it to the wall, then climb from its top.
+- **A fork.** The road parts into a low way with worms and a barricade and a high way of grass islands with coins and a heart. They join again. Lantern Woods, the Brass Foothills and the Crown have forks too.
+- **A trampoline.** One bounce carries a champion up a cliff no jump can reach.
+- **A tunnel.** Inside it is dark. Cinder, Vulcan and Sol burn brightly enough to see by. Ripple and Marina light a candle. Both lights reach the same distance and the dangers are the same for everyone. Foes, coins and the things to use glow a little.
+- **A stone to pull.** In the tunnel a stone stands against a door and a plate waits for its weight. It cannot be pushed, so hold the use key (S, Right Shift or LB) and walk away from it to drag it onto the plate.
+- **Back over the top.** A shaft leads up into daylight and the road returns over the hill to the camp.
 
 ### Rules
 
@@ -126,7 +153,8 @@ Some creatures guard a stretch of road without locking the party in. Every third
 - **Coins.** A coin picked up by anyone goes into every purse. The foes that more players add carry no coins, so a party of five earns about what a solo player does.
 - **Pim the Peddler.** His stall looks the same on every stage. Press the drop key next to it (S, Right Shift or LB) to open his wares: a heart tonic, a sharper weapon, faster attacks or one of four spells (Flame ring, Mending light, Stone ward and Blade storm, all cast at close range). A champion holds one spell at a time and casts it with Ward.
 - **More players, harder road.** Each extra player adds about a third more foes, 40% more health on every foe and 65% more on the bosses. The Weeping Mill needs a plate held for each player.
-- **Camps.** The camp at the end of a stage shows the road map and is the checkpoint. The map has a station for each stage with a short name (Road, Woods, Mill, Forge, Bridge, Cave, Run, Crown), a sign and the colour of that stage's ground. Cleared stations are ringed in ember, and the party's colours stand at the station ahead. A local climb is saved at each camp and can be continued from the Story menu.
+- **Between medium and hard.** Foes grow tougher by three fifths of what the party's weapons have gained, so a sharper edge, quicker hands or a spell always helps and never makes the road easy. On top of that the mountain presses harder after a stage that cost few hearts, with tougher and faster foes and more of them in each wave, and eases when a champion falls or the party has to start a stage again. Three marks beside the stage name show it: one for medium, three for hard. The camp screen names the danger ahead.
+- **Camps.** The camp at the end of a stage shows the road map and is the checkpoint. The map is drawn from the stages themselves as one road up the mountain: each stage begins where the last ended, and every turn, fork, side cave and tunnel on it is one the party walks. Each stage has a numbered station with a short name (Road, Woods, Mill, Forge, Bridge, Cave, Run, Crown) in the colour of its ground. The road already climbed is ember, and the party's colours stand at the station ahead. On the road, every stage after the first starts beside the burnt-out fire of the camp before it. A local climb is saved at each camp and can be continued from the Story menu.
 
 - **Choosing a stage.** The screen where champions are chosen has a row named **Start at** with the eight stages. Pick any of them and the climb begins there; stage 1 is chosen by default. A party that starts above the valley carries 30 coins each for every stage it skipped, to spend at Pim's stall, and past the Weeping Mill Old Tobin counts as freed. Stages cleared on this device carry an ember tick. In an online party the host chooses the stage and everyone else is told. A new local climb takes the place of the saved one at its first camp.
 
@@ -254,7 +282,7 @@ Stop both foreground processes with Ctrl+C. For longer hosting use one always-on
 ## Project structure
 
 - src/main.ts coordinates menus, game sessions and the animation loop. src/input.ts turns keys, mouse buttons, controllers and touch into the same action bits, and holds the key bindings players can change.
-- src/quest holds Story mode: story.ts the champions' weapons and abilities, the trader's goods, the eight stages and every line; world.ts builds a stage as one or more legs of road stacked up the mountain; sim.ts is the rules; draw.ts paints it; fx.ts is the weather and other particles; client.ts runs the screens; room.ts is the server room for up to five.
+- src/quest holds Story mode: story.ts the champions' weapons and abilities, the trader's goods, the eight stages and every line; world.ts builds a stage as one or more legs of road stacked up the mountain, with its forks, tunnels, trampolines and stones; sim.ts is the rules; draw.ts paints it; beasts.ts draws every creature part by part; fighter.ts draws a champion with the weapon in hand; scenery.ts draws the moonlit sky, soil and plants of the first stage; film.ts is the script of the opening scene and intro.ts paints it; atlas.ts draws the road map from the stages; fx.ts is the weather and other particles; client.ts runs the screens; room.ts is the server room for up to five.
 - src/audio.ts holds the mix: music cross-fades through Howler, effects are built from code with ZzFX and menu sounds are short clips.
 - src/ui/glyphs.ts holds the key and button drawings, src/ui/touch.ts the on-screen controls and src/ui/motion.ts the menu motion and results confetti.
 - vite.config.ts makes the build installable and able to load offline. tools/ holds the scripts that rebuild the glyphs, menu sounds, portrait frame and app icons from their sources.

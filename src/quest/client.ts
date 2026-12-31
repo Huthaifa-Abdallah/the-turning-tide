@@ -1,12 +1,15 @@
 // Story mode on the page: choosing champions, the online lobby, play, the trader's stall, the road map and the ending.
 // The rules live in sim.ts. A local game steps them here; an online game shows what the server sends.
-import {create,tick,advance,buy,blocked,price,purse,pack,unpack,world,threat,EV,HIT,ACT,DOME,HEARTS,STAGES,type S} from './sim.ts'
+import {create,tick,advance,buy,blocked,price,purse,pack,unpack,world,threat,danger,prologue,EV,HIT,ACT,ATK,DOME,HEARTS,STAGES,type S} from './sim.ts'
+import {inDark} from './world.ts'
+import {beats} from './film.ts'
 import {drawQuest,loadQuestArt,heightOf,type View} from './draw.ts'
 import {add,spray,step,weather,room as space} from './fx.ts'
 import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,skills,spellName,speaker,lastWords,farewell,bellLines,pimHello,foeTips,causes,type Line} from './story.ts'
 import {sfx,song,type Sfx} from '../audio.ts'
 import {portrait,stagePortrait} from '../ui/characters.ts'
 import {openStall} from './shop.ts'
+import {atlas} from './atlas.ts'
 export type Shell={
  modal:(type:string,html:string,cls?:string)=>void,close:()=>void,open:()=>boolean,dialog:()=>string,toast:(text:string)=>void,
  btn:(id:string,label:string,cls?:string)=>string,read:(k:string)=>string|null,save:(k:string,v:string)=>void,
@@ -14,7 +17,12 @@ export type Shell={
  actKey:(i:number)=>string,skillKey:(i:number)=>string,motion:()=>boolean,canvas:HTMLCanvasElement
 }
 let shell:Shell
-export function setup(v:Shell){shell=v}
+// A click or a tap on the picture while the opening scene is showing: the leader of the party clicks the scene on.
+let tap=0
+export function setup(v:Shell){
+ shell=v
+ v.canvas.addEventListener('pointerdown',()=>{if(run?.s.scene&&(!run.net||room.you===0)&&!shell.open())tap=run.net?6:3})
+}
 const $=(id:string)=>document.getElementById(id)!
 type Seat={name:string,pick:number,ready:boolean,on:boolean}
 type Run={s:S,net:boolean,me:number[],names:string[],seen:number,stage:number,lv:number,said:Line[],prev:number[],
@@ -24,7 +32,7 @@ type Run={s:S,net:boolean,me:number[],names:string[],seen:number,stage:number,lv
  // known are foes already seen arriving. hopped and skilled turn true once this player has used the second jump and the ability, so their hints stop.
  known:Set<number>,hopped:boolean,skilled:boolean}
 let run:Run|null=null,socket:WebSocket|null=null,room={id:'',token:'',you:0,seats:[] as Seat[],playing:false,lv:0},auth:S|null=null,authAt=0,acc=0,sent=-1,sentAt=0,retries=0
-const view:View={sparks:[],line:null,banner:null,hint:'',me:[],names:[],shake:0,flash:0,cy:0,words:[],rings:[],blame:null,sting:{side:0,age:9999},swung:[],recoil:[],tide:false,keys:[],height:0}
+const view:View={sparks:[],line:null,banner:null,hint:'',me:[],names:[],shake:0,flash:0,cy:0,words:[],rings:[],blame:null,sting:{side:0,age:9999},swung:[],recoil:[],tide:false,keys:[],height:0,dawn:0,use:'',lead:true,sprung:[],gone:[]}
 // Where each champion last had their feet down, so the view follows the climb and not every jump.
 let foot:number[]=[]
 const R=Math.random
@@ -68,7 +76,14 @@ export function openLocal(players:number){
   // The screen is drawn again after every choice: put the focus back on what was chosen.
   if(focus)document.querySelector<HTMLElement>(focus)?.focus()
   $('qcancel').onclick=()=>shell.home()
-  $('qgo').onclick=()=>{picks.forEach((h,i)=>shell.save('qpick'+i,String(h)));begin(create(picks,crypto.getRandomValues(new Uint32Array(1))[0],first),false,picks.map((_,i)=>i),[])}
+  $('qgo').onclick=()=>{
+   picks.forEach((h,i)=>shell.save('qpick'+i,String(h)))
+   const s=create(picks,crypto.getRandomValues(new Uint32Array(1))[0],first)
+   // A climb from the valley opens with the scene of the night she was taken, and then Morrath carrying her off up the road.
+   // ?stage= in the address is for testing and goes straight to play.
+   if(!first&&!asked)prologue(s)
+   begin(s,false,picks.map((_,i)=>i),[])
+  }
   if(saved&&saved.lv>0)$('qresume').onclick=()=>begin(saved,false,saved.p.map((_,i)=>i),[])
  }
  paint()
@@ -136,10 +151,10 @@ const esc=(v:string)=>v.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function begin(s:S,net:boolean,me:number[],names:string[]){
  loadQuestArt()
  run={s,net,me,names,seen:net?s.evn:0,stage:-1,lv:-1,said:[],prev:[],stop:0,held:[],warned:new Set(),beep:0,tips:[],nudge:{k:-1,left:0},known:new Set(),hopped:false,skilled:false}
- view.words=[];view.rings=[];view.blame=null;view.sting={side:0,age:9999};view.swung=[];view.recoil=[];view.tide=false;view.sparks=[];view.line=null;view.me=me;view.names=names;foot=[];acc=0;sent=-1
+ view.words=[];view.rings=[];view.blame=null;view.sting={side:0,age:9999};view.swung=[];view.recoil=[];view.tide=false;view.sprung=[];view.gone=[];view.sparks=[];view.line=null;view.me=me;view.names=names;foot=[];acc=0;sent=-1
  shell.close();shell.show('Story mode','The Road to Hollowhorn',net?1:me.length)
  // The same ?stage= address used for testing also lets a test look at the running game.
- if(new URLSearchParams(location.search).has('stage'))Object.assign(window,{questState:()=>run?.s,questWorld:()=>run&&world(run.s)})
+ if(/[?&](stage|probe)\b/.test(location.search))Object.assign(window,{questState:()=>run?.s,questWorld:()=>run&&world(run.s)})
 }
 export function leave(message=''){
  const ws=socket;socket=null;ws?.close()
@@ -205,12 +220,17 @@ function events(s:S){
   }
   else if(code===EV.crash){cue('kill');view.shake=Math.max(view.shake,5);burst(a,b,'#c8905a',14)}
   else if(code===EV.gem){cue('seal');burst(a,b,'#ff5a72',22,6)}
-  else if(code===EV.spring)cue('dash')
+  else if(code===EV.spring){cue('boing');view.sprung[b]=now;const p=s.p[a];if(p)spray(view,p.x,p.y,{n:10,col:['#fff1cb','#e0483e'],v:4,dir:-1.57,wide:1.6,life:24,r:3.4,back:true},shell.motion())}
+  else if(code===EV.push){cue('scrape');spray(view,a,b,{n:5,col:['#c9b79a','#8f8b80'],v:1.6,dir:-1.57,wide:2.6,life:22,r:3.6,back:true,g:.02},shell.motion())}
   else if(code===EV.warn)cue('device')
   else if(code===EV.key){cue('seal');burst(a,b,'#ffd24a',24,6)}
   else if(code===EV.steal){cue('hurt');const p=s.p[a];if(p)burst(p.x,p.y-30,'#ffd24a',b*3,5)}
   else if(code===EV.caught){cue('fall');view.flash=1;view.shake=14;view.tide=true}
-  else if(code===EV.kill){cue('kill');burst(a,b,'#b9a0ff',16);burst(a,b,'#efe8ff',8,7);ring(a,b,90,'#d8c8ff');freeze(40)}
+  else if(code===EV.kill){
+   view.gone.push({k:e,x:a,y:b,dir:g||1,age:0})
+   // Morrath does not just fall: the first light takes him, and he burns.
+   if(e===8){view.flash=1;spray(view,a,b,{n:60,col:['#ff8a3a','#ffd24a','#fff6c8'],v:9,life:70,r:6,k:1,g:-.05},shell.motion());spray(view,a,b+60,{n:40,col:['#ff5a2a','#ffb347'],v:6,dir:-1.57,wide:1.6,life:90,r:7,k:1,g:-.06},shell.motion())}
+   cue('kill');burst(a,b,'#b9a0ff',16);burst(a,b,'#efe8ff',8,7);ring(a,b,90,'#d8c8ff');freeze(40)}
   else if(code===EV.hurt){cue('hurt');view.shake=7;const p=s.p[a];if(p){burst(p.x,p.y-30,'#ff5a72',14,6);ring(p.x,p.y-30,60,'#ff5a72')}blame(s,a,b,e);freeze(80)}
   else if(code===EV.fall){
    cue('fall');view.flash=.9;view.shake=10;view.tide=false;blame(s,a,e,0)
@@ -242,7 +262,10 @@ function events(s:S){
   }
   else if(code===EV.horde){cue('gate');cue('alert');view.shake=Math.max(view.shake,6);view.banner={top:'Stage '+(s.lv+1)+' · hold your ground',main:'The horde',sub:'They come in a crowd. This is what your ability is for.',age:0}}
   else if(code===EV.roll)cue('dash')
-  else if(code===EV.say)say(talk[s.lv].at[a])
+  // The scene that opens a climb: a sound as each beat begins, and one for every click that does something.
+  else if(code===EV.beat)cue(beats[a]?.on||'note')
+  else if(code===EV.click)cue(b===1?'dash':b===2?'hurt':beats[a]?.hit||'note')
+  else if(code===EV.say)say(talk[s.lv].at[a]?.map(([who,text])=>[who==='lead'?'#'+b:who,text] as Line))
   else if(code===EV.free){cue('seal');say(talk[s.lv].free)}
   else if(code===EV.boss){cue('gate');say(s.lv===5&&s.tr<0?talk[5].free:talk[s.lv].boss)}
   else if(code===EV.shield){cue('gate');say([bellLines[0]])}
@@ -258,7 +281,8 @@ export function frame(now:number,dt:number){
  const all=shell.masks()
  if(r.net){
   if(!auth)return
-  const m=shell.open()?0:all[2]
+  // A click or a tap on the scene counts as the leader's attack key, held just long enough for the server to see it.
+  const m=(shell.open()?0:all[2])|(tap>0&&r.s.scene?(tap--,ATK):0)
   if(m!==sent||now-sentAt>200){sent=m;sentAt=now;send({type:'in',m})}
   // Show the server's last word, carried forward a few steps so movement stays smooth between messages.
   const s=structuredClone(auth),steps=Math.min(8,Math.floor((now-authAt)/(1000/60)))
@@ -273,6 +297,7 @@ export function frame(now:number,dt:number){
    acc-=1000/60
    if(shell.open())continue
    const m=all.map((v,k)=>v|(r.held[k]||0));r.held=[]
+   if(tap>0&&r.s.scene){tap--;m[0]|=ATK;m[2]|=ATK}
    tick(r.s,r.me.length>1?[m[0],m[1]]:[m[2]])
   }
   events(r.s)
@@ -286,6 +311,13 @@ export function frame(now:number,dt:number){
  view.cy=s.lv!==r.lv?high:view.cy+(high-view.cy)*Math.min(1,dt*.006)
  view.keys=r.me.map((_,k)=>shell.skillKey(r.net?0:r.me.length>1?k:0))
  view.height=heightOf(s.lv,ys.length?ys.reduce((a,y)=>a+y,0)/ys.length:view.cy+470)
+ if(s.scene||s.intro>0){
+  // The opening is playing: first the scene, then Morrath on the road. The stage has not begun.
+  if(r.lv!==-2){r.lv=-2;song('cistern')}
+  view.lead=!r.net||room.you===0;view.use=shell.actKey(0)
+  view.hint='';view.line=null;view.banner=null
+  drawQuest(shell.canvas.getContext('2d')!,s,view,now);shell.stat(s.scene?'The night she was taken':'The Quiet Road');return
+ }
  if(s.lv!==r.lv){
   r.lv=s.lv;r.said=[];view.line=null;r.known=new Set(s.foes.map(f=>f.i));view.sparks=[]
   view.banner={top:'Stage '+(s.lv+1)+' · '+stages[s.lv].trial,main:stages[s.lv].name,sub:stages[s.lv].about,age:0}
@@ -309,6 +341,7 @@ export function frame(now:number,dt:number){
  if(view.banner)view.banner.age+=sec
  if(view.blame)view.blame.age+=sec
  view.sting.age+=dt
+ for(let k=view.gone.length-1;k>=0;k--)if((view.gone[k].age+=dt)>380)view.gone.splice(k,1)
  for(const list of [view.words,view.rings])for(let k=list.length-1;k>=0;k--)if((list[k].age+=dt)>(list===view.words?800:260))list.splice(k,1)
  // A short note as each foe on the screen starts to wind up, spaced out so a crowd does not turn into an alarm.
  for(const f of s.foes){
@@ -331,6 +364,8 @@ export function frame(now:number,dt:number){
   weather(view,s.lv,s.cam,view.cy,dt,Math.max(.2,1-s.foes.filter(f=>seen(f.x,f.y)).length/9))
   for(const p of up){
    if(p.roll>0&&R()<.6)spray(view,p.x-p.f*10,p.y-6,{n:1,col:'#c9d3e6',v:1.2,life:16,r:4,back:true,g:-.02})
+   // In the dark a champion of fire burns a little brighter: sparks lift off them as they go.
+   if(heroWho[p.h][0]===0&&R()<.45&&inDark(w,p.x,p.y))add(view,{x:p.x+(R()-.5)*28,y:p.y-18-R()*44,vx:(R()-.5)*.7,vy:-.9-R(),t:0,life:24+R()*18,col:R()<.5?'#ff8a3a':'#ffd24a',r:2.6,k:1,g:-.02})
    if(p.h===0&&p.abt>0)spray(view,p.x-p.f*16,p.y-30,{n:3,col:['#ff8a3a','#ffd24a','#ff5a2a'],v:2.4,dir:p.f>0?3.14:0,wide:1.2,life:22,r:5,k:1,g:-.05})
    if(p.h===2&&p.abt>0&&R()<.4){const a=R()*6.28;add(view,{x:p.x+Math.cos(a)*DOME,y:p.y-12+Math.sin(a)*DOME,vx:0,vy:-.5,t:0,life:40,col:'#fff1b8',r:2.4,k:1,g:0,a:.8})}
    if(p.whirl>0&&R()<.3){const a=R()*6.28;add(view,{x:p.x+Math.cos(a)*116,y:p.y-30+Math.sin(a)*116,vx:0,vy:0,t:0,life:14,col:'#dfe9ff',r:2.4,k:1,g:0})}
@@ -354,17 +389,21 @@ export function frame(now:number,dt:number){
   if(w.shop!==-1&&by(w.shop,w.shopY,230,220)&&!s.act){
    view.hint=key?'Press '+key+' to trade with Pim':'Tap Drop to trade with Pim'
    if(edge&ACT&&!shell.open())stall(i)
-  }else if(w.levers.some(([lx,ly],j)=>!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70))view.hint=key?'Press '+key+' to pull the lever':'Tap Drop to pull the lever'
+  }else if(w.blocks.some((b,j)=>Math.abs(p.y-b[1])<8&&p.x>s.blocks[j]-80&&p.x<s.blocks[j]+b[2]+80))view.hint='Walk into the stone to push it. '+(key?'Hold '+key:'Hold Drop')+' and walk away to pull it'
+  else if(w.levers.some(([lx,ly],j)=>!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70))view.hint=key?'Press '+key+' to pull the lever':'Tap Drop to pull the lever'
   else if(w.runes.some((g,j)=>s.runes[j].some(v=>v===0)&&by(g.stones[0][0],g.stones[0][1],420,320)&&s.runes[j][0]>=0))view.hint='Hit every stone before its light fades'
   else if(w.cages.some((cg,j)=>s.cages[j]>0&&by(cg.x,cg.y,320)))view.hint='Break the cage to free him'
   else if(w.keys.some(([kx,ky],j)=>!s.keys[j]&&by(kx,ky+320,420,420)))view.hint='The key is at the top. Climb for it'
-  else if(w.plates.length&&w.gates.some((g,j)=>g.need===4&&!s.gates[j]&&Math.abs(p.x-g.x)<280+w.plates.length*320&&p.y>g.y0&&p.y<g.y1+40))view.hint=w.plates.length>1?'Stand on every plate at the same time':'Stand on the plate to open the door'
+  else if(w.plates.some(pl=>pl[3]&&!s.gates[pl[2]]&&by(pl[0],pl[1],460,120)))view.hint='The plate wants more weight than you. Bring the stone to it'
+  else if(w.plates.some(pl=>!pl[3])&&w.gates.some((g,j)=>g.need===4&&!s.gates[j]&&w.plates.some(pl=>pl[2]===j&&!pl[3])&&Math.abs(p.x-g.x)<280+w.plates.length*320&&p.y>g.y0&&p.y<g.y1+40))view.hint=w.plates.length>1?'Stand on every plate at the same time':'Stand on the plate to open the door'
   else if(w.targets.some((tg,j)=>!s.targets[j]&&by(tg[0],tg[1],420,340)))view.hint='Strike every dart board'
   else if(w.ropes.some(([rx,ry],j)=>!s.ropes[j]&&Math.abs(p.x-rx)<70&&Math.abs(p.y-ry)<70))view.hint=key?'Press '+key+' to throw the rope across':'Tap Drop to throw the rope across'
   else if(w.ropes.some(([rx,ry],j)=>!s.ropes[j]&&by(rx,ry+150,130,60)))view.hint='Too wide to jump. Climb to the post'
   else if(w.chase&&s.tide<w.tideEnd)view.hint='Run. The Tide is behind you'
   else if(w.crates.some(([cx,cy],j)=>s.crates[j]>0&&Math.abs(p.x-cx)<200&&Math.abs(p.y-cy)<90))view.hint='Break the barricade'
   else if(w.wells.some(([wx,wy])=>Math.abs(p.x-wx)<170&&Math.abs(p.y-wy)<20))view.hint='A well. Drop in to see what lies under the road'
+  else if(w.pads.some(([px,py,power])=>power>22&&Math.abs(p.x-px)<260&&Math.abs(p.y-py)<20))view.hint='A trampoline. Step on it and steer toward the cliff as you rise'
+  else if(w.darks.some(d=>d[1]-d[0]<50000&&Math.abs(p.y-d[3]+40)<30&&p.x>d[0]-320&&p.x<d[0]+160))view.hint=heroWho[p.h][0]?'It is dark in there. '+heroName[p.h]+' lights a candle':'It is dark in there. '+heroName[p.h]+' burns bright enough to see by'
  })
  // Advice about the nearest foe: at once when its guard turned a blow, and for the first few seconds spent near each kind.
  const own=s.p[r.me[0]]
@@ -393,41 +432,17 @@ function stall(i:number){
  }})
 }
 // ---- the camp between stages: the road map and what happened on this stage ----------------------------------
-// The road map: eight stations up the mountain, each a medallion in the colour of its own country with a sign and a short name.
-// Cleared stations are ringed in gold and ticked, the one ahead pulses and carries the party's colours, the rest wait in the dark.
-function road(done:number,at:number,tints:string[]){
- const pts=[[64,270],[160,238],[252,258],[340,204],[432,224],[514,160],[592,180],[650,92]]
- const line=(list:number[][])=>list.map((v,k)=>(k?'L':'M')+v[0]+' '+v[1]).join('')
- const stars=[[40,40],[210,28],[300,70],[396,36],[470,84],[560,30],[700,60],[150,96],[30,130]].map(([x,y],k)=>'<rect x="'+x+'" y="'+y+'" width="'+(k%3?2:3)+'" height="'+(k%3?2:3)+'" fill="#ffe9b8" opacity="'+(.4+k%3*.2)+'"/>').join('')
- return '<svg class="qmap" viewBox="0 0 720 330" role="img" aria-label="The road up Mount Hollowhorn. '+done+' of '+STAGES+' stations cleared."><defs><linearGradient id="qsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#141f52"/><stop offset="1" stop-color="#050a1c"/></linearGradient></defs>'+
-  '<rect width="720" height="330" fill="url(#qsky)"/>'+stars+'<circle cx="104" cy="58" r="24" fill="#ffe9b8"/><circle cx="114" cy="50" r="22" fill="#131d4e"/>'+
-  '<path d="M0 330L120 214 228 252 380 150 498 196 650 28 720 110V330Z" fill="#0e1738"/><path d="M650 28L628 62 644 56 652 70 662 54 676 64Z" fill="#dfe9ff" opacity=".85"/>'+
-  '<path d="M0 330L88 286 206 304 330 246 430 268 520 204 602 222 664 118 720 176V330Z" fill="#172350"/>'+
-  '<path d="'+line(pts)+'" fill="none" stroke="#050a1c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'+
-  '<path d="'+line(pts)+'" fill="none" stroke="#6a7a9c" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round" stroke-linejoin="round"/>'+
-  '<path d="'+line(pts.slice(0,at+1))+'" fill="none" stroke="#ff8a4a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'+
-  pts.map(([x,y],k)=>{
-   const st=stages[k],[short,sign]=stations[k],hue=st.rock[1],cleared=k<done,now=k===at&&!cleared||k===at&&done>=STAGES
-   return '<g class="st '+(cleared?'done':now?'here':'far')+'" transform="translate('+x+' '+y+')"><title>Stage '+(k+1)+' · '+st.name+' · '+st.trial+'</title>'+
-    (now?'<circle class="now" r="28" fill="none" stroke="#9bf7f3" stroke-width="2.5"/>':'')+
-    '<circle r="22" fill="#050a1c"/><circle class="disc" r="18.5" fill="'+hue+'"/><circle r="18.5" fill="none" stroke="#050a1c" stroke-opacity=".35" stroke-width="5"/>'+
-    '<path class="sign" d="'+sign+'" transform="translate(-10.8 -10.8) scale(.9)" fill="none" stroke="#0a0f24" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'+
-    '<circle r="22" fill="none" stroke="'+(cleared?'#ff8a4a':now?'#9bf7f3':'#5a6a8a')+'" stroke-width="2.5"/>'+
-    (cleared?'<circle cx="16" cy="-16" r="7.5" fill="#ff8a4a" stroke="#050a1c" stroke-width="2"/><path d="M12.4 -16l2.6 2.8L19.6 -19" fill="none" stroke="#2f1a12" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>':'')+
-    // Whoever is in the party stands at the station ahead, in their own colours.
-    (now?tints.map((col,n)=>'<circle cx="'+((n-(tints.length-1)/2)*13)+'" cy="-36" r="5.5" fill="'+col+'" stroke="#050a1c" stroke-width="2"/>').join(''):'')+
-    '<text class="nm" y="40" text-anchor="middle">'+short+'</text></g>'
-  }).join('')+'</svg>'
-}
 function camp(s:S){
  const r=run!,next=s.lv+1,host=!r.net||room.you===0,st=stages[s.lv],to=stages[next]
  const fallen=s.p.filter(p=>p.dead).map(p=>heroName[p.h])
  clear(s.lv)
- if(!r.net){const copy=structuredClone(s);advance(copy);shell.save('quest'+r.me.length,pack(copy))}
- shell.modal('qmap','<small>Camp · stage '+(s.lv+1)+' cleared</small><h2>The Road to Hollowhorn</h2>'+road(next,next,s.p.map(p=>heroTint[p.h]))+
-  '<div class="qsum"><div><small style="color:'+st.rock[1]+'">'+stations[s.lv][0]+' · cleared</small><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Height</dt><dd>'+heightOf(s.lv,world(s).exitY).toLocaleString('en')+' m up</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd></dl>'+
+ // What the next stage will be like: the mountain presses harder after an easy stage and eases after a costly one.
+ const after=structuredClone(s);advance(after)
+ if(!r.net)shell.save('quest'+r.me.length,pack(after))
+ shell.modal('qmap','<small>Camp · stage '+(s.lv+1)+' cleared</small><h2>The Road to Hollowhorn</h2>'+atlas(next,next,s.p.map(p=>heroTint[p.h]))+
+  '<div class="qsum"><div><small style="color:'+st.rock[1]+'">'+stations[s.lv][0]+' · cleared</small><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Height</dt><dd>'+heightOf(s.lv,world(s).exitY).toLocaleString('en')+' m up</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd><dt>Danger ahead</dt><dd>'+danger(after)+'</dd><dt>Night left</dt><dd>'+(STAGES-1-s.lv)+' of '+STAGES+' hours until sunrise</dd></dl>'+
   '<p>'+(fallen.length?fallen.join(' and ')+' fell here. At camp '+(fallen.length>1?'they stand':'they stand')+' again with three hearts.':'Nobody fell. Everyone rests and gains a heart.')+'</p></div>'+
-  '<div><small style="color:'+to.rock[1]+'">Next · '+stations[next][0]+' · '+to.trial+'</small><h3>'+to.name+'</h3><p>'+to.about+'</p><p class="qnote">This camp is your checkpoint.</p></div></div>'+
+  '<div><small style="color:'+to.rock[1]+'">Next · '+stations[next][0]+' · '+to.trial+'</small><h3>'+to.name+'</h3><p>'+to.about+'</p><p class="qnote">This camp is your checkpoint. The Rens grow tougher as your weapons grow sharper, and the road eases a little when champions fall.</p></div></div>'+
   (host?shell.btn('qnext','Climb on'):'<p class="qnote">Waiting for the host to climb on.</p>')+shell.btn('qhome',r.net?'Leave party':'Save and leave','local'),'wide')
  if(host)$('qnext').onclick=()=>{if(r.net)send({type:'next'});else{advance(r.s);shell.close()}}
  $('qhome').onclick=()=>leave()
@@ -436,8 +451,8 @@ function ending(s:S){
  const r=run!
  clear(STAGES-1)
  if(!r.net)shell.save('quest'+r.me.length,'')
- shell.modal('qend','<small>The Crown of Hollowhorn</small><h2>The princess is free</h2>'+road(STAGES,STAGES-1,s.p.map(p=>heroTint[p.h]))+
-  '<p>Morrath is gone and the mountain is quiet. Glacier walks home with the ones who came for her.</p>'+
+ shell.modal('qend','<small>The Crown of Hollowhorn</small><h2>The princess is free</h2>'+atlas(STAGES,STAGES-1,s.p.map(p=>heroTint[p.h]))+
+  '<p>The sun came up over Hollowhorn. Where its light touched Morrath and his Rens they burned away, and the mountain is quiet. Glacier walks home with the ones who came for her.</p>'+
   '<div class="qsum"><div><dl><dt>Time on the road</dt><dd>'+Math.floor(s.total/3600)+' min</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed, and he rang the bell':'')+'</dd><dt>Times a champion fell</dt><dd>'+s.falls+'</dd></dl></div>'+
   '<div><dl>'+s.p.map((p,i)=>'<dt style="color:'+heroTint[p.h]+'">'+(r.names[i]||heroName[p.h])+'</dt><dd>'+p.kills+' foes</dd>').join('')+'</dl></div></div>'+shell.btn('qhome','Back to the valley'),'wide')
  $('qhome').onclick=()=>leave()

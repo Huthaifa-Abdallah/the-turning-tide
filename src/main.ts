@@ -839,6 +839,7 @@ function steer(now:number){
  }
 }
 let lastTime=performance.now(),acc=0,frameStart=0,frames=0,fps=0
+let frameFault=false
 function animate(now:number){
  const delta=Math.max(0,now-lastTime)
  acc=Math.min(100,acc+delta);lastTime=now
@@ -852,7 +853,9 @@ function animate(now:number){
   if(now-frameStart>=1000){fps=Math.round(frames*1000/(now-frameStart));frames=0;frameStart=now}
  }
  if(phase==='quest'){
-  quest.frame(now,delta);taps.clear()
+  // One bad frame must never stop the game: it is reported once and the next frame is drawn as usual.
+  try{quest.frame(now,delta)}catch(error){if(!frameFault){frameFault=true;console.error(error)}}
+  taps.clear()
   $('fps').hidden=!prefs.stats
   if(prefs.stats)$('fps').textContent=fps?fps+' FPS':'Measuring FPS'
  }else if(phase==='play'){
@@ -919,7 +922,7 @@ const questKeys=(players:number)=>{
   const who=players>1?i:0,device=using[who]
   if(device==='touch')return ''
   const keys=prompts(i,device,families[who])
-  return '<span>'+['Move','Jump','Attack','Roll','Spell','Trade','Ability'].map((label,n)=>' &nbsp; '+keys[n]+' '+label).join('')+'</span>'
+  return '<span>'+['Move','Jump','Attack','Roll','Spell','Use','Ability'].map((label,n)=>' &nbsp; '+keys[n]+' '+label).join('')+'</span>'
  }
  $('keys').innerHTML=row(0)+(players>1?row(1):'')
  if(using[0]==='touch'&&players<2)showTouch({use:'Attack',dash:true,ward:true,drop:true,swap:false,skill:'Ability',color:'#ffd98a'},()=>{})

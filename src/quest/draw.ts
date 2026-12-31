@@ -1,9 +1,13 @@
 // Paints a Story stage: backdrop, road, things on it, foes, champions, shots and the heads-up display.
 // Champions use the game's own sprites. Foes, the trader and the props are drawn here in code.
 import {hero} from '../heroes.ts'
-import {stages,heroWho,heroTint,heroName,kits,skills,spellName,foeName} from './story.ts'
-import {world,radius,threat,open as isOpen,bladeAt,dropY,CRUMBLE,DOME,HEARTS,STAGES,type S,type Foe,type Shot} from './sim.ts'
-import {TRAITOR,CAPTAIN,KING,BRUTE,HOWL,BEG,GNASH,BLOOM,IMP,WISP,REN,WARDEN,CRATE,JET,build,under,moverX,moverY,targetY,batX} from './world.ts'
+import {stages,hours,heroWho,heroTint,heroName,kits,skills,spellName,foeName} from './story.ts'
+import {world,radius,threat,scene,open as isOpen,bladeAt,dropY,CRUMBLE,DOME,HEARTS,STAGES,type S,type Foe,type Shot} from './sim.ts'
+import {carried,bars,film,type Cast} from './intro.ts'
+import {nightSky,earth,flora} from './scenery.ts'
+import {beast,bat,figure,fading} from './beasts.ts'
+import {armed} from './fighter.ts'
+import {TRAITOR,CAPTAIN,KING,BRUTE,HOWL,BEG,GNASH,BLOOM,IMP,WISP,REN,WARDEN,WORM,CRATE,JET,build,under,moverX,moverY,targetY,batX,inDark,type World} from './world.ts'
 type Ctx=CanvasRenderingContext2D
 const files:Record<string,[string,number,number]>={temple:['/temple.png',0,1],valley:['/moon.png',0,1],sea:['/eclipse.png',0,1],belfry:['/belfry.png',0,1],forge:['/realms.png',0,.5],spire:['/realms.png',.5,.5]}
 const art:Record<string,HTMLImageElement>={}
@@ -22,8 +26,9 @@ function pixelSprite(im:HTMLImageElement):HTMLCanvasElement{
  pixelArt.set(im,canvas)
  return canvas
 }
-// Painted sprites cut from the generated sheets (see ART.md). Anything that fails to load falls back to a shape drawn in code.
-const sprites=['ren','wisp','brute','howler','warden','beggle','gnasher','bloom','imp','bat','morrath','pim','stall','tobin','folk','cage','crate','spikes','blade','rune','well','heart','pad']
+// Painted sprites for the trader, the people in the cage and the props (see ART.md). Anything that fails to load falls back to a shape drawn in code.
+// The creatures are not pictures: they are drawn part by part in beasts.ts.
+const sprites=['pim','stall','tobin','folk','cage','crate','spikes','blade','rune','well','heart']
 export function loadQuestArt(){
  for(const [src] of Object.values(files))if(!art[src]){const im=new Image();im.src=src;art[src]=im}
  for(const name of sprites)if(!art[name]){const im=new Image();im.src='/quest/'+name+'.png';art[name]=im}
@@ -48,90 +53,15 @@ export type View={sparks:Spark[],line:null|{name:string,col:string,text:string,a
  words:{x:number,y:number,text:string,col:string,age:number,size:number}[],rings:{x:number,y:number,r:number,col:string,age:number}[],
  blame:null|{title:string,tip:string,age:number},sting:{side:number,age:number},swung:number[],recoil:number[],tide:boolean,
  // keys holds the name of the ability key for each player on this screen. height is how far up the mountain the party is, in metres.
- keys:string[],height:number}
+ keys:string[],height:number,
+ // dawn is how far the sky over the last stage has paled, from 0 to 1.
+ dawn:number,
+ // use is the name of the use key, which passes the opening scene by when held. lead says this screen belongs to the leader of the party, who clicks the scene on.
+ use:string,lead:boolean,
+ // sprung holds the moment each trampoline last threw someone. gone are creatures just beaten, fading where they fell.
+ sprung:number[],gone:{k:number,x:number,y:number,dir:number,age:number}[]}
 function glow(c:Ctx,x:number,y:number,r:number,col:string){
  const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
-}
-// A Ren: a black ghost with a torn hem and two pale hollow eyes. The same body serves every kind, at different sizes.
-function ghost(c:Ctx,f:Foe,t:number,r:number,eye:string,rim:string){
- const rise=f.born>0?f.born/40:0,bob=Math.sin(t*3+f.e)*3
- c.save();c.translate(f.x,f.y+bob+rise*r*1.4);c.globalAlpha=(1-rise)*.96
- if(f.k===BRUTE||f.k===CAPTAIN){if(f.st===1)c.translate(Math.sin(t*70)*3,0)}
- glow(c,0,0,r*2.1,rim+'55')
- c.beginPath();c.arc(0,-r*.2,r,pi,0)
- const hem=r*1.25,teeth=5
- c.lineTo(r,hem*.6)
- for(let k=0;k<teeth;k++){
-  const x0=r-(k+.5)*2*r/teeth,x1=r-(k+1)*2*r/teeth,sway=Math.sin(t*5+k*1.7+f.e)*r*.12
-  c.quadraticCurveTo(x0+sway,hem*(k%2?.72:1.08),x1,hem*.62)
- }
- c.closePath()
- c.fillStyle=f.hit>0?'#5a4a86':'#0a0612';c.fill();c.lineWidth=2.5;c.strokeStyle=rim;c.stroke()
- const look=f.vx>0?2:f.vx<0?-2:0,mad=f.st===1&&(f.k===BRUTE||f.k===CAPTAIN)
- c.fillStyle=mad?'#ff5a6a':eye
- for(const side of [-1,1]){c.beginPath();c.ellipse(side*r*.36+look,-r*.3,r*.17,r*(mad?.14:.25),side*.25,0,2*pi);c.fill()}
- if(f.k===HOWL){c.fillStyle=eye;c.beginPath();c.ellipse(look,r*.22,r*.2,r*.3,0,0,2*pi);c.fill()}
- if(f.k===BRUTE||f.k===CAPTAIN||f.k===KING){
-  // Horns for the big ones, a crown of them for the king.
-  c.fillStyle=f.k===KING?'#ff7ab0':rim
-  const horns=f.k===KING?[-.8,-.4,0,.4,.8]:[-.7,.7]
-  for(const h of horns){c.beginPath();c.moveTo(h*r-r*.14,-r*1.05+Math.abs(h)*r*.3);c.lineTo(h*r*1.25,-r*(f.k===KING?1.75-Math.abs(h)*.4:1.6));c.lineTo(h*r+r*.14,-r*1.05+Math.abs(h)*r*.3);c.fill()}
-  c.fillStyle='#0a0612';c.strokeStyle=eye;c.lineWidth=2;c.beginPath();c.moveTo(-r*.4,r*.2);c.lineTo(-r*.2,r*.36);c.lineTo(0,r*.2);c.lineTo(r*.2,r*.36);c.lineTo(r*.4,r*.2);c.stroke()
- }
- c.restore()
-}
-function beggle(c:Ctx,f:Foe,t:number,fat:boolean){
- const r=fat?22:17,flap=Math.sin(t*22+f.e)*.7,rise=f.born>0?f.born/40:0
- c.save();c.translate(f.x,f.y);c.globalAlpha=1-rise
- const body=f.hit>0?'#7a8fb0':fat?'#1d3a2e':'#1a2540',skin=fat?'#3f7a52':'#3a5a8a'
- for(const side of [-1,1]){
-  c.save();c.scale(side,1);c.rotate(-.3+flap)
-  c.beginPath();c.moveTo(r*.5,-2);c.lineTo(r*2.3,-r*.9);c.lineTo(r*2,-r*.1);c.lineTo(r*1.6,r*.25);c.lineTo(r*1.2,-r*.05);c.lineTo(r*.9,r*.4);c.closePath()
-  c.fillStyle=skin;c.fill();c.strokeStyle='#060a16';c.lineWidth=2;c.stroke();c.restore()
- }
- for(const side of [-1,1]){c.beginPath();c.moveTo(side*r*.3,-r*.7);c.lineTo(side*r*.95,-r*1.7);c.lineTo(side*r*.8,-r*.5);c.fillStyle=body;c.fill();c.stroke()}
- c.beginPath();c.ellipse(0,0,r,r*(fat?1.1:.95),0,0,2*pi);c.fillStyle=body;c.fill();c.strokeStyle='#060a16';c.lineWidth=2.5;c.stroke()
- c.fillStyle='#ffe27a';for(const side of [-1,1]){c.beginPath();c.ellipse(side*r*.38,-r*.18,r*.2,r*.26,0,0,2*pi);c.fill()}
- c.fillStyle='#060a16';for(const side of [-1,1])c.fillRect(side*r*.38-1.5,-r*.3,3,r*.34)
- c.fillStyle='#fff';c.beginPath();c.moveTo(-5,r*.35);c.lineTo(-2,r*.7);c.lineTo(1,r*.35);c.lineTo(4,r*.7);c.lineTo(7,r*.35);c.fill()
- c.restore()
-}
-// What each champion fights with, drawn in the hand and moved by the blow. a runs from 0 at rest through the strike back to 0.
-function weapon(c:Ctx,kind:number,a:number,t:number,col:string){
- const INK='#0a0f24',line=(pts:number[],w:number,colour:string)=>{c.strokeStyle=colour;c.lineWidth=w;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(pts[0],pts[1]);for(let k=2;k<pts.length;k+=2)c.lineTo(pts[k],pts[k+1]);c.stroke()}
- const both=(pts:number[],w:number,colour:string)=>{line(pts,w+4,INK);line(pts,w,colour)}
- const hit=Math.sin(Math.min(1,a)*pi)
- if(kind===0){
-  // Ember knives: one in each hand, cutting in turn.
-  const blade=(x:number,y:number,turn:number)=>{c.save();c.translate(x,y);c.rotate(turn);both([0,0,6,0],3,'#8a5a2a');c.fillStyle=INK;c.beginPath();c.moveTo(4,-5);c.lineTo(25,0);c.lineTo(4,5);c.fill();c.fillStyle='#ffe2a0';c.beginPath();c.moveTo(7,-2.5);c.lineTo(21,0);c.lineTo(7,2.5);c.fill();c.restore()}
-  blade(10+hit*14,-24,a?-.9+Math.min(1,a*1.7)*1.5:.5)
-  blade(-2+hit*8,-30,a?.7-Math.min(1,a*1.7)*1.3:-2.2)
- }else if(kind===1){
-  // Forge hammer: carried on the shoulder, brought over and down.
-  const swing=a?-2.3+Math.min(1,a*1.6)*3.3:-2.05+Math.sin(t*2)*.04
-  c.save();c.translate(6,-34);c.rotate(swing)
-  both([0,0,34,0],4,'#8a5a2a')
-  c.fillStyle=INK;c.fillRect(27,-15,22,30);c.fillStyle='#8a94a8';c.fillRect(29,-13,18,26);c.fillStyle='#dfe6f2';c.fillRect(29,-13,18,5);c.fillStyle=col;c.fillRect(35,-4,6,8)
-  c.restore()
- }else if(kind===2){
-  // Sun staff: the champion already carries it. The blow is a flare at its head.
-  if(a){glow(c,30+hit*26,-40,30+hit*30,'#ffe27acc');c.fillStyle='#fff6c8';c.fillRect(26+hit*26-hit*4,-44-hit*4,8+hit*8,8+hit*8)}
- }else if(kind===3){
-  // Tide wand: a flick of the wrist with a drop of water at the tip.
-  c.save();c.translate(12,-26);c.rotate(a?-1.1+Math.min(1,a*1.8)*1.5:-.5+Math.sin(t*2.4)*.06)
-  both([0,0,20,0],3,'#96eef2')
-  c.fillStyle=INK;c.beginPath();c.arc(23,0,6.5,0,2*pi);c.fill();c.fillStyle='#defff9';c.beginPath();c.arc(23,0,4.5,0,2*pi);c.fill()
-  if(a)glow(c,23,0,18,'#55eeff99')
-  c.restore()
- }else{
-  // Reef cutlass: a curved sword brought down from the shoulder.
-  const swing=a?-2+Math.min(1,a*1.6)*2.9:-1.2+Math.sin(t*2)*.04
-  c.save();c.translate(8,-32);c.rotate(swing)
-  both([0,0,9,0],4,'#c98a2e');both([9,-6,9,6],3,'#ffe298')
-  c.fillStyle=INK;c.beginPath();c.moveTo(9,-5);c.quadraticCurveTo(30,-9,43,-1);c.quadraticCurveTo(30,7,9,5);c.fill()
-  c.fillStyle='#dfe9ff';c.beginPath();c.moveTo(12,-2.5);c.quadraticCurveTo(29,-5.5,38,-1);c.quadraticCurveTo(29,3.5,12,2.5);c.fill()
-  c.restore()
- }
 }
 // Remembered from the last frame for each player, to catch a landing and to space out puffs of dust.
 const wasUp:boolean[]=[],landed:number[]=[],dusted:number[]=[],hearts:number[]=[],struck:number[]=[],fell:number[]=[],weight:number[]=[]
@@ -140,27 +70,10 @@ function champion(c:Ctx,h:number,x:number,y:number,face:number,t:number,pose:obj
  c.save();c.translate(Math.round(x),Math.round(y));c.scale(face,1);c.globalAlpha=alpha
  hero(c,seat,skin,seat,t,pose);c.restore()
 }
-// A creature is one picture. Drawing it in strips lets parts of it move on their own:
-// 'cloak' sways the hem, 'root' sways the head of something planted, 'flap' beats what sticks out to the sides, 'tail' ripples what trails behind.
-function warp(c:Ctx,im:HTMLImageElement,x:number,y:number,wd:number,h:number,mode:string,t:number,amt:number){
- const pixels=pixelSprite(im),n=16,iw=pixels.width,ih=pixels.height
- c.imageSmoothingEnabled=false
- if(!amt||!mode){c.drawImage(pixels,x,y,wd,h);return}
- for(let k=0;k<n;k++){
-  const u=k/(n-1)
-  if(mode==='cloak'||mode==='root'){
-   const pull=mode==='cloak'?Math.pow(u,1.7):Math.pow(1-u,1.5),off=Math.sin(t*4.2-u*3.4)*amt*pull
-   c.drawImage(pixels,0,k*ih/n,iw,ih/n+1,x+Math.round(off),y+k*h/n,wd,h/n+1)
-  }else{
-   const side=Math.abs(u-.5)*2,off=mode==='flap'?Math.sin(t)*amt*side*side:Math.sin(t*9-u*5)*amt*(1-u)
-   c.drawImage(pixels,k*iw/n,0,iw/n+1,ih,x+k*wd/n,y+Math.round(off),wd/n+1,h)
-  }
- }
-}
-// Per kind: which picture, how tall it is drawn and how far its middle sits above the foe's own point.
-const pic=['ren','wisp','brute','howler','beggle','gnasher','','brute','morrath','warden','bloom','imp'],tall=[100,54,164,112,78,84,0,200,360,104,112,84],lift=[0,0,22,6,0,14,0,30,0,12,16,42]
+// Per kind: how tall it stands and how far its middle sits above the foe's own point. The marks and bars over its head are placed by these.
+const tall=[100,54,164,112,78,84,0,200,360,104,112,84,34],lift=[0,0,22,6,0,14,0,30,0,12,16,42,0]
 // How far each rush carries, so the marks on the ground tell the truth.
-const lane:Record<number,number>={[REN]:200,[WISP]:150,[BRUTE]:265,[CAPTAIN]:265,[WARDEN]:200,[GNASH]:230,[TRAITOR]:250}
+const lane:Record<number,number>={[REN]:200,[WISP]:150,[BRUTE]:265,[CAPTAIN]:265,[WARDEN]:200,[GNASH]:230,[TRAITOR]:250,[WORM]:100}
 // The warning before an attack: a red mark over the head, a ring that closes on the body as the moment comes, and arrows along the path of a rush.
 function warning(c:Ctx,f:Foe,t:number,top:number){
  const th=threat(f)
@@ -217,42 +130,9 @@ function foe(c:Ctx,s:S,f:Foe,t:number){
   warning(c,f,t,f.y-90)
   return
  }
- const im=art[pic[f.k]]
- if(!im?.naturalWidth){
-  if(f.k===BEG)beggle(c,f,t,false)
-  else ghost(c,f,t,r,f.k===KING?'#ff9ac8':f.k===WISP?'#d8c8ff':'#efe8ff',f.k===KING?'#ff4a9a':f.k===CAPTAIN?'#c060ff':'#7a5cff')
- }else{
-  const h=tall[f.k],wd=h*im.naturalWidth/im.naturalHeight,rise=f.born>0?Math.min(1,f.born/40):0
-  const flies=f.k===BEG,rooted=f.k===BLOOM||f.k===GNASH||f.k===IMP,bob=rooted?0:Math.sin(t*(flies?9:3)+f.e)*(f.k===KING?9:flies?5:4)
-  const warn=!!threat(f),shut=f.k===BLOOM&&f.st===0,rolling=f.k===GNASH&&f.st===2,open=isOpen(f),sag=open&&(f.k===WARDEN||f.k===REN||f.k===BRUTE||f.k===CAPTAIN||f.k===GNASH),stun=f.k===KING&&f.st===2
-  // A red light before it strikes, a pale one while it stands open.
-  glow(c,f.x,f.y,r*2.3,warn?'#ff3a4a77':open?'#ffe9a055':f.k===KING?'#ff4a9a40':'#7a5cff3a')
-  c.save()
-  c.translate(f.x+(warn?Math.sin(t*70)*3:0),f.y-lift[f.k]+bob+rise*h*.35)
-  c.globalAlpha=1-rise*.92
-  if(f.k!==KING)c.scale(f.ax<0?-1:1,1)
-  if((f.k===REN||f.k===WISP)&&f.st===2)c.scale(1.22,.86)
-  // A blow squashes it and knocks the shape about for a moment.
-  if(f.hit>0){const h=f.hit/8;c.translate(Math.sin(f.hit*2.4)*4,0);c.scale(1+.13*h,1-.13*h)}
-  if(warn)c.scale(1.08,1.08)
-  if(sag||stun)c.rotate(stun?.22:.3)
-  if(rolling)c.rotate(t*14*(f.ax<0?1:-1))
-  if(shut)c.scale(.9,.8)
-  if(flies)c.rotate(Math.sin(t*9+f.e)*.1)
-  const tint=f.hit>0?'brightness(2.6) ':shut?'brightness(.55) ':'',hue=f.k===CAPTAIN?'hue-rotate(-52deg) saturate(1.5)':f.k===BEG&&f.st===2?'saturate(1.6) brightness(1.2)':''
-  if(tint||hue)c.filter=(tint+hue).trim()
-  // Every kind breathes. Hems sway, wings beat, stems lean, tails ripple, and a rush leaves two fading copies behind it.
-  const breath=Math.sin(t*2.2+f.e)*.022,rush=((f.k===REN||f.k===WISP)&&f.st===2)||((f.k===BRUTE||f.k===CAPTAIN||f.k===WARDEN)&&(f.k===WARDEN?f.st===1:f.st===2))||(f.k===BEG&&f.st===1)
-  const hop=f.k===IMP?Math.max(-.14,Math.min(.16,-f.vy*.018)):0,bloom=f.k===BLOOM&&f.st===1?f.t/24:1
-  c.scale((1+breath-hop*.7)*(.82+.18*bloom),(1-breath+hop)*(.82+.18*bloom))
-  const mode=f.k===WISP?'tail':f.k===BEG?'flap':f.k===BLOOM||f.k===IMP?'root':f.k===GNASH?'':'cloak'
-  const amt=f.k===BEG?10:f.k===WISP?5:f.k===BLOOM?(shut?2:7):f.k===IMP?3:f.k===KING?9:f.k===BRUTE||f.k===CAPTAIN?4:6
-  if(rush)for(const k of [2,1]){c.globalAlpha*=.3;c.imageSmoothingEnabled=false;c.drawImage(pixelSprite(im),-wd/2-18*k,-h/2,wd,h);c.globalAlpha/=.3}
-  warp(c,im,-wd/2,-h/2,wd,h,mode,f.k===BEG?t*(f.st===1?34:22)+f.e:t+f.e,rolling?0:amt)
-  c.restore()
-  // A Beggle flying off with coins shows what it took.
-  if(f.k===BEG&&f.st===2){c.fillStyle='#ffd24a';c.beginPath();c.arc(f.x,f.y+30,8,0,2*pi);c.fill();c.strokeStyle='#8a5a10';c.lineWidth=2;c.stroke()}
- }
+ // A red light before it strikes, a pale one while it stands open. The creature itself is drawn part by part in beasts.ts.
+ glow(c,f.x,f.y,r*2.3,threat(f)?'#ff3a4a77':isOpen(f)?'#ffe9a055':f.k===KING?'#ff4a9a40':'#7a5cff3a')
+ beast(c,f,t)
  if(f.k===KING&&f.st===1){
   c.save();c.strokeStyle='#ff9ac8';c.lineWidth=5;c.globalAlpha=.6+Math.sin(t*8)*.2;c.beginPath();c.arc(f.x,f.y,r*1.9,0,2*pi);c.stroke()
   c.fillStyle='#ff4a9a22';c.fill();c.restore()
@@ -268,7 +148,11 @@ function foe(c:Ctx,s:S,f:Foe,t:number){
  }
  if(f.k!==KING&&f.k!==CAPTAIN&&f.hp<f.max&&f.max>3){
   const top=f.y-lift[f.k]-tall[f.k]/2-12
-  c.fillStyle='#04071acc';c.fillRect(f.x-22,top,44,6);c.fillStyle='#ff7a8a';c.fillRect(f.x-21,top+1,42*Math.max(0,f.hp)/f.max,4)
+  // Its strength: a small bar in a dark frame, cut into quarters so a glance tells how much is left.
+  const wd=f.max>15?64:44,left=Math.round(f.x-wd/2),part=Math.max(0,f.hp)/f.max
+  c.fillStyle='#0c0818';c.fillRect(left-2,top-2,wd+4,10);c.fillStyle='#2a1a30';c.fillRect(left,top,wd,6)
+  c.fillStyle=part>.5?'#ff7a8a':part>.25?'#ff9a4a':'#ffd24a';c.fillRect(left,top,wd*part,6);c.fillStyle='#ffffff55';c.fillRect(left,top,wd*part,2)
+  c.fillStyle='#0c0818';for(let k=1;k<4;k++)c.fillRect(left+wd*k/4-1,top,2,6)
  }
 }
 function shot(c:Ctx,b:Shot,t:number){
@@ -321,7 +205,7 @@ function stall(c:Ctx,x:number,y:number,t:number){
  c.restore()
 }
 // Traps, barricades and things to find: spikes, fire vents, swinging blades, loose stones, crates, springs, hearts and wells.
-function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
+function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[],v:View,now:number){
  const w=world(s),see=(x:number)=>x>lo&&x<hi
  const slab=(x:number,y:number,wd:number,lip:string)=>{c.fillStyle=rock[2];c.fillRect(x+4,y+6,wd-8,12);c.fillStyle=rock[0];c.fillRect(x,y,wd,12);c.fillStyle=lip;c.fillRect(x,y,wd,5)}
  // Islands that slide, with the rail they run on, and ledges that fall away.
@@ -351,12 +235,37 @@ function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
   }else{c.strokeStyle='#c89a5a';c.lineWidth=3;c.beginPath();c.arc(px+9,py-24,8,0,2*pi);c.stroke()}
  })
  // Plates glow when someone stands on them.
- for(const [x,y] of w.plates){
+ for(const [x,y,,heavy] of w.plates){
   if(!see(x))continue
+  if(heavy){
+   // A heavy plate: an iron slab let into the ground, with the mark of the stone it waits for.
+   const on=w.blocks.some((b,j)=>b[1]===y&&s.blocks[j]<=x-18&&s.blocks[j]+b[2]>=x+18)
+   glow(c,x,y-4,on?90:60,on?'#8dffb066':'#ffd98a44')
+   c.fillStyle='#0a0f24';c.fillRect(x-56,y-8,112,10);c.fillStyle='#4a5068';c.fillRect(x-54,y-(on?3:6),108,on?3:6);c.fillStyle=on?'#8dffb0':'#ffd98a';c.fillRect(x-54,y-(on?3:6),108,2)
+   for(const side of [-1,1]){c.fillStyle=on?'#8dffb0':'#ffd98a';c.beginPath();c.moveTo(x+side*40,y-22);c.lineTo(x+side*26,y-22);c.lineTo(x+side*33,y-12);c.fill()}
+   continue
+  }
   const on=s.p.some(p=>!p.dead&&!p.away&&p.g&&Math.abs(p.x-x)<42&&Math.abs(p.y-y)<3)
   if(on)glow(c,x,y-6,70,'#8dffb066')
   c.fillStyle='#2a2440';c.fillRect(x-40,y-9,80,9);c.fillStyle=on?'#8dffb0':'#ffd98a';c.fillRect(x-34,y-(on?5:11),68,on?5:6)
  }
+ // Stones to push and pull: cut blocks with an iron ring on each side to take hold of.
+ w.blocks.forEach((b,j)=>{
+  const x=Math.round(s.blocks[j]),y=b[1]-b[3],wd=b[2],ht=b[3]
+  if(!see(x))return
+  c.fillStyle='#0a0f24';c.fillRect(x-3,y-3,wd+6,ht+3)
+  c.fillStyle='#8f8b80';c.fillRect(x,y,wd,ht)
+  c.fillStyle='#bcb8aa';c.fillRect(x,y,wd,9);c.fillRect(x,y,7,ht)
+  c.fillStyle='#625f57';c.fillRect(x+wd-8,y+9,8,ht-9);c.fillRect(x+7,y+ht-9,wd-7,9)
+  c.fillStyle='#747168';c.fillRect(x+18,y+20,wd-36,ht-40);c.fillStyle='#9d998d';c.fillRect(x+21,y+23,wd-42,ht-46)
+  // Arrows cut in its face show it slides both ways.
+  c.fillStyle='#55524b';for(const side of [-1,1]){c.beginPath();c.moveTo(x+wd/2+side*8,y+ht/2-9);c.lineTo(x+wd/2+side*20,y+ht/2);c.lineTo(x+wd/2+side*8,y+ht/2+9);c.fill()}
+  for(const side of [-1,1]){
+   const rx=side<0?x-2:x+wd+2
+   c.strokeStyle='#0a0f24';c.lineWidth=7;c.beginPath();c.arc(rx,y+ht*.42,8,0,2*pi);c.stroke();c.strokeStyle='#c9a55a';c.lineWidth=3;c.beginPath();c.arc(rx,y+ht*.42,8,0,2*pi);c.stroke()
+  }
+  c.fillStyle='#6fc24a';for(let k=0;k<5;k++)c.fillRect(x+6+k*19,y-3,9+(k*7)%6,4)
+ })
  // Dart boards on their rails.
  w.targets.forEach((tg,j)=>{
   if(!see(tg[0]))return
@@ -379,9 +288,7 @@ function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
   const x=batX(b,s.t)
   if(!see(x))continue
   const dir=Math.cos((s.t+b[4])/b[3]*6.283)<0?-1:1
-  const im=art.bat
-  if(im?.naturalWidth){const h=46,wd=h*im.naturalWidth/im.naturalHeight;c.save();c.translate(x,b[1]+Math.sin(t*7+b[4])*4);c.scale(dir,1);warp(c,im,-wd/2,-h/2,wd,h,'flap',t*26+b[4],8);c.restore()}
-  else{c.fillStyle='#1a2540';c.beginPath();c.arc(x,b[1],14,0,2*pi);c.fill()}
+  bat(c,x,b[1]+Math.sin(t*7+b[4])*4,t+b[4],dir)
  }
  for(const [x,y,left] of s.fires){
   if(!see(x))continue
@@ -425,7 +332,23 @@ function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
   if(!put(c,'crate',x+4,y,tile+6)||!put(c,'crate',x+4,y-tile,tile+6)){c.fillStyle='#6a4a2a';c.fillRect(x-CRATE[0]/2,y-CRATE[1],CRATE[0],CRATE[1])}
   if(s.crates[j]<hp){c.fillStyle='#04071acc';c.fillRect(x-30,y-CRATE[1]-16,60,7);c.fillStyle='#ffd98a';c.fillRect(x-29,y-CRATE[1]-15,58*s.crates[j]/hp,5)}
  })
- for(const [x,y] of w.pads)if(see(x)&&!put(c,'pad',x,y+3,44)){c.fillStyle='#c89a5a';c.fillRect(x-28,y-12,56,12)}
+ // Trampolines: a striped skin stretched on a frame. The skin dips under the feet and snaps back up.
+ w.pads.forEach(([x,y,power],j)=>{
+  if(!see(x))return
+  const big=power>22?1.25:1,age=(now-(v.sprung[j]||-9999))/1000,dip=age<.5?Math.sin(age*26)*Math.exp(-age*7)*12:0,wd=34*big
+  c.save();c.translate(x,y)
+  c.strokeStyle='#0a0f24';c.lineWidth=8;c.lineCap='round';for(const side of [-1,1]){c.beginPath();c.moveTo(side*wd*.72,-20*big);c.lineTo(side*wd,0);c.stroke()}
+  c.strokeStyle='#6d4728';c.lineWidth=4;for(const side of [-1,1]){c.beginPath();c.moveTo(side*wd*.72,-20*big);c.lineTo(side*wd,0);c.stroke()}
+  // Springs under the skin.
+  c.strokeStyle='#aeb6c8';c.lineWidth=2;for(const sx of [-wd*.4,0,wd*.4]){c.beginPath();for(let q=0;q<=6;q++)c.lineTo(sx+(q%2?4:-4),-2-q*(16*big-dip)/6);c.stroke()}
+  c.fillStyle='#0a0f24';c.beginPath();c.moveTo(-wd-4,-24*big);c.quadraticCurveTo(0,-24*big+dip*2+8,wd+4,-24*big);c.lineTo(wd+4,-15*big);c.quadraticCurveTo(0,-15*big+dip*2+8,-wd-4,-15*big);c.fill()
+  for(let k=0;k<6;k++){
+   const a=-wd+k*wd/3,b=a+wd/3,ya=(u:number)=>-22*big+(1-u*u)*(dip*2+6)
+   c.fillStyle=k%2?'#fff1cb':'#e0483e';c.beginPath();c.moveTo(a,ya(a/wd));c.lineTo(b,ya(b/wd));c.lineTo(b,ya(b/wd)+6);c.lineTo(a,ya(a/wd)+6);c.fill()
+  }
+  if(age<.35){c.globalAlpha=1-age/.35;c.strokeStyle='#fff6c8';c.lineWidth=3;for(const side of [-1,0,1]){c.beginPath();c.moveTo(side*wd*.8,-34-age*90);c.lineTo(side*wd*.8,-52-age*150);c.stroke()}}
+  c.restore()
+ })
  w.gems.forEach(([x,y],j)=>{
   if(!see(x)||s.gems[j])return
   const bob=Math.sin(t*3+x)*6
@@ -433,9 +356,9 @@ function traps(c:Ctx,s:S,t:number,lo:number,hi:number,rock:string[]){
   if(!put(c,'heart',x,y+24+bob,48))heart(c,x,y+bob,true)
  })
 }
-function props(c:Ctx,s:S,t:number,rock:string[]){
+function props(c:Ctx,s:S,t:number,rock:string[],v:View,now:number){
  const w=world(s),lo=s.cam-200,hi=s.cam+1480
- traps(c,s,t,lo,hi,rock)
+ traps(c,s,t,lo,hi,rock,v,now)
  // The camp at the end: a fire and a banner.
  if(w.exit>lo&&w.exit<hi){
   const x=w.exit,y=w.exitY
@@ -445,6 +368,24 @@ function props(c:Ctx,s:S,t:number,rock:string[]){
   for(let k=0;k<3;k++){const f=(t*1.6+k*.33)%1;c.fillStyle=k?'#ff8a3a':'#ffe27a';c.beginPath();c.ellipse(x+Math.sin(t*5+k*2)*6,y-12-f*34,12*(1-f),18*(1-f),0,0,2*pi);c.fill()}
  }
  if(w.shop>lo&&w.shop<hi)stall(c,w.shop,w.shopY,t)
+ if(w.spawn[0]>lo-200&&w.spawn[0]<hi+200){
+  const x=w.spawn[0]-74,y=w.spawn[1]
+  if(s.lv){
+   // Every stage after the first begins at the camp where the last one ended: the fire has burnt down and the banner still stands.
+   c.fillStyle='#3a2416';c.fillRect(x-26,y-8,52,8);c.fillRect(x-70,y-150,6,150);c.fillStyle='#55524b';c.fillRect(x-18,y-12,36,5)
+   c.fillStyle='#ffd98a';c.beginPath();c.moveTo(x-64,y-150);c.lineTo(x-14+Math.sin(t*3)*5,y-132);c.lineTo(x-64,y-112);c.fill()
+   glow(c,x,y-8,40,'#ff7a3a33');c.fillStyle='#ff7a3a';c.fillRect(x-8,y-11,4,3);c.fillRect(x+5,y-10,3,3)
+   for(let k=0;k<3;k++){const f=(t*.5+k/3)%1;c.fillStyle='#c9d3e6';c.globalAlpha=(1-f)*.35;c.beginPath();c.arc(x+Math.sin(t+k*2+f*4)*8,y-14-f*70,5+f*9,0,2*pi);c.fill()}
+   c.globalAlpha=1
+  }else{
+   // The road begins at a signpost that points up the mountain.
+   const sx=x+250
+   c.fillStyle='#0a0f24';c.fillRect(sx-5,y-74,10,74);c.fillStyle='#6d4728';c.fillRect(sx-3,y-72,6,72)
+   c.fillStyle='#0a0f24';c.beginPath();c.moveTo(sx-40,y-74);c.lineTo(sx+32,y-74);c.lineTo(sx+48,y-58);c.lineTo(sx+32,y-42);c.lineTo(sx-40,y-42);c.fill()
+   c.fillStyle='#c9a06a';c.beginPath();c.moveTo(sx-37,y-71);c.lineTo(sx+31,y-71);c.lineTo(sx+43,y-58);c.lineTo(sx+31,y-45);c.lineTo(sx-37,y-45);c.fill()
+   c.fillStyle='#4d301a';c.font='900 10px "Space Grotesk Variable",sans-serif';c.textAlign='center';c.fillText('HOLLOWHORN',sx-2,y-54)
+  }
+ }
  w.levers.forEach(([x,y],j)=>{
   if(x<lo||x>hi)return
   c.fillStyle='#3a3246';c.fillRect(x-18,y-10,36,10)
@@ -524,6 +465,11 @@ function motes(c:Ctx,v:View,back:boolean,t:number){
   if(k.k===1){c.beginPath();c.arc(k.x,k.y,k.r,0,2*pi);c.fill();c.globalAlpha*=.26;c.beginPath();c.arc(k.x,k.y,k.r*2.8,0,2*pi);c.fill()}
   else if(k.k===2){c.strokeStyle=k.col;c.lineWidth=k.r;c.beginPath();c.moveTo(k.x,k.y);c.lineTo(k.x-k.vx*2.6,k.y-k.vy*2.6);c.stroke()}
   else if(k.k===3){const sway=Math.sin(t*2.2+k.life)*6;c.fillRect(k.x+sway-k.r/2,k.y-k.r/2,k.r,k.r*.7)}
+  else if(k.k===4){
+   // A butterfly: two wings that open and shut, on a path that wanders.
+   const flap=Math.abs(Math.sin(t*13+k.life)),x=Math.round(k.x+Math.sin(t*1.3+k.life)*14),y=Math.round(k.y+Math.sin(t*2.9+k.life)*9),wd=Math.max(1,Math.round(k.r*flap))
+   c.fillRect(x-wd,y-k.r,wd,k.r+2);c.fillRect(x+1,y-k.r,wd,k.r+2);c.fillStyle='#2a1a10';c.fillRect(x,y-k.r+1,1,k.r+1)
+  }
   else c.fillRect(k.x-k.r/2,k.y-k.r/2,k.r,k.r)
  }
  c.globalAlpha=1
@@ -542,6 +488,8 @@ export function heightOf(lv:number,y:number){
  if(!climbed){climbed=[0];for(let k=0;k<STAGES-1;k++){const w=build(k,1,0);climbed.push(climbed[k]+(w.spawn[1]-w.exitY)/4)}}
  return Math.max(0,Math.round(climbed[lv]+(600-y)/4))
 }
+// Old cut stone, grey under the moon and mossy along its top.
+const RUIN=['#4a5474','#5f9a78','#2a3250']
 // Tile only the visible section so long Story levels stay inexpensive to draw.
 function stone(c:Ctx,x:number,y:number,width:number,height:number,rock:string[],cam:number,cy:number){
  const [body,lip,dark]=rock
@@ -575,12 +523,85 @@ function stone(c:Ctx,x:number,y:number,width:number,height:number,rock:string[],
  }
  c.restore()
 }
+let shade:HTMLCanvasElement|null=null
+// Where the daylight does not reach, the screen is black except round whatever gives light. Champions of fire burn with their own,
+// champions of water carry a candle, and both reach the same distance. Foes, coins and the things that matter on the road glow a little,
+// so nothing strikes out of pure black.
+function darkness(c:Ctx,s:S,w:World,cam:number,cy:number,t:number){
+ if(!w.darks.some(([x0,x1,y0,y1])=>x1>cam&&x0<cam+1280&&y1>cy&&y0<cy+720))return
+ shade??=Object.assign(document.createElement('canvas'),{width:640,height:360})
+ const d=shade.getContext('2d')!
+ d.setTransform(1,0,0,1,0,0);d.globalCompositeOperation='source-over';d.clearRect(0,0,640,360)
+ d.setTransform(.5,0,0,.5,-cam/2,-cy/2)
+ const ink=(a:number)=>'rgba(3,4,12,'+a+')'
+ for(const [x0,x1,y0,y1,a] of w.darks){
+  // The dark thins out towards each mouth of a tunnel, where daylight leaks in.
+  const l=Math.max(x0,cam-400),r=Math.min(x1,cam+1680),g=d.createLinearGradient(x0,0,x1,0),edge=Math.min(.45,260/(x1-x0))
+  g.addColorStop(0,ink(0));g.addColorStop(edge,ink(a));g.addColorStop(1-edge,ink(a));g.addColorStop(1,ink(0))
+  // The rock over and under a tunnel is as dark as the tunnel itself, and the dark thins towards the grass on the hill above.
+  const top=Math.max(y0-60,cy-40),bot=Math.min(y1+900,cy+760)
+  d.fillStyle=g;if(bot>top)d.fillRect(l,top,r-l,bot-top)
+  for(let q=0;q<5;q++){d.globalAlpha=1-(q+1)/6;d.fillRect(l,y0-60-(q+1)*28,r-l,28)}
+  d.globalAlpha=1
+ }
+ d.globalCompositeOperation='destination-out'
+ const lamp=(x:number,y:number,r:number,power=1)=>{
+  if(x<cam-r||x>cam+1280+r||y<cy-r||y>cy+720+r)return
+  const g=d.createRadialGradient(x,y,r*.08,x,y,r);g.addColorStop(0,'rgba(0,0,0,'+power+')');g.addColorStop(.55,'rgba(0,0,0,'+power*.78+')');g.addColorStop(1,'rgba(0,0,0,0)')
+  d.fillStyle=g;d.fillRect(x-r,y-r,2*r,2*r)
+ }
+ const lit:number[][]=[],far=w.cave?1.45:1
+ s.p.forEach((p,i)=>{
+  if(p.dead||p.away)return
+  const fire=heroWho[p.h][0]===0,flick=Math.sin(t*19+i*2)*4+Math.sin(t*7.3+i)*5
+  // Under the mountain, where the whole stage is dark, every light carries further.
+  if(fire){lamp(p.x,p.y-30,(238+flick*.6)*far);lit.push([p.x,p.y-30,150,0])}
+  else{lamp(p.x-p.f*13,p.y-42,(232+flick)*far);lit.push([p.x-p.f*13,p.y-42,120,1])}
+ })
+ for(const f of s.foes)if(f.born<30)lamp(f.x,f.y,radius(f.k)*2+26,.6)
+ for(const b of s.shots)lamp(b.x,b.y,50,.75)
+ for(const [x,y] of s.fires)lamp(x,y-12,120,.9)
+ for(const [x,y,ph] of w.jets)lamp(x,y-60,(s.t+ph)%JET[0]<JET[1]?170:46,.85)
+ for(const k of s.coins)if(k.x>cam-30&&k.x<cam+1310)lamp(k.x,k.y,24,.55)
+ w.gems.forEach(([x,y],j)=>{if(!s.gems[j])lamp(x,y,60,.8)})
+ w.keys.forEach(([x,y],j)=>{if(!s.keys[j])lamp(x,y,70,.8)})
+ for(const [x,y] of w.plates)lamp(x,y-8,64,.6)
+ for(const [x,y] of w.pads)lamp(x,y-16,50,.5)
+ for(const [x,y] of w.levers)lamp(x,y-30,50,.5)
+ w.blocks.forEach((b,j)=>lamp(s.blocks[j]+b[2]/2,b[1]-b[3]/2,70,.34))
+ w.drops.forEach((k,j)=>{if(s.drops[j]>0)lamp(k[0],dropY(k,s.drops[j])+30,80,.8)})
+ w.gates.forEach((g,j)=>{if(s.gates[j]<60)lamp(g.x+20,g.y1-150,g.need?70:90,.5)})
+ w.runes.forEach((g,j)=>g.stones.forEach(([x,y],k)=>lamp(x,y-36,s.runes[j][k]?90:44,.7)))
+ w.targets.forEach(tg=>lamp(tg[0],targetY(tg,s.t),40,.5))
+ for(const b of w.bats)lamp(batX(b,s.t),b[1],34,.5)
+ for(const m of w.movers)lamp(moverX(m,s.t)+m[2]/2,moverY(m,s.t)+6,60,.4)
+ lamp(w.exit,w.exitY-40,300);if(w.shop!==-1)lamp(w.shop,w.shopY-80,270)
+ c.save();c.imageSmoothingEnabled=true;c.drawImage(shade,0,0,1280,720)
+ // The colour of each light: fire is orange, a candle is pale gold.
+ c.globalCompositeOperation='lighter'
+ for(const [x,y,r,candle] of lit){
+  if(!inDark(w,x,y))continue
+  const g=c.createRadialGradient(x-cam,y-cy,0,x-cam,y-cy,r);g.addColorStop(0,candle?'#ffd98a2a':'#ff8a3a30');g.addColorStop(1,'#ff8a3a00');c.fillStyle=g;c.fillRect(x-cam-r,y-cy-r,2*r,2*r)
+ }
+ c.restore()
+}
+// The creatures the opening borrows: the Hollow King and a Ren, each standing on a point at a given height.
+const cast:Cast={
+ king:(c,x,y,tall,t)=>figure(c,KING,x,y,tall,t),
+ ren:(c,x,y,tall,t,flip,st=0)=>figure(c,REN,x,y+Math.sin(t*3)*4,tall,t,flip,st),
+ brute:(c,x,y,tall,t,flip,st,hit)=>figure(c,BRUTE,x,y,tall,t,flip,st,hit)}
+const SKIP='Jump or attack: skip'
 export function drawQuest(c:Ctx,s:S,v:View,now:number){
  const t=now/1000,st=stages[s.lv],w=world(s),cam=Math.round(s.cam),cy=Math.round(v.cy)
+ // A new climb opens with the scene of the night she was taken: a film of its own, with nothing of the road in it.
+ if(s.scene){film(c,s,t,cast,v.lead,v.use);return}
+ // The opening of the first stage: the road itself, with Morrath on it carrying her off.
+ const opening=scene(s)
  c.setTransform(1,0,0,1,0,0);c.imageSmoothingEnabled=false
  c.fillStyle='#060a18';c.fillRect(0,0,1280,720)
- const [src,top,part]=files[st.bg],im=art[src]
- if(im?.naturalWidth){
+ const [src,top,part]=files[st.bg]||['',0,1],im=art[src]
+ if(st.meadow)nightSky(c,cam,cy,t)
+ else if(im?.naturalWidth){
   // The painting is wider than the screen and slides slowly as the party walks.
   const sh=im.naturalHeight*part
   const scale=Math.max(1640/im.naturalWidth,800/sh)
@@ -589,8 +610,19 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   const backgroundY=(720-dh)/2-Math.max(-24,Math.min(24,cy*.04))
   c.drawImage(im,0,im.naturalHeight*top,im.naturalWidth,sh,-room*offset,backgroundY,dw,dh)
  }
- c.save();c.globalAlpha=s.lv===5?.8:.62;c.fillStyle=st.tint;c.fillRect(0,0,1280,720);c.restore()
- const shade=c.createLinearGradient(0,380,0,720);shade.addColorStop(0,'#04071800');shade.addColorStop(1,'#04071877');c.fillStyle=shade;c.fillRect(0,380,1280,340)
+ if(!st.meadow){
+  c.save();c.globalAlpha=s.lv===5?.8:.62;c.fillStyle=st.tint;c.fillRect(0,0,1280,720);c.restore()
+  const shade=c.createLinearGradient(0,380,0,720);shade.addColorStop(0,'#04071800');shade.addColorStop(1,'#04071877');c.fillStyle=shade;c.fillRect(0,380,1280,340)
+ }
+ if(s.lv===STAGES-1){
+  // The whole climb is one night, and it ends here. The sky pales from the east as the last fight goes on, and the sun comes up as Morrath falls:
+  // he and his Rens cannot bear its light.
+  const king=s.foes.find(f=>f.k===KING),want=s.stage===3?1:king?.2+.65*(1-Math.max(0,king.hp)/king.max):s.enc>=w.encs.length?1:.06+.06*s.enc
+  v.dawn+=(want-v.dawn)*.02
+  const d=v.dawn,g=c.createLinearGradient(0,720,0,60)
+  g.addColorStop(0,'rgba(255,146,72,'+d*.6+')');g.addColorStop(.45,'rgba(255,196,150,'+d*.3+')');g.addColorStop(1,'rgba(130,170,255,'+d*.14+')');c.fillStyle=g;c.fillRect(0,0,1280,720)
+  if(d>.45){const up=(d-.45)/.55,sy=640-up*300;glow(c,1040,sy,260+up*240,'#ffd98a66');glow(c,1040,sy,90+up*60,'#fff6c8ee');c.fillStyle='#fff6e0';c.beginPath();c.arc(1040,sy,34+up*14,0,2*pi);c.fill()}
+ }else v.dawn=0
  c.save()
  if(v.shake>0)c.translate(Math.sin(now/13)*v.shake,Math.cos(now/17)*v.shake)
  c.translate(-cam,-cy)
@@ -601,7 +633,7 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   const l=Math.max(x0,cam-8),r=Math.min(x0+wd,cam+1288),top=Math.max(y,cy-8)
   if(l>=r||top>=cy+728)continue
   // It is rock in shadow, not a blank wall: the painting behind still shows through, darkly, and courses of stone run across it.
-  c.globalAlpha=w.cave?.94:.8;c.fillStyle=st.rock[2];c.fillRect(l,top,r-l,cy+728-top);c.globalAlpha=1
+  c.globalAlpha=st.meadow?1:w.cave?.94:.8;c.fillStyle=st.rock[2];c.fillRect(l,top,r-l,cy+728-top);c.globalAlpha=1
   c.fillStyle='#00000044';c.fillRect(l,top,r-l,Math.min(30,cy+728-top))
   for(let yy=Math.ceil((top-y)/72)*72+y;yy<cy+728;yy+=72){
    const odd=Math.round((yy-y)/72)%2
@@ -613,13 +645,18 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
    }
   }
  }
- for(const [x0,y,wd,ht] of w.solids){
-  stone(c,x0,y,wd,ht,st.rock,cam,cy)
+ // In the meadows the road is soil under turf, and only what was built is stone.
+ const cut=st.meadow?RUIN:st.rock
+ for(const [x0,y,wd,ht,,kind] of w.solids){
+  if(st.meadow&&kind!==1)earth(c,x0,y,wd,ht,cam,cy,!kind)
+  else stone(c,x0,y,wd,ht,cut,cam,cy)
  }
  for(const [x,y,wd] of w.ledges){
-  stone(c,x,y,wd,18,st.rock,cam,cy)
+  stone(c,x,y,wd,18,cut,cam,cy)
  }
- props(c,s,t,st.rock)
+ const feet=s.p.filter(p=>!p.dead&&!p.away&&p.g).map(p=>[p.x,p.y,p.vx])
+ if(st.meadow)flora(c,w,cam,cy,t,false,feet)
+ props(c,s,t,st.rock,v,now)
  motes(c,v,true,t)
  for(const coin of s.coins){
   if(coin.x<cam-20||coin.x>cam+1300)continue
@@ -627,7 +664,9 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   c.fillStyle='#ffd24a';c.beginPath();c.ellipse(coin.x,coin.y,2+9*spin,11,0,0,2*pi);c.fill();c.strokeStyle='#8a5a10';c.lineWidth=2;c.stroke()
   c.fillStyle='#fff6c8';c.fillRect(coin.x-2*spin,coin.y-6,3*spin,5)
  }
+ for(const g of v.gone)if(g.k!==TRAITOR)fading(c,g.k,g.x,g.y,g.dir,t,Math.min(1,g.age/380))
  for(const f of s.foes)if(f.x>cam-160&&f.x<cam+1440)foe(c,s,f,t)
+ if(opening)carried(c,s,opening[1],t,w.spawn,cast)
  s.p.forEach((p,i)=>{
   if(p.away)return
   const col=heroTint[p.h]
@@ -656,7 +695,7 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   // A lost heart is seen by comparing with the last frame, so the flinch plays for a hit and not for the safe moments after a restart.
   if(p.hp<(hearts[i]??p.hp))struck[i]=now
   hearts[i]=p.hp
-  const running=p.g&&Math.abs(p.vx)>.6,blow=p.sw>0?1-p.sw/10:0,strike=Math.sin(blow*pi),flinch=Math.max(0,1-(now-(struck[i]||-9999))/340),heavy=p.sw>0&&now-(v.swung[i]||-9999)<260,bounce=Math.max(0,1-(now-(v.recoil[i]||-9999))/220)
+  const running=p.g&&Math.abs(p.vx)>.6,blow=p.sw>0?1-p.sw/10:0,strike=Math.sin(blow*pi),dim=inDark(w,p.x,p.y),flinch=Math.max(0,1-(now-(struck[i]||-9999))/340),heavy=p.sw>0&&now-(v.swung[i]||-9999)<260,bounce=Math.max(0,1-(now-(v.recoil[i]||-9999))/220)
   // A long drop lands harder than a hop: a deeper squash, more dust and a small thump of the screen.
   if(!p.g)fell[i]=Math.max(p.vy,0)
   if(p.g&&wasUp[i]){landed[i]=now;weight[i]=Math.min(1,(fell[i]||0)/14);puff(v,p.x,p.y,4+Math.round(weight[i]*10));if(weight[i]>.95)v.shake=Math.max(v.shake,2.5)}
@@ -674,21 +713,13 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
    c.globalAlpha=1;const fl=c.createLinearGradient(-150,0,10,0);fl.addColorStop(0,'#ff6a2a00');fl.addColorStop(1,'#ffd98acc');c.fillStyle=fl;c.fillRect(-150,-46,160,34)
   }
   if(flinch>.7)c.filter='brightness(2.4) saturate(.4)'
-  hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{dx:running||dashing?1:0,ground:p.g,v:dashing?0:p.vy,
-   lean:(dashing?.5:0)+strike*(heavy?.36:.2)-flinch*.42-bounce*.3,push:strike*(heavy?13:7)-flinch*6-bounce*7,spin:rolling?(1-p.roll/14)*6.283:0,
-   sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.1)})
+  // The weapon is in the hand through the whole blow: the strike, then the way back to where it is carried.
+  const total=Math.round(kits[p.h].cd*(p.quick?.72:1)),age=p.sw>0?10-p.sw:p.cd>0?total-p.cd:-1
+  armed(c,p.h,t+i,{dx:running||dashing?1:0,ground:p.g,v:dashing?0:p.vy,
+   lean:(dashing?.5:0)+strike*(heavy?.36:.2)-flinch*.42-bounce*.3+(p.pp===1?.2:p.pp===2?-.16:0),push:strike*(heavy?13:7)-flinch*6-bounce*7,spin:rolling?(1-p.roll/14)*6.283:0,
+   sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.1)},rolling?null:{age,total,combo:p.combo,heavy:age>=0&&p.combo===0,light:dim&&heroWho[p.h][0]===1,push:p.pp})
   c.filter='none'
-  if(!rolling)weapon(c,kits[p.h].kind,blow,t+i,col)
   c.restore()
-  if(p.sw>0){
-   const kit=kits[p.h],a=(1-p.sw/10)*2.2-1.1,heavy=kit.kind===1
-   c.save();c.translate(p.x,p.y-30);c.scale(p.f,1);const third=now-(v.swung[i]||-9999)<260
-   if(third)c.scale(1.28,1.28)
-   c.strokeStyle=third?'#fff1cb':heavy?'#ffe2a0':col;c.lineWidth=(heavy?8:kit.kind===0?4:5)+(third?4:0);c.lineCap='round';c.globalAlpha=p.sw/10*.9
-   c.beginPath();c.arc(0,0,kit.reach*.78,a-(heavy?1:.75),a);c.stroke()
-   if(kit.kind===0){c.beginPath();c.arc(0,0,kit.reach*.55,-a-.6,-a);c.stroke()}
-   c.restore()
-  }
   if(p.whirl>0){
    // Blade storm: four blades circling at arm's length.
    c.save();c.translate(p.x,p.y-30);c.globalAlpha=Math.min(1,p.whirl/14)
@@ -700,6 +731,7 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   c.fillStyle='#04071acc';const label=v.names[i]||heroName[p.h],lw=c.measureText(label).width+14;c.fillRect(p.x-lw/2,p.y-98,lw,20)
   c.fillStyle=col;c.fillText(label,p.x,p.y-83)
  })
+ if(st.meadow)flora(c,w,cam,cy,t,true,feet)
  for(const b of s.shots)if(b.x>cam-40&&b.x<cam+1320){
   // What falls from above marks the ground it will strike.
   if(b.k===11){const gy=under(w,b.x,b.y),near=Math.max(.15,Math.min(1,1-(gy-b.y)/680));if(gy<9000){c.globalAlpha=.3+.6*near;c.strokeStyle='#ff4a5a';c.lineWidth=3;c.beginPath();c.ellipse(b.x,gy-3,12+16*near,5+3*near,0,0,2*pi);c.stroke();c.fillStyle='#ff4a5a44';c.fill();c.globalAlpha=1}}
@@ -729,10 +761,8 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
  }
  c.globalAlpha=1
  c.restore()
- if(w.cave){
-  // In the cave the light reaches only so far.
-  const dark=c.createRadialGradient(640,400,220,640,400,760);dark.addColorStop(0,'#02030a00');dark.addColorStop(1,'#02030ae6');c.fillStyle=dark;c.fillRect(0,0,1280,720)
- }
+ if(opening){bars(c,opening[1],SKIP);return}
+ if(w.darks.length)darkness(c,s,w,cam,cy,t)
  if(v.sting.age<520){
   // The edge of the screen burns on the side the blow came from. Both sides when it had none.
   const a=Math.round((1-v.sting.age/520)*170).toString(16).padStart(2,'0')
@@ -788,12 +818,20 @@ function hud(c:Ctx,s:S,v:View,now:number){
   c.font='600 16px "Outfit Variable",sans-serif';c.fillStyle='#fff6e0';c.fillText(v.blame.tip,52,y+43)
   c.globalAlpha=1
  }
- c.textAlign='right';c.font='700 16px "Space Grotesk Variable",sans-serif';c.fillStyle='#fff1cbcc'
- c.fillText('Stage '+(s.lv+1)+' of '+STAGES+'  ·  '+st.name,1264,30)
+ // Dark ink behind the words in the corner, so they read against a bright sky as well as a dark one.
+ c.textAlign='right';c.font='700 16px "Space Grotesk Variable",sans-serif';c.lineJoin='round';c.strokeStyle='#04071acc';c.lineWidth=4;c.fillStyle='#fff1cb'
+ // The hour is part of the name: the night runs out as the stages go by.
+ const where='Stage '+(s.lv+1)+' of '+STAGES+'  ·  '+st.name+'  ·  '+hours[s.lv]
+ c.strokeText(where,1264,30);c.fillText(where,1264,30)
+ {
+  // Three marks for how hard the mountain is pressing: one for a fair fight, three for a hard one.
+  const left=1264-c.measureText(where).width-22,lit=s.heat<.34?1:s.heat<.67?2:3
+  for(let k=0;k<3;k++){const x=left-k*13;c.fillStyle='#04071acc';c.beginPath();c.moveTo(x,17);c.lineTo(x+7,25);c.lineTo(x,33);c.lineTo(x-7,25);c.fill();c.fillStyle=2-k<lit?(lit>2?'#ff5a4a':lit>1?'#ff9a4a':'#ffd98a'):'#46536e';c.beginPath();c.moveTo(x,20);c.lineTo(x+4.5,25);c.lineTo(x,30);c.lineTo(x-4.5,25);c.fill()}
+ }
  {
   // The height gauge: the road of this stage from its lowest ground to the camp, with the party on it.
   const [hi,lo]=span(s),x=1254,y0=70,y1=236,at=(y:number)=>y1-(y1-y0)*Math.max(0,Math.min(1,(lo-y)/Math.max(1,lo-hi)))
-  c.fillStyle='#fff1cb99';c.font='700 14px "Space Grotesk Variable",sans-serif';c.fillText(v.height.toLocaleString('en')+' m',1264,52)
+  c.fillStyle='#fff1cb';c.font='700 14px "Space Grotesk Variable",sans-serif';c.strokeText(v.height.toLocaleString('en')+' m',1264,52);c.fillText(v.height.toLocaleString('en')+' m',1264,52)
   c.fillStyle='#04071a99';c.beginPath();c.roundRect(x-7,y0-12,14,y1-y0+24,7);c.fill()
   c.fillStyle='#5a6a8a';c.fillRect(x-1,y0,2,y1-y0)
   c.fillStyle='#ffd98a';c.beginPath();c.moveTo(x-1,y0-8);c.lineTo(x-12,y0-4);c.lineTo(x-1,y0);c.fill();c.fillRect(x-1,y0-8,2,10)

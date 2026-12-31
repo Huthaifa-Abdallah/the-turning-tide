@@ -3,7 +3,7 @@ import {WebSocket,WebSocketServer} from 'ws'
 import {randomBytes,randomInt} from 'node:crypto'
 import type {IncomingMessage} from 'node:http'
 import type {Duplex} from 'node:stream'
-import {create,tick,advance,buy,STAGES,type S} from './sim.ts'
+import {create,tick,advance,buy,prologue,STAGES,type S} from './sim.ts'
 import {goods} from './story.ts'
 type Seat={token:string,ws:WebSocket|null,name:string,pick:number,ready:boolean,mask:number,seen:number}
 // lv is the stage the host chose to start on.
@@ -87,7 +87,10 @@ wss.on('connection',ws=>{
    else if(msg.type==='ready'&&q.pick>=0){q.ready=!q.ready;tell(r)}
    else if(msg.type==='stage'&&i===0&&Number.isInteger(msg.lv)&&msg.lv>=0&&msg.lv<STAGES){r.lv=msg.lv;tell(r)}
    else if(msg.type==='start'&&i===0&&r.seats.every(o=>o.ready&&o.pick>=0)){
-    r.s=create(r.seats.map(o=>o.pick),randomInt(1,2**31),r.lv);tell(r);snapshot(r)
+    r.s=create(r.seats.map(o=>o.pick),randomInt(1,2**31),r.lv)
+    // A climb from the valley opens with the scene of the night she was taken. The host, in the first seat, clicks it on for everyone.
+    if(!r.lv)prologue(r.s)
+    tell(r);snapshot(r)
    }
    return
   }

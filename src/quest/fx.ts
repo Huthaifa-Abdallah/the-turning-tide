@@ -27,8 +27,9 @@ export function spray(v:View,x:number,y:number,o:Spray,motion=true){
 }
 // One piece of weather for each stage, born somewhere on or just off the screen.
 const sky:((cam:number,cy:number)=>Spark)[]=[
- // The Quiet Road: fireflies over the valley's edge.
- (cam,cy)=>({x:cam+R()*1280,y:cy+180+R()*480,vx:(R()-.5)*.6,vy:(R()-.5)*.4,t:0,life:170+R()*130,col:'#d8ffb0',r:2.2,k:1,g:0,back:true,a:.7}),
+ // The Quiet Road by moonlight: fireflies over the grass, and now and then a pale moth.
+ (cam,cy)=>R()<.12?{x:cam+R()*1280,y:cy+250+R()*230,vx:(R()-.5)*.9,vy:(R()-.5)*.3,t:0,life:420+R()*300,col:'#dfe9ff',r:5,k:4,g:0,back:true,a:.8}
+  :{x:cam+R()*1280,y:cy+180+R()*440,vx:(R()-.5)*.6,vy:(R()-.5)*.4,t:0,life:170+R()*130,col:'#d8ffb0',r:2.2,k:1,g:0,back:true,a:.75},
  // Lantern Woods: leaves coming down, and now and then a mote of lantern light going up.
  (cam,cy)=>R()<.24?{x:cam+R()*1280,y:cy+300+R()*400,vx:(R()-.5)*.3,vy:-.35-R()*.3,t:0,life:260,col:'#ffd98a',r:2,k:1,g:0,back:true,a:.7}
   :{x:cam+R()*1500,y:cy-12,vx:-.5-R()*.7,vy:.8+R()*.7,t:0,life:540,col:['#8fd08a','#c8e08a','#e0a84a'][Math.floor(R()*3)],r:6,k:3,g:0,back:true,a:.7},
