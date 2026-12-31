@@ -286,3 +286,104 @@ body.battling .stage > canvas {
 .ar-guide summary:focus-visible {
   outline: 2px solid #ffda83;
 }
+.ar-power {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #cfe0ff;
+}
+.ar-power b {
+  color: #ffdf9b;
+  margin-right: 4px;
+}
+#panel.arena-panel h2:has(+ .ar-podium) {
+  text-align: center;
+}
+.ar-podium {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+.ar-step {
+  width: min(170px, 30%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: ar-rise 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+.ar-step .portrait {
+  width: 74px;
+  border: 3px solid var(--marker);
+  border-radius: 14px;
+}
+.ar-step strong {
+  color: var(--marker);
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+.ar-step span {
+  width: 100%;
+  border-radius: 10px 10px 0 0;
+  border-top: 4px solid var(--marker);
+  background: linear-gradient(#263a63, #131f3d);
+  font-weight: 750;
+  font-size: 24px;
+  padding-top: 6px;
+}
+.ar-step.s1 {
+  animation-delay: 0.5s;
+}
+.ar-step.s1 .portrait {
+  width: 98px;
+}
+.ar-step.s1 span {
+  height: 82px;
+  font-size: 34px;
+}
+.ar-step.s2 {
+  animation-delay: 0.25s;
+}
+.ar-step.s2 span {
+  height: 58px;
+}
+.ar-step.s3 span {
+  height: 42px;
+}
+.ar-awards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ar-awards > div {
+  border: 1px solid var(--marker);
+  border-radius: 11px;
+  background: #0c142dd9;
+  padding: 7px 14px;
+  text-align: center;
+  color: var(--marker);
+}
+.ar-awards b,
+.ar-awards small {
+  display: block;
+}
+.ar-awards b {
+  color: #ffdf9b;
+}
+@keyframes ar-rise {
+  from {
+    transform: translateY(50px);
+    opacity: 0;
+  }
+}
+body.still .ar-step {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ar-step {
+    animation: none;
+  }
+}

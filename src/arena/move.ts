@@ -60,6 +60,12 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[]) {
   p.x = clamp(x + p.dx + step, 15, 1265)
   for (const b of blocks) {
     if (!b.w || !solid(b) || p.y <= b.y || p.y - 43 >= b.y + b.h) continue
+    const crossed = (x + 14 <= b.x && p.x + 14 > b.x) || (x - 14 >= b.x + b.w && p.x - 14 < b.x + b.w)
+    // A foot that just misses the top of a solid edge is lifted onto it instead of stopping dead.
+    if (crossed && p.y - b.y <= 6 && p.dy >= 0) {
+      p.y = b.y
+      continue
+    }
     if (x + 14 <= b.x && p.x + 14 > b.x) {
       p.x = b.x - 14
       p.dx = p.dash = 0
@@ -88,6 +94,14 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[]) {
       p.air = true
       p.grace = 6
     } else if (solid(b) && y - 43 >= b.y + b.h && p.y - 43 < b.y + b.h) {
+      // Clipping a corner by a few pixels slides past it rather than ending the jump.
+      const left = p.x + 14 - b.x,
+        right = b.x + b.w - (p.x - 14)
+      const shift = left <= 6 ? -left : right <= 6 ? right : 0
+      if (shift && !blocks.some((a) => a !== b && a.w && solid(a) && p.x + shift + 14 > a.x && p.x + shift - 14 < a.x + a.w && p.y > a.y && p.y - 43 < a.y + a.h)) {
+        p.x += shift
+        continue
+      }
       p.y = b.y + b.h + 43
       p.dy = 0
     }

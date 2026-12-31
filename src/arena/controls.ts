@@ -1,8 +1,13 @@
 import { held, taps, mask, owner, pads, padMask, release, stick } from '../input.ts'
-import { DASH, FIRE, TAKE, RELOAD, DROP, FALLBACK, L, R, type Match, type Player } from './model.ts'
+import { ABILITY, DASH, FIRE, TAKE, RELOAD, DROP, FALLBACK, L, R, type Match, type Player } from './model.ts'
 import { el } from './lobby.ts'
 
-export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle: () => void) {
+export function controls(
+  canvas: HTMLCanvasElement,
+  active: () => boolean,
+  cycle: () => void,
+  world: (at: number[]) => number[],
+) {
   let cursor: number[] | null = null,
     shoot = false,
     tap = false,
@@ -10,9 +15,14 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
     padCycle = false,
     usingPad = false,
     blocked = true
+  // The right mouse button is the courier ability unless the player bound it to something else.
+  let power = false
+  canvas.addEventListener('contextmenu', (e) => {
+    if (active()) e.preventDefault()
+  })
   const open = () => active() && !(el('panel') as HTMLDialogElement).open && !document.hidden
   function unpoint() {
-    shoot = tap = false
+    shoot = tap = power = false
     cancel = true
     cursor = null
     document.body.classList.remove('aiming')
@@ -51,6 +61,9 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
       e.preventDefault()
       held.add('Mouse' + e.button)
       taps.add('Mouse' + e.button)
+    } else if (e.button === 2) {
+      e.preventDefault()
+      power = true
     }
   })
   window.addEventListener('pointerup', (e) => {
@@ -77,7 +90,7 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
       return
     }
     usingPad = false
-    if (!owner(e.code) && !['KeyR', 'ShiftLeft', 'KeyU'].includes(e.code)) return
+    if (!owner(e.code) && !['KeyR', 'ShiftLeft', 'KeyU', 'KeyC', 'KeyI'].includes(e.code)) return
     e.preventDefault()
     if (!e.repeat) {
       held.add(e.code)
@@ -98,10 +111,12 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
         (bits & TAKE ? FIRE : 0) |
         (bits & DROP ? TAKE : 0) |
         (bits & 128 ? DROP : 0) |
-        (down('KeyU') ? FALLBACK : 0)
+        (down('KeyU') ? FALLBACK : 0) |
+        (down('KeyI') ? ABILITY : 0)
     } else {
       bits = (bits & 127) | (bits & 128 ? FALLBACK : 0) | (down('KeyR') ? RELOAD : 0) | (down('ShiftLeft') ? DASH : 0)
       if (shoot || tap) bits |= FIRE
+      if (power || down('KeyC')) bits |= ABILITY
     }
     let manual = false
     if (controller) {
@@ -115,7 +130,8 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
           (m & ~(TAKE | 128)) |
           (controller.buttons[2]?.pressed ? TAKE : 0) |
           (fire ? FIRE : 0) |
-          (controller.buttons[6]?.pressed ? FALLBACK : 0)
+          (controller.buttons[6]?.pressed ? FALLBACK : 0) |
+          (controller.buttons[5]?.pressed ? ABILITY : 0)
       if (x || y) {
         angle = Math.atan2(y, x)
         manual = true
@@ -126,7 +142,8 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
       }
     }
     if (!second && cursor) {
-      angle = Math.atan2(cursor[1] - p.y + 22, cursor[0] - p.x)
+      const [x, y] = world(cursor)
+      angle = Math.atan2(y - p.y + 22, x - p.x)
       manual = true
     }
     if (!manual) {
@@ -146,7 +163,7 @@ export function controls(canvas: HTMLCanvasElement, active: () => boolean, cycle
     cursor: () => cursor,
     controllerActive: () => usingPad && !!pads()[0],
     consume: () => {
-      cancel = false
+      cancel = power = false
       taps.clear()
       tap = false
       const pressed = !!pads()[0]?.buttons[5]?.pressed

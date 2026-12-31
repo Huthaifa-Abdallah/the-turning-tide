@@ -3,19 +3,30 @@ import { blade, contact } from './strike.ts'
 export { pickups } from './drops.ts'
 import { effect, equip, FIRE, random, RELOAD, type Match, type Monster, type Player } from './model.ts'
 import { stops, type Block } from './maps.ts'
-import { weapons } from './weapons.ts'
+import { push, toss, weapons } from './weapons.ts'
+import { drag } from './power.ts'
 import { clamp, trace } from './move.ts'
 
 type Target = Player | Monster
-export type Hit = { target: Target; source: number; amount: number; kick: number; cause: string }
+export type Hit = {
+  target: Target
+  source: number
+  amount: number
+  kick: number
+  cause: string
+  angle?: number
+  pop?: number
+  stun?: number
+}
 export function hurt(s: Match, hits: Hit[]) {
-  for (let { target: p, source, amount, kick, cause } of hits) {
+  for (let { target: p, source, amount, kick, cause, angle, pop, stun } of hits) {
+    const way = angle ?? (kick < 0 ? Math.PI : 0)
     if (!p.hp) continue
     if ('slot' in p && p.shield && cause !== 'Fall' && cause !== 'Tide') {
       const n = Math.min(amount, p.shield)
       p.shield -= n
       if (!p.shield) p.bonus = p.bonusUntil = 0
-      effect(s, p, 'impact', 0, p.id)
+      effect(s, p, 'impact', 0, p.id, way, p.id)
       if (n === amount) continue
       amount -= n
     }
@@ -23,11 +34,11 @@ export function hurt(s: Match, hits: Hit[]) {
       damage = Math.min(p.hp, amount)
     p.hp -= damage
     p.hurt = 9
-    effect(s, p, 'hit', damage, source)
+    effect(s, p, 'hit', damage, source, way, p.id)
     if (cause === weapons[3].name) effect(s, p, 'precision', damage, source)
     if ('slot' in p) p.flinch = Math.sign(kick)
     if (!('slot' in p)) {
-      if (!p.hp) effect(s, p, 'kill', -1 - p.kind)
+      if (!p.hp) effect(s, p, 'kill', -1 - p.kind, source, way, p.id)
       continue
     }
     if (dealer) {
@@ -38,13 +49,18 @@ export function hurt(s: Match, hits: Hit[]) {
     if (kick) {
       p.dash = 0
       p.dx = clamp(p.dx + kick, -11, 11)
-      p.dy = Math.min(p.dy, -2)
+      p.dy = Math.min(p.dy, pop ? -pop : -2)
+    }
+    if (stun) {
+      p.stun = stun
+      p.wind = p.burst = 0
     }
     if (!p.hp) {
       const killer = p.credit ? s.players.find((a) => a.id === p.attacker) : undefined
       if (killer) killer.kills++
       p.dead = 32
-      effect(s, p, 'kill', p.skin, p.id)
+      effect(s, p, 'kill', p.skin, p.id, way, p.id)
+      p.cast = p.stun = 0
       equip(p, 0)
       p.bonus = p.shield = p.bonusUntil = p.until = 0
       s.feedAt.unshift(s.t)
@@ -57,7 +73,10 @@ export function hurt(s: Match, hits: Hit[]) {
 function breakable(s: Match, b: Block, i: number, d: number) {
   if (b.kind === 'crate' && !s.broken.includes(i)) {
     s.wear[i] = (s.wear[i] || 0) + d
-    if (s.wear[i] >= balance.crate) s.broken.push(i)
+    if (s.wear[i] >= balance.crate) {
+      s.broken.push(i)
+      effect(s, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, 'crate')
+    }
   }
 }
 export function sight(blocks: Block[], x: number, y: number, dx: number, dy: number) {
@@ -73,7 +92,7 @@ function swing(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
     if (path.index >= 0 && !p.struck.includes(key)) {
       p.struck.push(key)
       breakable(s, blocks[path.index], path.index, p.gun === 6 ? balance.crate : w.damage)
-      effect(s, { x: path.x + path.dx, y: path.y + path.dy }, 'impact')
+      effect(s, { x: path.x + path.dx, y: path.y + path.dy }, 'impact', 0, p.id, path.angle)
     }
     function test(a: Target) {
       if (a === p || !a.hp || ('warn' in a && a.warn) || p.struck.includes(a.id) || !contact(path, a)) return
@@ -86,6 +105,7 @@ function swing(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
         target: a,
         source: p.id,
         amount: w.damage,
+        angle: path.angle,
         kick: Math.sign(dx) * (w.kick + (p.gun === 7 && Math.hypot(dx, dy) > 125 ? 3 : 0)),
         cause: w.name,
       })
@@ -106,6 +126,10 @@ function fire(s: Match, p: Player, blocks: Block[], hits: Hit[]) {
     return
   }
   p.ammo--
+  // The push happens before the next move, on the server and in the shooter's own prediction.
+  p.dx = clamp(p.dx - Math.cos(p.angle) * push[p.gun], -11, 11)
+  const lift = Math.sin(p.angle) * push[p.gun]
+  if (p.ground < 0) p.dy = clamp(p.dy - lift, -12.4, 15)
   if (!p.ammo && p.reserve) p.reload = w.reload
   for (let n = 0; n < w.pellets && s.bullets.length < 96; n++) {
     const a =
@@ -160,7 +184,9 @@ export function weaponStep(s: Match, p: Player, bits: number, blocks: Block[], h
   }
   const w = weapons[p.gun]
   if (w.speed && !p.ammo && !p.reserve) {
-    equip(p, 0)
+    // Keep holding fire and the empty gun itself becomes the last shot.
+    if (!(bits & FIRE)) equip(p, 0)
+    else if (p.cd <= 0) hurl(s, p)
     return
   }
   if (p.reload) {
@@ -177,20 +203,58 @@ export function weaponStep(s: Match, p: Player, bits: number, blocks: Block[], h
   p.queued = 0
   if (w.wind) {
     p.wind = w.wind
-    effect(s, p, 'warning')
+    effect(s, p, 'warning', p.gun, p.id)
     return
   }
   fire(s, p, blocks, hits)
   if (p.gun === 1) p.heat = Math.min(40, p.heat + 10)
   if (w.burst > 1 && p.ammo) p.burst = 4
 }
+// Throws the held weapon. It stings, staggers, and is gone.
+export function hurl(s: Match, p: Player) {
+  effect(s, p, 'throw', p.gun, p.id, p.angle)
+  s.bullets.push({
+    id: ++s.serial,
+    owner: p.id,
+    gun: p.gun,
+    x: p.x,
+    y: p.y - 22,
+    vx: Math.cos(p.angle) * toss.speed,
+    vy: Math.sin(p.angle) * toss.speed - 1.5,
+    left: toss.range,
+    thrown: 1,
+  })
+  equip(p, 0)
+  p.cd = Math.max(p.cd, 10)
+}
+// A swing that has only just begun turns shots around. The first half of the arc counts.
+export const parrying = (p: Player) => {
+  const w = weapons[p.gun]
+  return p.hp > 0 && !w.speed && p.active > w.active / 2
+}
+function parry(p: Player, x: number, y: number, dx: number, dy: number) {
+  const r = 62,
+    fx = x - p.x,
+    fy = y - p.y + 24,
+    a = dx * dx + dy * dy || 1,
+    b = fx * dx + fy * dy,
+    k = b * b - a * (fx * fx + fy * fy - r * r)
+  if (k < 0) return Infinity
+  const t = Math.max(0, (-b - Math.sqrt(k)) / a)
+  if (t > 1 || (-b + Math.sqrt(k)) / a < 0) return Infinity
+  // Only what comes from the side being swung at.
+  const face = Math.atan2(fy + t * dy, fx + t * dx) - p.angle
+  return Math.cos(face) > 0.35 ? t : Infinity
+}
 export function projectiles(s: Match, blocks: Block[], old: Block[], hits: Hit[]) {
   let kept = 0
   for (const b of s.bullets) {
     const w = weapons[b.gun],
-      step = Math.min(b.left, w.speed + (b.left === w.range ? 31 : 0))
-    const dx = (b.vx * step) / w.speed,
-      dy = (b.vy * step) / w.speed
+      speed = b.thrown ? Math.hypot(b.vx, b.vy) || 1 : w.speed,
+      slow = drag(s, b.x, b.y, b.owner),
+      step = Math.min(b.left, speed * slow + (!b.thrown && b.left === w.range ? 31 : 0))
+    const dx = (b.vx * step) / speed,
+      dy = (b.vy * step) / speed
     let first = Infinity,
       index = -1,
       target: Target | undefined
@@ -215,24 +279,58 @@ export function projectiles(s: Match, blocks: Block[], old: Block[], hits: Hit[]
     }
     s.players.forEach(test)
     s.monsters.forEach(test)
-    if (b.gun === 3) effect(s, b, 'trail', Math.round(step * Math.min(first, 1)), b.owner, Math.atan2(dy, dx))
+    let guard: Player | undefined
+    for (const p of s.players) {
+      if (p.id === b.owner || !parrying(p)) continue
+      const t = parry(p, b.x, b.y, dx, dy)
+      if (t <= 1 && t <= first) {
+        first = t
+        guard = p
+      }
+    }
+    if (guard) {
+      b.x += dx * first
+      b.y += dy * first
+      b.owner = guard.id
+      b.vx = Math.cos(guard.angle) * speed
+      b.vy = Math.sin(guard.angle) * speed
+      b.left = (b.thrown ? toss.range : w.range) * 0.8
+      effect(s, b, 'parry', b.gun, guard.id, guard.angle, guard.id)
+      s.bullets[kept++] = b
+      continue
+    }
+    if (b.gun === 3 && !b.thrown) effect(s, b, 'trail', Math.round(step * Math.min(first, 1)), b.owner, Math.atan2(dy, dx))
     b.x += dx * Math.min(first, 1)
     b.y += dy * Math.min(first, 1)
     b.left -= step
     if (target) {
       const p = s.players.find((a) => a.id === b.owner)
-      if (p) p.hits++
-      hits.push({
+      if (p && !b.thrown) p.hits++
+      if (b.thrown)
+        hits.push({
+          target,
+          source: b.owner,
+          amount: toss.damage,
+          kick: toss.kick * Math.sign(dx),
+          cause: 'Thrown ' + w.name,
+          angle: Math.atan2(dy, dx),
+          stun: toss.stun,
+        })
+      else hits.push({
         target,
         source: b.owner,
+        angle: Math.atan2(dy, dx),
         amount: b.gun === 2 ? Math.round(w.damage * clamp(1.45 - (w.range - b.left) / w.range, 0.5, 1)) : w.damage,
         kick: w.kick * Math.sign(dx),
         cause: w.name,
       })
     } else if (index >= 0) {
-      effect(s, b, 'impact')
-      breakable(s, blocks[index], index, w.damage)
-    } else if (b.left > 0 && b.x >= 0 && b.x <= 1280 && b.y >= 0 && b.y <= 720) s.bullets[kept++] = b
+      effect(s, b, 'impact', 0, b.owner, Math.atan2(dy, dx))
+      breakable(s, blocks[index], index, b.thrown ? toss.damage : w.damage)
+    } else if (b.left > 0 && b.x >= 0 && b.x <= 1280 && b.y >= 0 && b.y <= 720) {
+      if (b.thrown) b.vy += toss.drop
+      s.bullets[kept++] = b
+    }
   }
   s.bullets.length = kept
 }

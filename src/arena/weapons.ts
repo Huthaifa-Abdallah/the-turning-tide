@@ -44,4 +44,7 @@ function arm(
     active: speed ? 0 : name === 'Spear' ? 6 : 10,
   }
 }
+// Speed the shooter is pushed back with, by weapon. Aim a shotgun at the floor to stretch a jump.
+export const push = [0, 0.3, 6.5, 5, 0, 1.1, 0, 0]
+export const toss = { speed: 15, range: 660, damage: 15, kick: 5, stun: 16, drop: 0.24 }
 export const pools = { standard: [1, 2, 3, 4], all: [1, 2, 3, 4, 5, 6, 7], melee: [4, 6, 7], pistols: [] }

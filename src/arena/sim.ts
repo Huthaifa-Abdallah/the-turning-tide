@@ -3,8 +3,13 @@ import { timeline } from './moments.ts'
 import { stages } from './maps.ts'
 import {
   effect,
-  equip,
   FALLBACK,
+  FIRE,
+  JUMP,
+  DASH,
+  L,
+  R,
+  ABILITY,
   field,
   fighter,
   idle,
@@ -13,9 +18,12 @@ import {
   random,
   type Match,
   type Intent,
+  type Player,
 } from './model.ts'
+import type { Block } from './maps.ts'
+import { invoke, land, zones } from './power.ts'
 import { move } from './move.ts'
-import { expire, hurt, pickups, projectiles, weaponStep, type Hit } from './combat.ts'
+import { expire, hurl, hurt, pickups, projectiles, weaponStep, type Hit } from './combat.ts'
 import { dangers, encounters } from './encounters.ts'
 
 export function reset(s: Match) {
@@ -27,6 +35,7 @@ export function reset(s: Match) {
   s.items = []
   s.monsters = []
   s.bullets = []
+  s.zones = []
   s.events = []
   s.feed = []
   s.feedAt = []
@@ -41,6 +50,7 @@ export function begin(s: Match) {
   s.t = s.winner = s.focus = 0
   s.reason = ''
   s.bullets = []
+  s.zones = []
   s.monsters = []
   s.events = []
   s.broken = []
@@ -87,9 +97,36 @@ function advance(s: Match) {
   }
   begin(s)
 }
+// Everything a fighter does from its own input before weapons resolve. The browser runs this too, for its own fighter.
+export function act(s: Match, p: Player, input: Intent, blocks: Block[], old: Block[], hits?: Hit[]) {
+  const cmd = p.stun ? { ...input, bits: input.bits & ~(FIRE | JUMP | DASH | L | R | ABILITY) } : input
+  if (p.stun) p.stun--
+  expire(p, s.t)
+  if (cmd.bits & 512) p.queued = 0
+  const pressed = cmd.bits & ~p.last
+  if (p.gun && !p.active && !p.wind && !p.burst && pressed & FALLBACK) {
+    p.angle = cmd.angle
+    hurl(s, p)
+  }
+  invoke(s, p, pressed, cmd.angle, cmd.bits, blocks)
+  const { x, y } = p
+  move(p, cmd, blocks, old)
+  land(s, p, x, y, blocks, hits)
+  return pressed
+}
 export function step(s: Match, inputs: Map<number, Intent>) {
   if (s.phase === 'lobby' || s.phase === 'final') return
   if (s.phase === 'result') {
+    // The round is over but the bodies are not: the last fighter still falls and the winner still lands.
+    const still = field(s)
+    for (const p of s.players) {
+      if (p.dead) p.dead--
+      if (!p.hp) continue
+      if (p.hurt) p.hurt--
+      if (p.flash) p.flash--
+      if (p.active) p.active--
+      if (p.y < 700) move(p, { bits: 0, angle: p.angle }, still, still)
+    }
     if (!--s.frames) advance(s)
     return
   }
@@ -115,18 +152,12 @@ export function step(s: Match, inputs: Map<number, Intent>) {
     if (p.hurt) p.hurt--
     if (p.credit) p.credit--
     const cmd = inputs.get(p.id) ?? { ...idle, angle: p.angle }
-    expire(p, s.t)
-    if (cmd.bits & 512) p.queued = 0
-    buttons.set(p.id, cmd.bits & ~p.last)
-    if (p.gun && !p.active && !p.wind && !p.burst && buttons.get(p.id)! & FALLBACK) {
-      equip(p, 0)
-      p.cd = Math.max(p.cd, 10)
-    }
-    move(p, cmd, blocks, old)
+    buttons.set(p.id, act(s, p, cmd, blocks, old, hits))
   }
   pickups(s, buttons)
   for (const p of s.players) if (p.hp) weaponStep(s, p, p.last, blocks, hits)
   projectiles(s, blocks, old, hits)
+  if (s.zones.length) zones(s, blocks, hits)
   dangers(s, hits)
   encounters(s, blocks, hits)
   hurt(s, hits)

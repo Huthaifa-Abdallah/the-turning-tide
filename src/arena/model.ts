@@ -1,11 +1,13 @@
 import { platforms } from './moments.ts'
 import { balance } from './balance.ts'
 import { stages, geometry, type Block } from './maps.ts'
+import { ice } from './power.ts'
 import { pools, weapons } from './weapons.ts'
 export const colors = ['#ff9963', '#58eaff', '#efacff', '#adff81', '#ffe083']
 export const presets = {
   competitive: {
     party: false,
+    abilities: false,
     bonuses: false,
     moments: false,
     limit: 5,
@@ -19,6 +21,7 @@ export const presets = {
   },
   party: {
     party: true,
+    abilities: true,
     bonuses: true,
     moments: true,
     limit: 5,
@@ -36,6 +39,7 @@ export function rules(v: Partial<Rules>, count = 2): Rules {
   const pick = (n: unknown, choices: number[], d: number) => (typeof n === 'number' && choices.includes(n) ? n : d)
   return {
     party: v.party === true,
+    abilities: v.abilities === true,
     bonuses: v.bonuses === true,
     moments: v.moments === true,
     limit: Math.max(count, pick(v.limit, [2, 3, 4, 5], 5)),
@@ -61,7 +65,8 @@ export const L = 1,
   RELOAD = 32,
   DROP = 64,
   FIRE = 128,
-  FALLBACK = 256
+  FALLBACK = 256,
+  ABILITY = 1024
 export const idle = { bits: 0, angle: 0 }
 export function fighter(id: number, slot: number, name: string, skin: number) {
   return {
@@ -116,6 +121,11 @@ export function fighter(id: number, slot: number, name: string, skin: number) {
     shield: 0,
     flair: 0,
     flinch: 0,
+    stun: 0,
+    cool: 0,
+    cast: 0,
+    hookX: 0,
+    hookY: 0,
   }
 }
 export type Player = ReturnType<typeof fighter>
@@ -128,6 +138,20 @@ export type Bullet = {
   vx: number
   vy: number
   left: number
+  thrown?: number
+}
+export type Zone = {
+  id: number
+  owner: number
+  slot: number
+  kind: number
+  x: number
+  y: number
+  born: number
+  until: number
+  vx: number
+  vy: number
+  fuse: number
 }
 export type Monster = {
   id: number
@@ -169,9 +193,16 @@ export type Event = {
     | 'falling'
     | 'precision'
     | 'trail'
+    | 'parry'
+    | 'throw'
+    | 'ability'
+    | 'slam'
+    | 'blast'
+    | 'crate'
   value: number
   owner: number
   angle: number
+  target: number
 }
 export function match(seed = 1, options: Rules = presets.competitive) {
   return {
@@ -201,6 +232,7 @@ export function match(seed = 1, options: Rules = presets.competitive) {
     nextSpawn: 0,
     focus: 0,
     bullets: [] as Bullet[],
+    zones: [] as Zone[],
     events: [] as Event[],
     monsters: [] as Monster[],
     items: [] as Item[],
@@ -214,11 +246,23 @@ export function random(s: Match) {
   s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0
   return s.seed / 4294967296
 }
-export function effect(s: Match, at: { x: number; y: number }, type: Event['type'], value = 0, owner = 0, angle = 0) {
-  s.events.push({ id: ++s.serial, x: Math.round(at.x), y: Math.round(at.y), type, value, owner, angle })
+export function effect(
+  s: Match,
+  at: { x: number; y: number },
+  type: Event['type'],
+  value = 0,
+  owner = 0,
+  angle = 0,
+  target = 0,
+) {
+  s.events.push({ id: ++s.serial, x: Math.round(at.x), y: Math.round(at.y), type, value, owner, angle, target })
   if (s.events.length > 24) s.events.shift()
 }
-export const field = (s: Match, t = s.t) => platforms(s, t, geometry(s.map, t, s.rules.hazards, s.broken))
+export const field = (s: Match, t = s.t) => {
+  const blocks = geometry(s.map, t, s.rules.hazards, s.broken)
+  if (s.rules.abilities) blocks.push(...ice(s.zones, t))
+  return platforms(s, t, blocks)
+}
 export const overtime = (s: Match) => s.t - s.rules.seconds * 60
 export const radius = (s: Match) => Math.max(0, 770 - overtime(s) * 0.78)
 export function equip(p: Player, gun: number, t = 0) {

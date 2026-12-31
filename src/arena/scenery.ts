@@ -3,14 +3,22 @@ import { type Match } from './model.ts'
 import { age, titles } from './moments.ts'
 import { balance } from './balance.ts'
 type C = CanvasRenderingContext2D
-const ink = '#070e24',
+const ink = '#0b1024',
   brass = '#af653c',
   sun = '#ffe2a0',
   blue = '#64ede9'
-const sky = document.createElement('canvas'),
+const layer = () => {
+  const v = document.createElement('canvas')
+  v.width = 640
+  v.height = 360
+  return v
+}
+const sky = layer(),
+  mid = layer(),
+  front = layer(),
   art = new Map<string, HTMLImageElement>()
-sky.width = 640
-sky.height = 360
+let drawn = -1,
+  drawnAt = -1
 let last = ''
 function rect(c: C, x: number, y: number, w: number, h: number, col: string) {
   c.fillStyle = col
@@ -266,7 +274,8 @@ function cache(s: Match, contrast: boolean) {
   const key = a + ':' + im.naturalWidth + ':' + contrast
   if (key === last) return
   last = key
-  const c = sky.getContext('2d')!
+  let c = sky.getContext('2d')!
+  drawn = -1
   c.save()
   rect(c, 0, 0, 640, 360, ink)
   if (im.naturalWidth) {
@@ -285,6 +294,8 @@ function cache(s: Match, contrast: boolean) {
   g.addColorStop(1, '#070b20cd')
   c.fillStyle = g
   c.fillRect(0, 0, 640, 360)
+  c = front.getContext('2d')!
+  c.clearRect(0, 0, 640, 360)
   for (const d of [-1, 1]) {
     c.save()
     if (d === 1) {
@@ -328,89 +339,153 @@ function cache(s: Match, contrast: boolean) {
     c.restore()
   }
 }
-export function scenery(c: C, s: Match, t: number, contrast: boolean) {
+export type View = { x: number; y: number; z: number }
+// Far things move less than near things. Each layer covers the screen for every camera the arena allows.
+function place(c: C, im: HTMLCanvasElement, v: View, near: number) {
+  const z = 1 + (v.z - 1) * near,
+    x = 640 + (640 - v.x) * near * v.z,
+    y = 360 + (360 - v.y) * near * v.z
+  c.drawImage(im, x - 640 * z, y - 360 * z, 1280 * z, 720 * z)
+}
+export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = { x: 640, y: 360, z: 1 }, energy = 0) {
   cache(s, contrast)
-  c.save()
-  c.imageSmoothingEnabled = false
-  c.scale(2, 2)
-  c.drawImage(sky, 0, 0)
-  landmark(c, s.map, t)
-  rect(c, 0, 0, 640, 360, contrast ? '#03081c98' : '#03081c45')
-  const tint = stages[s.map].tint
-  if (t)
-    for (let i = 0; i < 52; i++) {
-      const x = (i * 73 + Math.sin(i + t) * 6 + 10) % 640,
-        y = 324 - ((i * 29 + t * 8) % 308)
-      rect(c, x, y, 1 + (i % 2), 1 + (i % 2), i % 2 ? tint + 'aa' : sun + 'cc')
+  // The landmark is repainted at half rate on its own small canvas. Drawn soft, it stays behind the fight.
+  if (drawn !== s.map || Math.abs(t - drawnAt) > 0.03) {
+    drawn = s.map
+    drawnAt = t
+    const m = mid.getContext('2d')!
+    m.clearRect(0, 0, 640, 360)
+    landmark(m, s.map, t)
+    if (energy > 0.03) {
+      const [x, y, r] = [
+        [320, 130, 150],
+        [320, 161, 170],
+        [318, 210, 160],
+        [320, 163, 170],
+        [320, 190, 190],
+        [320, 130, 170],
+      ][s.map]
+      m.globalCompositeOperation = 'lighter'
+      m.globalAlpha = energy * 0.7
+      halo(m, x, y, r, ['#2affc8', '#ff7a2a', '#7ff2ff', '#a99bff', '#ff5ab4', '#ffb04a'][s.map] + 'b0')
+      m.globalAlpha = 1
+      m.globalCompositeOperation = 'source-over'
     }
+  }
+  c.save()
+  c.imageSmoothingEnabled = true
+  place(c, sky, v, 0.15)
+  place(c, mid, v, 0.4)
+  c.fillStyle = contrast ? '#050a1fbb' : '#0a143073'
+  c.fillRect(0, 0, 1280, 720)
+  place(c, front, v, 0.75)
+  if (t) {
+    const tint = stages[s.map].tint
+    for (let i = 0; i < 24; i++) {
+      const x = (i * 146 + Math.sin(i + t) * 12 + 20) % 1280,
+        y = 648 - ((i * 58 + t * 16) % 616)
+      rect(c, x, y, 2 + (i % 2), 2 + (i % 2), i % 2 ? tint + '66' : sun + '77')
+    }
+  }
   c.restore()
 }
+// Quiet bodies with one bright edge. The edge says what a surface does: aqua lets shots through, brass and pale stone stop them.
+const body = [
+  ['#1d3348', '#16283a'],
+  ['#37283b', '#2a1e30'],
+  ['#1b3454', '#142843'],
+  ['#2e2849', '#221e3a'],
+  ['#2b2145', '#201936'],
+  ['#3a2939', '#2c1f2e'],
+]
 export function terrain(c: C, b: Block, i: number, s: Match) {
   if (!b.w) return
-  const { x, y, w, h, kind } = b
-  const theme = stages[s.map].tint
-  const warn = kind === 'bridge' && s.rules.hazards && phaseOf(s.t, i) >= 422
-  const edge = warn ? '#ff5675' : kind === 'lift' ? sun : kind === 'wall' ? theme : '#8df6ff'
+  const { w, h, kind } = b,
+    theme = stages[s.map].tint
   c.save()
-  c.translate(Math.round(x), Math.round(y))
-  const r = (x: number, y: number, w: number, h: number, col: string) => rect(c, x, y, w, h, col)
-  r(-2, -2, w + 4, h + 5, ink)
-  if (kind === 'crate') {
-    r(0, 0, w, h, '#793c24')
-    for (let j = 3; j < w; j += 11) r(j, 1, 7, h - 2, '#b26639')
-    for (const dy of [2, 43]) {
-      r(0, dy, w, 8, '#48243a')
-      r(0, dy, w, 3, sun)
+  c.translate(b.x, b.y)
+  const slab = (x: number, y: number, w: number, h: number, r: number | number[], col: string) => {
+    c.beginPath()
+    c.roundRect(x, y, w, h, r)
+    c.fillStyle = col
+    c.fill()
+  }
+  if (kind === 'ice') {
+    slab(-3, -3, w + 6, h + 6, 7, ink)
+    for (let k = 0; k < 6; k++) polygon(c, k % 2 ? '#8fdcff' : '#c4f1ff', 6 + k * 19, h - 2, 24 + k * 19, h - 2, 14 + k * 19, h + 9 + (k % 3) * 5)
+    slab(0, 0, w, h, 5, '#a5e6ff')
+    slab(0, 0, w, 5, 3, '#ffffff')
+    slab(12, 8, 26, 2, 1, '#ffffffb0')
+    slab(70, 9, 34, 2, 1, '#ffffff90')
+  } else if (kind === 'crate') {
+    slab(-3, -3, w + 6, h + 6, 6, ink)
+    slab(0, 0, w, h, 4, '#a4633b')
+    slab(5, 5, w - 10, h - 10, 2, '#7d452c')
+    c.lineCap = 'round'
+    c.strokeStyle = '#b9764a'
+    c.lineWidth = 7
+    c.beginPath()
+    c.moveTo(9, 9)
+    c.lineTo(w - 9, h - 9)
+    c.stroke()
+    slab(0, 0, w, 5, 3, '#ffcf8f')
+    for (const [x, y] of [
+      [4, 4],
+      [w - 4, 4],
+      [4, h - 4],
+      [w - 4, h - 4],
+    ]) {
+      c.beginPath()
+      c.arc(x, y, 2.2, 0, 7)
+      c.fillStyle = '#ffdf9b'
+      c.fill()
     }
-    for (let j = 0; j < 8; j++) {
-      r(4 + j * 5, 10 + j * 4, 6, 5, sun)
-      r(4 + j * 5, 38 - j * 4, 6, 5, sun)
+    // Cracks grow with damage, so a crate about to break looks like it.
+    const worn = (s.wear[i] || 0) / balance.crate
+    if (worn > 0) {
+      c.strokeStyle = ink
+      c.lineWidth = 2.4
+      c.beginPath()
+      for (let k = 0; k < Math.ceil(worn * 4); k++) {
+        const a = k * 1.7 + 0.5
+        c.moveTo(w / 2, h / 2)
+        c.lineTo(w / 2 + Math.cos(a) * w * 0.24, h / 2 + Math.sin(a) * h * 0.2)
+        c.lineTo(w / 2 + Math.cos(a + 0.3) * w * 0.45, h / 2 + Math.sin(a + 0.3) * h * 0.42)
+      }
+      c.stroke()
     }
-    r(16, 21, 14, 14, ink)
-    r(19, 24, 8, 8, brass)
-    if (s.wear[i]) r(0, 24, (w * s.wear[i]) / balance.crate, 5, ink)
   } else {
-    const tile = ['#264159', '#483147', '#21406a', '#3b325b', '#352650', '#4b3449'][s.map]
-    r(0, 0, w, h, tile)
-    if (kind === 'wall') {
+    const warn = kind === 'bridge' && s.rules.hazards && phaseOf(s.t, i) >= 422,
+      [tone, deep] = body[s.map],
+      stone = kind === 'wall',
+      edge = warn ? '#ff5675' : kind === 'lift' ? sun : stone ? '#dfe7f5' : '#83eefa'
+    if (stone) {
+      slab(-3, -3, w + 6, h + 6, 5, ink)
+      slab(0, 0, w, h, 3, tone)
       c.beginPath()
       c.rect(0, 0, w, h)
       c.clip()
-      for (let j = 9; j < h; j += 20)
-        for (let k = j % 40 === 9 ? 0 : -26; k < w; k += 54) {
-          r(k, j, 54, 20, '#0c172c')
-          r(k + 2, j + 1, 50, 16, tile)
-          r(k + 2, j + 1, 50, 2, theme + '55')
-          r(k + 8, j + 7, 9, 2, theme + '2b')
-          r(k + 20, j + 11, 15, 3, ink + '3d')
-        }
+      c.fillStyle = deep
+      for (let y = 16, k = 0; y < h; y += 26, k++) {
+        c.fillRect(0, y, w, 2)
+        for (let x = k % 2 ? 26 : 58; x < w; x += 64) c.fillRect(x, y - 24, 2, 24)
+      }
+      const g = c.createLinearGradient(0, 0, 0, Math.min(h, 140))
+      g.addColorStop(0, theme + '26')
+      g.addColorStop(1, theme + '00')
+      c.fillStyle = g
+      c.fillRect(0, 0, w, Math.min(h, 140))
+      c.fillStyle = edge
+      c.fillRect(0, 0, w, 4)
     } else {
-      for (let j = 9; j < w - 12; j += 28) {
-        r(j, 7, 17, 6, ink)
-        r(j + 4, 8, 10, 2, edge + 'bc')
-        if (s.map === 0 || s.map === 2) {
-          r(j + 7, h, 3, 4 + (j % 11), '#286577')
-          r(j + 4, h + 4, 4, 4, '#408785')
-        }
-      }
-      for (const j of [8, w - 24]) {
-        polygon(c, ink, j, h, j + 17, h, j + 8, h + 12)
-        r(j + 6, h, 5, 6, brass)
-      }
-      if (kind === 'lift') r(0, h - 3, w, 3, sun)
-    }
-    r(0, 0, w, 4, edge)
-    r(0, 4, w, 3, edge + '66')
-    for (const j of [0, w - 11]) {
-      r(j, 0, 11, 12, brass)
-      r(j, 0, 11, 4, sun)
-      r(j + 4, 6, 3, 3, ink)
-    }
-    if (w > 62) {
-      const m = w / 2
-      polygon(c, ink, m - 14, 1, m + 14, 1, m, 16)
-      polygon(c, sun, m - 7, 3, m, 0, m + 7, 3, m, 11)
-      r(m - 2, 3, 4, 4, ink)
+      slab(-3, -3, w + 6, h + 6, [6, 6, 10, 10], ink)
+      slab(0, 0, w, h, [4, 4, 8, 8], tone)
+      slab(6, h - 5, w - 12, 3, 2, deep)
+      slab(0, 0, w, 5, [4, 4, 1, 1], edge)
+      if (kind === 'lift') {
+        slab(0, h - 4, w, 4, [1, 1, 6, 6], '#c98a4d')
+        for (let x = 14; x < w - 14; x += 24) slab(x, 8, 12, 3, 1.5, '#c98a4d')
+      } else for (let x = 16; x < w - 20; x += 44) slab(x, 9, 18, 2.4, 1.2, edge + '3d')
     }
   }
   c.restore()
@@ -441,7 +516,7 @@ export function momentArt(c: C, s: Match) {
       const left = s.map === 4 ? x - 19 : x
       rect(c, left, y, w, 6, '#170e29')
       rect(c, left, y, w * f, 4, sun)
-      rect(c, left, y, w, 55, '#ffcb5c33')
+      rect(c, left, y, w, 55, '#ffcb5c2b')
       if (s.map >= 4) {
         const h = y - 400 * (1 - f)
         rect(c, left, h, w, 30, ink)

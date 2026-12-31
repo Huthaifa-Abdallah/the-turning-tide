@@ -38,7 +38,7 @@ export function safe(s: Match, x: number, y: number, except?: Item) {
   return (
     !(s.map === 4 && s.moment && x === (s.moment.side ? 1202 : 78) && y === 430) &&
     blocks.some(
-      (b) => b.w && b.y === y && x > b.x + 14 && x < b.x + b.w - 14 && b.kind !== 'lift' && b.kind !== 'bridge',
+      (b) => b.w && b.y === y && x > b.x + 14 && x < b.x + b.w - 14 && b.kind !== 'lift' && b.kind !== 'bridge' && b.kind !== 'ice',
     ) &&
     !blocks.some((b) => b.w && x > b.x - 22 && x < b.x + b.w + 22 && b.y < y && b.y + b.h > y - 62) &&
     !(s.rules.hazards && stages[s.map].traps.some(([tx, ty]) => Math.abs(tx - x) < 54 && Math.abs(ty - y) < 65)) &&

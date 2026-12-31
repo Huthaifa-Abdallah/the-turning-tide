@@ -1,13 +1,14 @@
 import { gift } from './balance.ts'
-import { sfx } from '../audio.ts'
+import { duck, sfx, tension } from '../audio.ts'
 import { profile } from '../maps.ts'
-import { fighter, match, field, FIRE, type Match, type Intent, type Player } from './model.ts'
+import { fighter, match, overtime, type Event, type Match, type Intent, type Player } from './model.ts'
 import { begin, step, reset } from './sim.ts'
-import { move } from './move.ts'
+import { predict, rehearse } from './predict.ts'
+import { ICE } from './power.ts'
 import { stages } from './maps.ts'
 import { weapons } from './weapons.ts'
 import { unpack } from './wire.ts'
-import { paint, type Fx } from './draw.ts'
+import { paint, toWorld, type Fx } from './draw.ts'
 import { controls } from './controls.ts'
 import { lobby, results, guide, el, key, type UI } from './lobby.ts'
 
@@ -15,12 +16,8 @@ type Command = Intent & { n: number }
 const playing = (s: Match) => s.phase !== 'lobby' && s.phase !== 'final'
 const live = (p: Player) => p.hp > 0
 const get = (s: Match, id: number) => s.players.find((p) => p.id === id)
-// Advance a confirmed wind-up once per predicted input, including replay after reconciliation.
-function predict(p: Player, cmd: Intent, s: Match, t: number) {
-  move(p, cmd, field(s, t + 1), field(s, t))
-  if (p.active) p.active--
-  else if (p.wind && !--p.wind) p.active = weapons[p.gun].active
-}
+// What the local fighter does can be shown before the server confirms it. The confirmation is then skipped once.
+const own = new Set<Event['type']>(['fire', 'warning', 'throw', 'ability', 'slam'])
 const storage = 'tide-arena'
 function ticket(id: string) {
   try {
@@ -56,7 +53,8 @@ export function setupArena(ui: UI) {
     previous = current,
     seq = 0,
     pending: Command[] = [],
-    prediction: Player | undefined
+    prediction: Player | undefined,
+    world: Match | undefined
   let fx: Fx[] = [],
     serial = 0,
     acc = 0,
@@ -64,8 +62,11 @@ export function setupArena(ui: UI) {
     latency = 0,
     pingAt = 0,
     slow = 0
-  let ghosts: { x: number; y: number; angle: number; until: number }[] = [],
-    shotAt = 0
+  let foretold: { type: string; until: number }[] = [],
+    cues: { at: number; play: () => void }[] = [],
+    beat = 0,
+    sized = 0,
+    ceiling = 1.75
   let displayed = '',
     onStage = false
   let lastX = 0,
@@ -81,6 +82,7 @@ export function setupArena(ui: UI) {
       const alive = current.players.filter(live)
       if (alive.length) view = alive[(alive.findIndex((p) => p.id === view) + 1) % alive.length].id
     },
+    (at) => toWorld(ui.canvas, at),
   )
   const send = (type: string, data: object = {}) => {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ type, epoch: current.epoch, ...data }))
@@ -96,6 +98,10 @@ export function setupArena(ui: UI) {
     ws = null
     token = code = ''
     input.clear()
+    tension(0)
+    // The other modes share this canvas at its original size.
+    ui.canvas.width = 1280
+    ui.canvas.height = 720
     document.body.classList.remove('battling')
     ui.home(reason)
   }
@@ -127,10 +133,11 @@ export function setupArena(ui: UI) {
       seq = 0
       view = me
       fx = []
-      ghosts = []
-      shotAt = 0
+      foretold = []
+      cues = []
       history.length = 0
       adjustX = adjustY = 0
+      if (s.phase !== 'live') tension(0)
       if (s.phase === 'final') sfx('win')
       if (s.phase === 'live') sfx('bell')
     }
@@ -156,47 +163,106 @@ export function setupArena(ui: UI) {
         : 'ARENA  /  ROUND ' + s.round + ' OF ' + s.rules.rounds
     }
   }
+  // Louder and lower with the size of the blow.
+  function strike(damage: number) {
+    const heavy = Math.min(1, damage / 40)
+    sfx('hit', 1.25 - heavy * 0.45, 0.7 + heavy * 0.5)
+    if (damage < 25) return
+    sfx('heavy', 1, 0.8)
+    sfx('thump')
+    duck()
+  }
+  function sound(e: Event) {
+    const v = e.value
+    switch (e.type) {
+      case 'fire':
+        if (!weapons[v].speed) sfx('whoosh', v === 7 ? 1.3 : 0.9)
+        return sfx(weapons[v].sound)
+      case 'hit':
+        return strike(v)
+      case 'kill':
+        sfx('kill')
+        sfx('thump', 0.8)
+        if (current.phase === 'result') {
+          duck(1100)
+          sfx('fall', 0.8, 0.7)
+        }
+        return
+      case 'precision':
+        return e.owner === me ? sfx('weak') : undefined
+      case 'power':
+        return sfx(gift(v).sound)
+      case 'danger':
+        return sfx((['snarl', 'dive', 'rumble'] as const)[v])
+      case 'falling':
+        return sfx('bell')
+      case 'impact':
+        return sfx('clank', 1, e.owner ? 0.45 : 1)
+      case 'warning':
+        return sfx('alert', 1, e.owner ? 0.5 : 1)
+      case 'item':
+      case 'heal':
+        return sfx('coin')
+      case 'parry':
+        sfx('parry')
+        return sfx('clank', 1.3, 0.6)
+      case 'throw':
+        return sfx('whoosh', 0.8, 1.2)
+      case 'ability':
+        return sfx((['dash', 'thrust', 'cast', 'ward', 'hook', 'gate'] as const)[v])
+      case 'slam':
+      case 'blast':
+        sfx('blast', 0.75)
+        sfx('thump')
+        return duck(240)
+      case 'crate':
+        return sfx('heavy', 1.4, 0.7)
+    }
+  }
+  // Everything online except the local fighter is drawn 50 ms in the past. Its effects wait for its picture.
+  function show(e: Event, now: number, delay: number, loud = true) {
+    const at = now + delay
+    if (loud) {
+      if (delay) cues.push({ at, play: () => sound(e) })
+      else sound(e)
+    }
+    const cluster =
+      e.type === 'hit' &&
+      fx.find((v) => v.type === 'hit' && v.target === e.target && v.owner === e.owner && at - v.at < 5 && at >= v.at)
+    if (cluster) {
+      cluster.value += e.value
+      return
+    }
+    if (e.type !== 'warning' && e.type !== 'danger' && e.type !== 'falling') fx.push({ ...e, at })
+  }
   function feedback(s: Match, now: number) {
-    const sounded = new Set<string>()
+    const sounded = new Set<string>(),
+      hits = new Map<string, Event>()
+    foretold = foretold.filter((f) => f.until > now)
     for (const e of s.events) {
       if (e.id <= serial) continue
       serial = e.id
-      const sound =
-        e.type === 'precision'
-          ? e.owner === me
-            ? 'coin'
-            : null
-          : e.type === 'power'
-            ? gift(e.value).sound
-            : e.type === 'danger'
-              ? (['snarl', 'dive', 'rumble'] as const)[e.value]
-              : e.type === 'falling'
-                ? 'bell'
-                : e.type === 'trail'
-                  ? null
-                  : e.type === 'fire'
-                    ? weapons[e.value].sound
-                    : e.type === 'impact'
-                      ? 'clank'
-                      : e.type === 'warning'
-                        ? 'alert'
-                        : e.type === 'item' || e.type === 'heal'
-                          ? 'coin'
-                          : e.type
-      if (sound && !sounded.has(sound)) {
-        sfx(sound)
-        sounded.add(sound)
+      if (!local && e.owner === me && own.has(e.type)) {
+        const k = foretold.findIndex((f) => f.type === e.type + e.value)
+        if (k >= 0) {
+          foretold.splice(k, 1)
+          continue
+        }
       }
-      if (e.type === 'fire' && e.owner === me) ghosts.shift()
-      const cluster =
-        e.type === 'hit' &&
-        fx.find(
-          (v) => v.type === 'hit' && v.owner === e.owner && now - v.at < 100 && Math.hypot(v.x - e.x, v.y - e.y) < 27,
-        )
-      if (cluster) cluster.value += e.value
-      else if (e.type !== 'warning' && e.type !== 'danger' && e.type !== 'falling') fx.push({ ...e, at: now })
+      // Pellets that land together count, sound and shake as one blow.
+      if (e.type === 'hit') {
+        const key = e.owner + '-' + e.target,
+          one = hits.get(key)
+        if (one) one.value += e.value
+        else hits.set(key, { ...e })
+        continue
+      }
+      const key = e.type + e.value
+      show(e, now, local || e.target === me ? 0 : 50, !sounded.has(key))
+      sounded.add(key)
     }
-    if (fx.length > 40) fx.splice(0, fx.length - 40)
+    for (const e of hits.values()) show(e, now, local || e.target === me ? 0 : 50)
+    if (fx.length > 60) fx.splice(0, fx.length - 60)
   }
   function accept(msg: Parameters<typeof unpack>[0]) {
     const now = performance.now(),
@@ -217,11 +283,11 @@ export function setupArena(ui: UI) {
       return
     }
     pending = pending.filter((f) => f.n > msg.acks[me])
-    const next = { ...p }
+    const next = { ...p, struck: [...p.struck] }
+    world = rehearse(s, next)
     let t = s.t
-    for (const cmd of pending) {
-      predict(next, cmd, s, t++)
-    }
+    for (const cmd of pending) predict(next, cmd, world, t++)
+    world.events.length = 0
     // Reconcile gameplay immediately. Ease small visual corrections over a few frames.
     if (prediction && Math.hypot(prediction.x - next.x, prediction.y - next.y) < 40) {
       adjustX += prediction.x - next.x
@@ -237,7 +303,7 @@ export function setupArena(ui: UI) {
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/arena')
     ws = socket
     socket.onopen = () => {
-      if (socket === ws) send(type, { id: code, token, v: 2 })
+      if (socket === ws) send(type, { id: code, token, v: 3 })
     }
     socket.onmessage = (e) => {
       if (socket !== ws) return
@@ -406,27 +472,20 @@ export function setupArena(ui: UI) {
         display()
       }
       feedback(s, now)
-    } else if (s.phase === 'live' && prediction && ws?.readyState === 1) {
+    } else if (s.phase === 'live' && prediction && world && ws?.readyState === 1) {
       const cmd = { ...input.read(s, prediction, false), n: ++seq }
       const t = s.t + pending.length
       pending.push(cmd)
       if (pending.length > 48) pending.shift()
       lastX = prediction.x
       lastY = prediction.y
-      predict(prediction, cmd, s, t)
-      const w = weapons[prediction.gun]
-      if (
-        cmd.bits & FIRE &&
-        w.speed &&
-        !w.wind &&
-        prediction.ammo &&
-        !prediction.reload &&
-        prediction.cd <= pending.length &&
-        now >= shotAt
-      ) {
-        ghosts.push({ x: prediction.x, y: prediction.y - 22, angle: cmd.angle, until: now + 120 })
-        shotAt = now + w.interval * dt
+      predict(prediction, cmd, world, t)
+      for (const e of world.events) {
+        if (!own.has(e.type)) continue
+        foretold.push({ type: e.type + e.value, until: now + 700 })
+        show(e, now, 0)
       }
+      world.events.length = 0
       send('input', { frames: [[cmd.n, cmd.bits, cmd.angle]] })
     }
     input.consume()
@@ -437,6 +496,18 @@ export function setupArena(ui: UI) {
     if (!local && now - pingAt > 1500) {
       send('ping', { at: now })
       pingAt = now
+    }
+    // Match the screen's own pixels. If the computer cannot keep up, settle on fewer for the rest of the visit.
+    if (now - sized > 700) {
+      sized = now
+      if (slow > 18 && ceiling > 1) ceiling = Math.max(1, ceiling - 0.375)
+      const box = ui.canvas.getBoundingClientRect(),
+        wide = Math.min(box.width, (box.height * 16) / 9) * (devicePixelRatio || 1),
+        k = Math.min(ceiling, Math.max(1, Math.round((wide / 1280) * 8) / 8))
+      if (ui.canvas.width !== 1280 * k) {
+        ui.canvas.width = 1280 * k
+        ui.canvas.height = 720 * k
+      }
     }
     slow = delta > 24 ? Math.min(40, slow + 3) : Math.max(0, slow - 1)
     acc = Math.min(100, acc + delta)
@@ -464,7 +535,14 @@ export function setupArena(ui: UI) {
     function blend<T extends { x: number; y: number; id: number }>(a: T, prior: T[]) {
       const b = prior.find((v) => v.id === a.id)
       if (!b || b === a || Math.abs(a.x - b.x) > 100 || Math.abs(a.y - b.y) > 100) return a
-      return { ...a, x: b.x + (a.x - b.x) * fraction, y: b.y + (a.y - b.y) * fraction }
+      const mid = { ...a, x: b.x + (a.x - b.x) * fraction, y: b.y + (a.y - b.y) * fraction }
+      // Aim turns the short way round.
+      if ('angle' in a && 'angle' in b && 'angle' in mid) {
+        const from = b.angle as number,
+          turn = (a.angle as number) - from
+        mid.angle = from + Math.atan2(Math.sin(turn), Math.cos(turn)) * fraction
+      }
+      return mid
     }
     const ease = Math.exp(-delta / 32)
     adjustX *= ease
@@ -485,18 +563,26 @@ export function setupArena(ui: UI) {
       }),
       monsters: to.monsters.map((m) => blend(m, from.monsters)),
       bullets: to.bullets.map((b) => blend(b, from.bullets)),
+      zones: [
+        ...to.zones.map((z) => blend(z, from.zones)),
+        ...(world && prediction
+          ? world.zones.filter((z) => z.kind === ICE && !to.zones.some((v) => v.kind === ICE && v.owner === z.owner))
+          : []),
+      ],
     }
     if (!get(s, view)?.hp) view = s.players.find(live)?.id || me
     const watching = !get(s, me)?.hp && !local
     const next = watching
       ? 'Watching P' + ((get(s, view)?.slot ?? 0) + 1) + '  ·  Tab to switch'
       : local
-        ? 'P1 Mouse + keys   /   P2 Arrows + ↓ or controller'
+        ? 'P1 Mouse + keys · Right click ability   /   P2 Arrows + ↓ · I ability, or controller'
         : 'Mouse   Aim & fire    ·    ' +
           key(0, 'jump') +
           '   Jump ×2    ·    ' +
           key(0, 'roll') +
-          '   Dash    ·    ' +
+          '   Dash' +
+          (s.rules.abilities ? '    ·    Right click   Ability' : '') +
+          '    ·    ' +
           key(0, 'attack') +
           '   Collect    ·    R   Reload'
     const padMode = input.controllerActive()
@@ -506,7 +592,7 @@ export function setupArena(ui: UI) {
       : watching
         ? next + ' · Play next eligible round'
         : padMode && !local
-          ? 'Right stick  Aim   ·   RT  Fire   ·   X  Collect   ·   Y  Reload   ·   LT  Discard'
+          ? 'Right stick  Aim   ·   RT  Fire   ·   X  Collect   ·   Y  Reload   ·   RB  Ability   ·   LT  Throw'
           : next
     if (el('keys').textContent !== message) el('keys').textContent = message
     const left = Math.ceil(Math.abs(s.rules.seconds - s.t / 60))
@@ -518,6 +604,16 @@ export function setupArena(ui: UI) {
       (local ? '' : '   ·   ' + latency + ' ms')
     if (el('stat').textContent !== label) el('stat').textContent = label
     fx = fx.filter((e) => now - e.at < 500)
+    for (const cue of cues) if (cue.at <= now) cue.play()
+    cues = cues.filter((cue) => cue.at > now)
+    if (s.phase === 'live') {
+      const heat = overtime(s) >= 0 ? 2 : s.players.length > 2 && s.players.filter(live).length === 2 ? 1 : 0
+      tension(heat)
+      if (heat && now > beat) {
+        beat = now + (heat > 1 ? 620 : 960)
+        sfx('beat')
+      }
+    }
     paint(
       ui.canvas,
       shown,
@@ -525,24 +621,15 @@ export function setupArena(ui: UI) {
       view,
       watching ? null : input.cursor(),
       fx,
-      ui.prefs.motion && slow < 25,
+      ui.prefs.motion && (slow < 25 || ceiling > 1),
       ui.prefs.contrast,
       ui.prefs.labels,
       !local && padMode ? 'X' : key(0, 'attack'),
       local ? (padMode ? 'X' : key(1, 'act')) : '',
       ui.prefs.shake,
       ui.prefs.reduced,
+      local ? [padMode ? 'C' : 'RMB', padMode ? 'RB' : 'I'] : [padMode ? 'RB' : 'RMB'],
     )
-    ghosts = ghosts.filter((g) => now < g.until)
-    for (const g of ghosts) {
-      const c = ui.canvas.getContext('2d')!
-      c.save()
-      c.translate(g.x, g.y)
-      c.rotate(g.angle)
-      c.fillStyle = '#fff4a8'
-      c.fillRect(25, -3, 13, 6)
-      c.restore()
-    }
   }
   return { open, frame, resume, quit, help, exit, active: () => active, clear: input.clear }
 }
