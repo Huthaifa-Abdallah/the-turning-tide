@@ -2,6 +2,10 @@ import { blocksRay } from './strike.ts'
 import { effect, ABILITY, JUMP, L, R, type Match, type Player, type Zone } from './model.ts'
 import type { Hit } from './combat.ts'
 import { stops, type Block } from './maps.ts'
+import { cast, holds } from './shape.ts'
+import { breakable } from './combat.ts'
+import { balance } from './balance.ts'
+import { blastBodies } from './rigid.ts'
 
 // One ability per courier, in the same order as the skins. Every one is announced before it can hurt.
 export const EMBER = 0,
@@ -149,11 +153,13 @@ export function land(s: Match, p: Player, fromX: number, fromY: number, blocks: 
     hits.push({ target: a, source: p.id, amount: 30, kick: (Math.sign(dx) || 1) * 8, cause: 'Forge Slam', pop: 8 })
   }
   blocks.forEach((b, i) => {
-    if (b.kind !== 'crate' || !b.w || s.broken.includes(i)) return
-    if (Math.abs(b.x + b.w / 2 - p.x) > reach.slam || p.y < b.y - 6 || p.y > b.y + b.h + 34) return
-    s.broken.push(i)
-    effect(s, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, 'crate')
+    if ((b.kind !== 'crate' && b.kind !== 'frost') || !b.w || s.broken.includes(i)) return
+    const gap = Math.max(0, Math.abs(b.x + b.w / 2 - p.x) - (b.kind === 'frost' ? b.w / 2 : 0))
+    if (gap > reach.slam || p.y < b.y - 6 || p.y > b.y + b.h + 34) return
+    // A tower loses what is under the blow. The rest is thrown about.
+    breakable(s, b, i, b.free ? 45 : b.kind === 'frost' ? 60 : balance.crate, -1, b.x + b.w / 2, b.y, 1.57, p.id)
   })
+  blastBodies(s, p.x, p.y, reach.slam, 7, p.id)
 }
 function anchor(s: Match, p: Player, angle: number, blocks: Block[]) {
   const x = p.x,
@@ -171,7 +177,7 @@ function anchor(s: Match, p: Player, angle: number, blocks: Block[]) {
       hit = true
       break
     }
-    if (blocks.some((b) => b.w && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h)) {
+    if (blocks.some((b) => holds(b, px, py))) {
       far = d
       hit = true
       break
@@ -205,7 +211,7 @@ export function zones(s: Match, blocks: Block[], hits: Hit[]) {
     if (z.kind === ORB) {
       const px = z.x + z.vx,
         py = z.y + z.vy
-      if (blocks.some((b) => stops(b) && px > b.x - 8 && px < b.x + b.w + 8 && py > b.y - 8 && py < b.y + b.h + 8))
+      if (blocks.some((b) => stops(b) && holds(b, px, py, 8)))
         z.vx = z.vy = 0
       else if (!z.fuse) {
         z.x = Math.max(12, Math.min(1268, px))
@@ -223,6 +229,10 @@ export function zones(s: Match, blocks: Block[], hits: Hit[]) {
 }
 function burst(s: Match, z: Zone, blocks: Block[], hits: Hit[]) {
   effect(s, z, 'blast', reach.orb, z.owner)
+  blastBodies(s, z.x, z.y, reach.orb, 8, z.owner)
+  blocks.forEach((b, i) => {
+    if ((b.free || b.kind === 'frost') && b.w && cast(b, b, z.x, z.y, 0.01, 0.01, reach.orb * 0.6) !== Infinity) breakable(s, b, i, 34, -1, z.x, z.y, 0, z.owner)
+  })
   for (const a of [...s.players, ...s.monsters]) {
     if (!a.hp || ('warn' in a && a.warn)) continue
     const dx = a.x - z.x,

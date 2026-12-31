@@ -4,9 +4,14 @@ export type Block = {
   y: number
   w: number
   h: number
-  kind: 'ledge' | 'wall' | 'crate' | 'lift' | 'bridge' | 'ice'
+  kind: 'ledge' | 'wall' | 'crate' | 'lift' | 'bridge' | 'ice' | 'swing' | 'frost'
   dx: number
   dy: number
+  a?: number // A turn around its own centre. Present on everything that is not level all the time.
+  free?: boolean // Moved by rigid.ts. The stage only says where it starts.
+  slick?: boolean // Ice underfoot.
+  tough?: number // Damage it takes before it breaks.
+  hold?: number // The block it hangs on. It goes when that one goes.
 }
 const ledge = (x: number, y: number, w: number, kind: Block['kind'] = 'ledge', h = 16, dx = 0, dy = 0): Block => ({
   x,
@@ -21,6 +26,16 @@ const wall = (x: number, y: number, w: number, h: number) => ledge(x, y, w, 'wal
 const crate = (x: number, y: number) => ledge(x, y - 54, 46, 'crate', 54)
 const lift = (x: number, y: number, w: number, dx: number, dy: number) => ledge(x, y, w, 'lift', 20, dx, dy)
 const floor = wall(0, 650, 1280, 70)
+// Loose crates, 50 to a side, stacked from the ground up.
+const tower = (x: number, y: number, n: number): Block[] =>
+  Array.from({ length: n }, (_, i) => ({ ...ledge(x - 25, y - 50 * (i + 1), 50, 'crate', 50), free: true, a: 0, tough: 110 }))
+const swing = (x: number, y: number, w: number): Block => ({ ...ledge(x, y, w, 'swing', 44), free: true, a: 0 })
+const frost = (x: number, y: number, w: number, h: number, tough: number, hold?: number): Block => ({
+  ...ledge(x, y, w, 'frost', h),
+  tough,
+  slick: true,
+  ...(hold === undefined ? {} : { hold }),
+})
 export type Stage = {
   name: string
   art: number
@@ -29,12 +44,18 @@ export type Stage = {
   items: Point[]
   traps: Point[]
   blocks: Block[]
+  sky?: Point[] // Weapon spots in open air.
+  beasts?: number[] // Which creatures can live here. All of them when missing.
+  heart?: Point[] // Where the last circle of overtime closes, by round. The middle when missing.
+  wind?: boolean
+  about: string
 }
 // All coordinates refer to feet. Cyan ledges allow shots and upward jumps.
 // Brass lifts carry riders and stop bullets. Masonry and wooden crates are solid.
 export const stages: Stage[] = [
   {
     name: 'Sunken Courtyard',
+    about: 'A ruined garden under a great bell.',
     art: 0,
     tint: '#65eed5',
     starts: [
@@ -72,6 +93,7 @@ export const stages: Stage[] = [
   },
   {
     name: 'Brassworks',
+    about: 'Moving lifts between furnace wheels.',
     art: 1,
     tint: '#ffc469',
     starts: [
@@ -113,6 +135,7 @@ export const stages: Stage[] = [
   },
   {
     name: 'Broken Aqueduct',
+    about: 'A gap in the floor and high arches.',
     art: 2,
     tint: '#8ad7ff',
     starts: [
@@ -152,6 +175,7 @@ export const stages: Stage[] = [
   },
   {
     name: 'Moonspire',
+    about: 'Close ledges around a turning prism.',
     art: 3,
     tint: '#daacff',
     starts: [
@@ -193,6 +217,7 @@ export const stages: Stage[] = [
   },
   {
     name: 'Rift Crossing',
+    about: 'Lifts carry you over the split floor.',
     art: 4,
     tint: '#ff91bb',
     starts: [
@@ -235,6 +260,7 @@ export const stages: Stage[] = [
   },
   {
     name: 'Collapsing Hall',
+    about: 'Bridges that give way beneath you.',
     art: 5,
     tint: '#fba97e',
     starts: [
@@ -276,6 +302,152 @@ export const stages: Stage[] = [
     ],
   },
 ]
+stages.push(
+  {
+    name: 'The Crumbling Bastion',
+    about: 'Four towers of loose crates. Push them, shoot them, bring them down.',
+    art: 6,
+    tint: '#d9b36a',
+    starts: [
+      [75, 630],
+      [1205, 630],
+      [400, 630],
+      [880, 630],
+      [640, 330],
+    ],
+    items: [
+      [262, 630],
+      [1018, 630],
+      [570, 630],
+      [710, 630],
+      [320, 430],
+      [960, 430],
+    ],
+    traps: [],
+    blocks: [
+      wall(35, 630, 250, 90),
+      wall(355, 630, 250, 90),
+      wall(675, 630, 250, 90),
+      wall(995, 630, 250, 90),
+      ledge(272, 430, 96),
+      ledge(912, 430, 96),
+      ledge(585, 330, 110),
+      ...tower(195, 630, 4),
+      ...tower(480, 630, 7),
+      ...tower(800, 630, 6),
+      ...tower(1085, 630, 5),
+    ],
+  },
+  {
+    name: 'The Crimson Abyss',
+    about: 'Two platforms on chains and nothing between them. They swing under your weight.',
+    art: 7,
+    tint: '#d8506a',
+    starts: [
+      [100, 470],
+      [1180, 470],
+      [380, 470],
+      [900, 470],
+      [240, 470],
+    ],
+    items: [
+      [245, 336],
+      [1035, 336],
+      [410, 330],
+      [870, 330],
+      [548, 420],
+      [732, 420],
+      [640, 372],
+    ],
+    sky: [
+      [245, 336],
+      [1035, 336],
+      [410, 330],
+      [870, 330],
+      [548, 420],
+      [732, 420],
+      [640, 372],
+    ],
+    traps: [],
+    beasts: [1],
+    heart: [
+      [245, 430],
+      [1035, 430],
+    ],
+    wind: true,
+    blocks: [swing(70, 470, 350), swing(860, 470, 350)],
+  },
+  {
+    name: 'The Shattered Glacier',
+    about: 'Slippery ground and ice that cracks. The cover does not last.',
+    art: 8,
+    tint: '#8fd6dc',
+    starts: [
+      [130, 650],
+      [1150, 650],
+      [138, 404],
+      [1142, 404],
+      [640, 530],
+    ],
+    items: [
+      [290, 650],
+      [990, 650],
+      [510, 300],
+      [770, 300],
+      [410, 650],
+      [870, 650],
+      [530, 650],
+      [750, 650],
+    ],
+    traps: [],
+    blocks: [
+      { ...wall(64, 650, 1152, 70), slick: true },
+      frost(8, 190, 56, 180, 210),
+      frost(8, 370, 56, 180, 210),
+      frost(8, 550, 56, 170, 230),
+      frost(1216, 190, 56, 180, 210),
+      frost(1216, 370, 56, 180, 210),
+      frost(1216, 550, 56, 170, 230),
+      frost(64, 404, 148, 24, 120, 2),
+      frost(1068, 404, 148, 24, 120, 5),
+      frost(600, 530, 80, 120, 150),
+      frost(456, 300, 108, 54, 75),
+      frost(716, 300, 108, 54, 75),
+    ],
+  },
+  {
+    name: 'The Solar Executioner',
+    about: 'An ancient cannon charges, warns and fires. Watch the line on the floor.',
+    art: 9,
+    tint: '#f0a23c',
+    starts: [
+      [90, 650],
+      [1190, 650],
+      [418, 452],
+      [862, 452],
+      [242, 544],
+    ],
+    items: [
+      [380, 650],
+      [900, 650],
+      [520, 650],
+      [760, 650],
+      [1038, 544],
+      [640, 500],
+    ],
+    sky: [[640, 500]],
+    traps: [],
+    blocks: [
+      wall(0, 650, 600, 70),
+      wall(680, 650, 600, 70),
+      wall(214, 544, 56, 106),
+      wall(1010, 544, 56, 106),
+      ledge(356, 452, 124),
+      ledge(800, 452, 124),
+      { ...wall(500, 164, 280, 34), a: 0.055 },
+    ],
+  },
+)
 export const phaseOf = (t: number, i: number) => (t + i * 127) % 660
 export function geometry(map: number, t: number, hazards: boolean, broken: number[]) {
   return stages[map].blocks.map((b, i) => {
@@ -285,5 +457,14 @@ export function geometry(map: number, t: number, hazards: boolean, broken: numbe
     return { ...b, x: b.x + b.dx * wave, y: b.y + b.dy * wave }
   })
 }
-export const solid = (b: Block) => b.kind === 'wall' || b.kind === 'crate'
+export const solid = (b: Block) => b.kind === 'wall' || b.kind === 'crate' || b.kind === 'frost' || b.kind === 'swing'
+// Where a weapon may wait: on a surface that stays, or at a marked spot in the air.
+export function perch(map: number, blocks: Block[], x: number, y: number) {
+  if (stages[map].sky?.some(([a, b]) => a === x && b === y)) return true
+  return stages[map].blocks.some((p, i) => {
+    const b = blocks[i]
+    if (!b?.w || p.y !== y || x <= p.x + 14 || x >= p.x + p.w - 14) return false
+    return p.kind === 'swing' || (!p.free && p.a === undefined && !['lift', 'bridge', 'crate'].includes(p.kind))
+  })
+}
 export const stops = (b: Block) => b.w > 0 && (solid(b) || b.kind === 'lift' || b.kind === 'ice')

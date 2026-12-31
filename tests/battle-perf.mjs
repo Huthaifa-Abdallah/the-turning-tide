@@ -5,9 +5,12 @@ import { chromium } from 'playwright-core'
 import { match, presets, fighter, FIRE } from '../src/arena/model.ts'
 import { begin, step } from '../src/arena/sim.ts'
 import { pack } from '../src/arena/wire.ts'
+import { stages } from '../src/arena/maps.ts'
+// MAP picks another stage. Its crates and platforms are then kept awake and its ice is cracked, the worst case.
+const map = Number(process.env.MAP || 1)
 const root = process.env.TEST_URL || 'http://127.0.0.1:4173'
 function scene() {
-  const s = match(71, { ...presets.party, map: 1 })
+  const s = match(71, { ...presets.party, map })
   s.players = Array.from({ length: 5 }, (_, i) => fighter(i + 1, i, 'Fighter ' + (i + 1), i))
   begin(s)
   s.phase = 'live'
@@ -45,6 +48,10 @@ function scene() {
     vy: -1,
     left: 450,
   }))
+  if (map > 5) {
+    s.bodies.forEach((b, i) => Object.assign(b, { rest: 0, a: b.a + (i % 3) * 0.004 }))
+    stages[map].blocks.forEach((b, i) => b.kind === 'frost' && (s.wear[i] = b.tough * 0.8))
+  }
   return s
 }
 function report(times) {
@@ -68,7 +75,7 @@ for (let i = 0; i < 1500; i++) {
   if (i % 2 === 0) JSON.stringify(pack(s, {}))
   if (i > 199) work.push(performance.now() - t)
 }
-console.log('Server ms at 96 projectiles with alternate snapshots', report(work))
+console.log(stages[map].name, '· Server ms at 96 projectiles with alternate snapshots', report(work))
 const bundle = await build({
   stdin: {
     contents: "export {setLanguage} from './src/i18n/index.ts';export * from './src/arena/draw.ts'",

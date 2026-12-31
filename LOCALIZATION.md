@@ -40,7 +40,7 @@ Two examples show the change in voice. Cinder says «لم أتأخر. سلكت �
 
 ## Verification
 
-Build with `npm run build` and run `npm test`. The localization tests traverse the actual game data, including all six biographies and bonds, every Chronicle panel and line of dialogue, eight Story stages, items, hints, 16 Adventure chambers, seven races, four classic arenas, six survival arenas and the combat catalog. Equations are tested for exact preservation. The tests also cover code isolation, Arabic combining marks and English switching.
+Build with `npm run build` and run `npm test`. The localization tests traverse the actual game data, including all six biographies and bonds, every Chronicle panel and line of dialogue, eight Story stages, items, hints, 16 Adventure chambers, seven races, four classic arenas, ten survival arenas and the combat catalog. Equations are tested for exact preservation. The tests also cover code isolation, Arabic combining marks and English switching.
 
 With the built server running locally, set `TEST_URL` to its origin and optionally set `SHOTS` to a local review directory. Chrome and the repo’s Playwright dependency are required.
 
@@ -49,7 +49,7 @@ With the built server running locally, set `TEST_URL` to its origin and optional
 | `node tests/arabic.mjs` | Inspect Arabic UI, check Latin text against key and name exceptions, check overflow, shop, camp, ending, fullscreen and switching in a live bilingual Arena match |
 | `node tests/languages.mjs` | Check mixed-language Adventure and Story, a marked Arabic name, movement across clients, offline reload, and 125% and 150% equivalent CSS viewports |
 | `node --experimental-strip-types tests/battle-perf.mjs` | Compare the same isolated rendering workload with and without `TEST_LANGUAGE=ar` |
-| `node tests/arena-review.mjs` | Run the five-player client, reconnection and six-map visual review with `TEST_LANGUAGE=ar`. This script starts its own server on 4377. |
+| `node tests/arena-review.mjs` | Run the five-player client, reconnection and visual review of the first six maps with `TEST_LANGUAGE=ar`. This script starts its own server on 4377. |
 
 The Arabic browser checks cover 1280×720, 1366×768, 1600×900, 1920×1080, 1024×768, 2560×1080, 390×844, 320×640 and 844×390. They use browser viewports and device scale emulation. The camp and ending checks advance the test state to exercise those screens directly. Screenshots and measurements are local. A physical phone, Safari, a public network test and independent Arabic copy review remain useful follow-ups.
 

@@ -1,9 +1,18 @@
 import { pools } from './weapons.ts'
 import { balance, SPARK, TONIC } from './balance.ts'
-import { type Block } from './maps.ts'
+import { stages, type Block } from './maps.ts'
+import { bodyOf } from './rigid.ts'
 import { effect, overtime, random, type Match } from './model.ts'
 
-export const titles = ['Bell tide', 'Piston shift', 'Spillway', 'Prism ascent', 'Sky delivery', 'Falling stone']
+export const titles = ['Bell tide', 'Piston shift', 'Spillway', 'Prism ascent', 'Sky delivery', 'Falling stone', 'Crate drop', 'Rising gale', 'Deep freeze', 'Steam lift']
+// Where new crates come down in the Bastion, and where the vents of the Executioner blow.
+export const chutes = [110, 320, 640, 960, 1170]
+export const vents = [318, 962]
+export const lifted = (s: Match, x: number, y: number, t = s.t) => {
+  if (s.map !== 9 || !s.moment) return false
+  const n = age(s, t)
+  return n >= 0 && n < 220 && y > 300 && vents.some((v) => Math.abs(v - x) < 34)
+}
 export const age = (s: Match, t = s.t) => (s.moment ? t - s.moment.start - balance.eventWarning : -10000)
 export function platforms(s: Match, t: number, base: Block[]) {
   const n = age(s, t)
@@ -32,6 +41,21 @@ export function platforms(s: Match, t: number, base: Block[]) {
   }
   return base
 }
+// Three crates that were lost come back from the sky.
+function crates(s: Match) {
+  const gone = s.broken.filter((i) => stages[s.map].blocks[i].free).slice(0, 3)
+  gone.forEach((i, k) => {
+    const x = chutes[(s.round + k * 2 + s.moment!.side) % chutes.length]
+    s.broken = s.broken.filter((j) => j !== i)
+    s.wear[i] = 0
+    if (!bodyOf(s, i)) s.bodies.push({ i, x, y: 40 - k * 60, a: 0, vx: 0, vy: 2, va: 0.02 * (k - 1), rest: 0, hot: 0, by: 0 })
+  })
+}
+// The cold closes the wounds: broken cover grows back where nobody stands.
+function freeze(s: Match) {
+  for (const i of [9, 10, 11]) if (s.broken.includes(i) && !occupied(s, stages[s.map].blocks[i])) s.broken = s.broken.filter((j) => j !== i)
+  s.wear = s.wear.map((v) => Math.round((v || 0) / 2))
+}
 export function occupied(s: Match, b: Block) {
   return [...s.players, ...s.monsters].some(
     (p) => p.hp && p.x + 26 > b.x && p.x - 26 < b.x + b.w && p.y > b.y && p.y - 55 < b.y + b.h,
@@ -59,6 +83,8 @@ export function timeline(s: Match) {
   const n = age(s)
   if (!s.moment) return
   const side = s.moment.side
+  if (n === 0 && s.map === 6) crates(s)
+  if (n === 0 && s.map === 8) freeze(s)
   if (n === 0 || (s.map === 1 && n === 180)) {
     if (s.map === 4) {
       const x = side ? 1202 : 78,

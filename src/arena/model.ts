@@ -2,6 +2,7 @@ import { platforms } from './moments.ts'
 import { balance } from './balance.ts'
 import { stages, geometry, type Block } from './maps.ts'
 import { ice } from './power.ts'
+import { assemble, type Body } from './rigid.ts'
 import { pools, weapons } from './weapons.ts'
 export const colors = ['#ff9963', '#58eaff', '#efacff', '#adff81', '#ffe083']
 export const presets = {
@@ -74,6 +75,7 @@ export function fighter(id: number, slot: number, name: string, skin: number) {
     slot,
     name,
     skin,
+    bot: 0, // 0 is a person. 1 to 4 is how good the computer plays.
     online: true,
     ready: false,
     wins: 0,
@@ -174,7 +176,7 @@ export type Monster = {
   start: number
   reach: number
 }
-export type Item = { x: number; y: number; gun: number; wait: number; delivery?: boolean; born?: number }
+export type Item = { x: number; y: number; gun: number; wait: number; delivery?: boolean; born?: number; spot?: number }
 export type Phase = 'lobby' | 'countdown' | 'live' | 'result' | 'final'
 export type Event = {
   id: number
@@ -199,6 +201,9 @@ export type Event = {
     | 'slam'
     | 'blast'
     | 'crate'
+    | 'thud'
+    | 'crack'
+    | 'shatter'
   value: number
   owner: number
   angle: number
@@ -238,6 +243,8 @@ export function match(seed = 1, options: Rules = presets.competitive) {
     items: [] as Item[],
     broken: [] as number[],
     wear: [] as number[],
+    bodies: [] as Body[],
+    burns: {} as Record<number, number>,
     feed: [] as string[],
   }
 }
@@ -260,10 +267,23 @@ export function effect(
 }
 export const field = (s: Match, t = s.t) => {
   const blocks = geometry(s.map, t, s.rules.hazards, s.broken)
+  for (const b of s.bodies) {
+    const p = blocks[b.i]
+    if (p?.w) blocks[b.i] = { ...p, x: b.x - p.w / 2, y: b.y - p.h / 2, a: b.a }
+  }
   if (s.rules.abilities) blocks.push(...ice(s.zones, t))
   return platforms(s, t, blocks)
 }
 export const overtime = (s: Match) => s.t - s.rules.seconds * 60
+// Overtime closes on this point.
+export const heart = (s: Match) => {
+  const list = stages[s.map]?.heart
+  return list ? list[s.round % list.length] : [640, 388]
+}
+export const setup = (s: Match) => {
+  s.bodies = assemble(s.map)
+  s.burns = {}
+}
 export const radius = (s: Match) => Math.max(0, 770 - overtime(s) * 0.78)
 export function equip(p: Player, gun: number, t = 0) {
   if (!p.gun) {
@@ -288,8 +308,8 @@ export function equip(p: Player, gun: number, t = 0) {
 }
 export function place(p: Player, index: number, s: Match, blocks: Block[]) {
   const [x, y] = stages[s.map].starts[index]
-  const { id, slot, name, skin, wins, kills, damage, hits, shots, online, away } = p
-  Object.assign(p, fighter(id, slot, name, skin), { wins, kills, damage, hits, shots, online, away })
+  const { id, slot, name, skin, bot, wins, kills, damage, hits, shots, online, away } = p
+  Object.assign(p, fighter(id, slot, name, skin), { bot, wins, kills, damage, hits, shots, online, away })
   if (!online || (s.leaders.length && !s.leaders.includes(id))) return
   Object.assign(p, {
     x,
@@ -297,6 +317,6 @@ export function place(p: Player, index: number, s: Match, blocks: Block[]) {
     hp: Number(balance.hp),
     angle: x > 640 ? Math.PI : 0,
     grace: 6,
-    ground: blocks.findIndex((b) => b.y === y && x >= b.x && x <= b.x + b.w),
+    ground: blocks.findIndex((b) => b.w && b.y === y && x >= b.x && x <= b.x + b.w),
   })
 }

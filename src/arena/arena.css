@@ -387,3 +387,121 @@ body.still .ar-step {
     animation: none;
   }
 }
+.ar-maps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+#panel .ar-maps button {
+  min-width: 0;
+  padding: 0;
+  line-height: 0;
+  overflow: hidden;
+  border: 2px solid #394b70;
+  border-radius: 7px;
+  background: #0b1024;
+}
+#panel .ar-maps button[aria-pressed='true'] {
+  border-color: #ffdf9b;
+  box-shadow: none;
+}
+#panel .ar-maps button:disabled {
+  opacity: 1;
+}
+.ar-maps canvas {
+  filter: brightness(1.45);
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.ar-about {
+  margin: 7px 0 0;
+  font-size: 14px;
+  min-height: 1.4em;
+  color: #cfe0ff;
+}
+#panel .ar-level {
+  width: auto;
+  max-width: 150px;
+  height: 32px;
+  min-height: 32px;
+  font-size: 14px;
+  padding: 0 6px;
+}
+#panel .ar-drop,
+#panel #ar-bot,
+#panel #ao-reset {
+  color: #dce8ff;
+  border: 1px solid #495b87;
+  background: #182747;
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+#panel #ar-bot {
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 8px;
+  border-style: dashed;
+}
+#panel.arena-look h3 {
+  margin: 14px 0 6px;
+  font-size: 17px;
+  text-align: start;
+}
+#panel.arena-look {
+  width: min(760px, 96vw);
+  max-width: none;
+}
+#panel.arena-look .slider,
+#panel.arena-look .check {
+  min-height: 40px;
+  margin: 0;
+}
+#ao-try {
+  width: 100%;
+  border-radius: 10px;
+  display: block;
+  margin-top: 8px;
+}
+.ao-looks,
+.ao-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ao-looks button {
+  flex: 1;
+  color: #fff;
+  border: 1px solid #495b87;
+  background: #182747;
+  border-radius: 8px;
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+.ao-looks button[aria-pressed='true'] {
+  border-color: #ffdf9b;
+  background: #3a4569;
+}
+.ao-colors {
+  margin: 8px 0;
+}
+.ao-colors button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid #0b1024;
+  background: var(--swatch);
+}
+.ao-colors button[aria-pressed='true'] {
+  outline: 3px solid #fff;
+}
+.ao-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 22px;
+}
+@media (max-width: 620px) {
+  .ao-grid {
+    grid-template-columns: 1fr;
+  }
+}

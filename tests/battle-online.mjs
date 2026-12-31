@@ -16,7 +16,7 @@ async function connect(type, fields = {}) {
   const p = {
     ws,
     send(type, values = {}) {
-      ws.send(JSON.stringify({ type, v: 3, epoch: p.s?.epoch, ...values }))
+      ws.send(JSON.stringify({ type, v: 4, epoch: p.s?.epoch, ...values }))
     },
     times: [],
     airborne: new Set(),

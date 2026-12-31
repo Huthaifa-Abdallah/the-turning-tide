@@ -3,6 +3,11 @@ import { stages, phaseOf, type Block } from './maps.ts'
 import { type Match } from './model.ts'
 import { age, titles } from './moments.ts'
 import { balance } from './balance.ts'
+import { themes, view } from './palette.ts'
+import { machinery, vista, weather } from './vistas.ts'
+import { crate, frost, ground, hanging, type Scar } from './props.ts'
+import { gust } from './rigid.ts'
+import { chutes, vents } from './moments.ts'
 type C = CanvasRenderingContext2D
 const ink = '#0b1024',
   brass = '#af653c',
@@ -27,7 +32,8 @@ function rect(c: C, x: number, y: number, w: number, h: number, col: string) {
 }
 function halo(c: C, x: number, y: number, r: number, col: string) {
   const g = c.createRadialGradient(x, y, 0, x, y, r)
-  g.addColorStop(0, col)
+  // Backdrop lights stay dim: the brightest thing on screen is never behind the fight.
+  g.addColorStop(0, col.slice(0, 7) + Math.round((parseInt(col.slice(7) || 'ff', 16) || 0) * 0.45).toString(16).padStart(2, '0'))
   g.addColorStop(1, col.slice(0, 7) + '00')
   c.fillStyle = g
   c.fillRect(x - r, y - r, r * 2, r * 2)
@@ -265,7 +271,17 @@ function landmark(c: C, a: number, t: number) {
 }
 function cache(s: Match, contrast: boolean) {
   const a = s.map,
-    file = ['temple', 'realms', 'realms', 'eclipse', 'eclipse', 'temple'][a]
+    file = themes[a].file
+  if (!file) {
+    // Painted here, once, at full size.
+    if (last === 'own' + a) return
+    last = 'own' + a
+    drawn = -1
+    sky.width = 1280
+    sky.height = 720
+    vista(sky.getContext('2d')!, a)
+    return
+  }
   let im = art.get(file)
   if (!im) {
     im = new Image()
@@ -275,6 +291,8 @@ function cache(s: Match, contrast: boolean) {
   const key = a + ':' + im.naturalWidth + ':' + contrast
   if (key === last) return
   last = key
+  sky.width = 640
+  sky.height = 360
   let c = sky.getContext('2d')!
   drawn = -1
   c.save()
@@ -291,7 +309,7 @@ function cache(s: Match, contrast: boolean) {
   const tint = stages[a].tint
   const g = c.createLinearGradient(0, 0, 0, 360)
   g.addColorStop(0, '#02051dda')
-  g.addColorStop(0.43, ['#06374666', '#531d3450', '#12427055', '#43217563', '#42073777', '#49132d88'][a])
+  g.addColorStop(0.43, themes[a].mid)
   g.addColorStop(1, '#070b20cd')
   c.fillStyle = g
   c.fillRect(0, 0, 640, 360)
@@ -305,6 +323,8 @@ function cache(s: Match, contrast: boolean) {
     }
     if (a === 5) {
       c.save()
+      // The old carnival wheels are bright by nature. Held back, they stay behind the fighters.
+      c.globalAlpha = 0.34
       c.translate(181, 0)
       for (let i = 0; i < 32; i++) {
         c.rotate(Math.PI / 16)
@@ -340,6 +360,7 @@ function cache(s: Match, contrast: boolean) {
     c.restore()
   }
 }
+export const painted = (map: number) => !themes[map].file || !!art.get(themes[map].file)?.naturalWidth
 export type View = { x: number; y: number; z: number }
 // Far things move less than near things. Each layer covers the screen for every camera the arena allows.
 function place(c: C, im: HTMLCanvasElement, v: View, near: number) {
@@ -350,6 +371,21 @@ function place(c: C, im: HTMLCanvasElement, v: View, near: number) {
 }
 export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = { x: 640, y: 360, z: 1 }, energy = 0) {
   cache(s, contrast)
+  const own = !themes[s.map].file
+  if (own) {
+    const wind = s.map === 7 ? gust(s, s.t) : 0
+    c.save()
+    c.imageSmoothingEnabled = true
+    place(c, sky, v, 0.2)
+    machinery(c, s.map, t, wind)
+    if (contrast) {
+      c.fillStyle = '#050a1f8c'
+      c.fillRect(0, 0, 1280, 720)
+    }
+    weather(c, s.map, t, view.particles / 100, wind)
+    c.restore()
+    return
+  }
   // The landmark is repainted at half rate on its own small canvas. Drawn soft, it stays behind the fight.
   if (drawn !== s.map || Math.abs(t - drawnAt) > 0.03) {
     drawn = s.map
@@ -357,18 +393,11 @@ export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = 
     const m = mid.getContext('2d')!
     m.clearRect(0, 0, 640, 360)
     landmark(m, s.map, t)
-    if (energy > 0.03) {
-      const [x, y, r] = [
-        [320, 130, 150],
-        [320, 161, 170],
-        [318, 210, 160],
-        [320, 163, 170],
-        [320, 190, 190],
-        [320, 130, 170],
-      ][s.map]
+    if (energy > 0.03 && view.flashes) {
+      const { spot: [x, y, r], glow } = themes[s.map]
       m.globalCompositeOperation = 'lighter'
-      m.globalAlpha = energy * 0.7
-      halo(m, x, y, r, ['#2affc8', '#ff7a2a', '#7ff2ff', '#a99bff', '#ff5ab4', '#ffb04a'][s.map] + 'b0')
+      m.globalAlpha = energy * 0.35
+      halo(m, x, y, r, glow + 'b0')
       m.globalAlpha = 1
       m.globalCompositeOperation = 'source-over'
     }
@@ -377,30 +406,26 @@ export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = 
   c.imageSmoothingEnabled = true
   place(c, sky, v, 0.15)
   place(c, mid, v, 0.4)
-  c.fillStyle = contrast ? '#050a1fbb' : '#0a143073'
+  c.fillStyle = contrast ? '#050a1fd0' : themes[s.map].veil
   c.fillRect(0, 0, 1280, 720)
   place(c, front, v, 0.75)
   if (t) {
     const tint = stages[s.map].tint
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 24 * (view.particles / 100); i++) {
       const x = (i * 146 + Math.sin(i + t) * 12 + 20) % 1280,
         y = 648 - ((i * 58 + t * 16) % 616)
-      rect(c, x, y, 2 + (i % 2), 2 + (i % 2), i % 2 ? tint + '66' : sun + '77')
+      rect(c, x, y, 2 + (i % 2), 2 + (i % 2), i % 2 ? tint + '40' : sun + '44')
     }
   }
   c.restore()
 }
 // Quiet bodies with one bright edge. The edge says what a surface does: aqua lets shots through, brass and pale stone stop them.
-const body = [
-  ['#1d3348', '#16283a'],
-  ['#37283b', '#2a1e30'],
-  ['#1b3454', '#142843'],
-  ['#2e2849', '#221e3a'],
-  ['#2b2145', '#201936'],
-  ['#3a2939', '#2c1f2e'],
-]
-export function terrain(c: C, b: Block, i: number, s: Match) {
+export function terrain(c: C, b: Block, i: number, s: Match, scars?: Map<number, Scar[]>) {
   if (!b.w) return
+  if (b.kind === 'crate') return crate(c, b, i, s)
+  if (b.kind === 'frost') return frost(c, b, i, s, scars?.get(i))
+  if (b.kind === 'swing') return hanging(c, b, i, s)
+  if (s.map > 5 && b.kind !== 'ice') return ground(c, b, i, s)
   const { w, h, kind } = b,
     theme = stages[s.map].tint
   c.save()
@@ -418,48 +443,11 @@ export function terrain(c: C, b: Block, i: number, s: Match) {
     slab(0, 0, w, 5, 3, '#ffffff')
     slab(12, 8, 26, 2, 1, '#ffffffb0')
     slab(70, 9, 34, 2, 1, '#ffffff90')
-  } else if (kind === 'crate') {
-    slab(-3, -3, w + 6, h + 6, 6, ink)
-    slab(0, 0, w, h, 4, '#a4633b')
-    slab(5, 5, w - 10, h - 10, 2, '#7d452c')
-    c.lineCap = 'round'
-    c.strokeStyle = '#b9764a'
-    c.lineWidth = 7
-    c.beginPath()
-    c.moveTo(9, 9)
-    c.lineTo(w - 9, h - 9)
-    c.stroke()
-    slab(0, 0, w, 5, 3, '#ffcf8f')
-    for (const [x, y] of [
-      [4, 4],
-      [w - 4, 4],
-      [4, h - 4],
-      [w - 4, h - 4],
-    ]) {
-      c.beginPath()
-      c.arc(x, y, 2.2, 0, 7)
-      c.fillStyle = '#ffdf9b'
-      c.fill()
-    }
-    // Cracks grow with damage, so a crate about to break looks like it.
-    const worn = (s.wear[i] || 0) / balance.crate
-    if (worn > 0) {
-      c.strokeStyle = ink
-      c.lineWidth = 2.4
-      c.beginPath()
-      for (let k = 0; k < Math.ceil(worn * 4); k++) {
-        const a = k * 1.7 + 0.5
-        c.moveTo(w / 2, h / 2)
-        c.lineTo(w / 2 + Math.cos(a) * w * 0.24, h / 2 + Math.sin(a) * h * 0.2)
-        c.lineTo(w / 2 + Math.cos(a + 0.3) * w * 0.45, h / 2 + Math.sin(a + 0.3) * h * 0.42)
-      }
-      c.stroke()
-    }
   } else {
     const warn = kind === 'bridge' && s.rules.hazards && phaseOf(s.t, i) >= 422,
-      [tone, deep] = body[s.map],
+      { tone, deep } = themes[s.map],
       stone = kind === 'wall',
-      edge = warn ? '#ff5675' : kind === 'lift' ? sun : stone ? '#dfe7f5' : '#83eefa'
+      edge = warn ? '#ff5675' : kind === 'lift' ? sun : stone ? themes[s.map].edge : '#7fd6e2'
     if (stone) {
       slab(-3, -3, w + 6, h + 6, 5, ink)
       slab(0, 0, w, h, 3, tone)
@@ -495,6 +483,56 @@ export function momentArt(c: C, s: Match) {
   if (!s.moment) return
   const n = age(s),
     side = s.moment.side
+  if (s.map > 5) {
+    c.save()
+    c.textAlign = 'center'
+    c.font = '700 15px "Outfit Variable",sans-serif'
+    if (n < 0 || (s.map === 7 && n < 190)) {
+      c.fillStyle = sun
+      fill(c, titles[s.map].toUpperCase(), 640, 75)
+    }
+    const f = Math.min(1, 1 + n / balance.eventWarning)
+    if (s.map === 6 && n < 0)
+      // The same three places the crates will fall on.
+      for (let k = 0; k < 3; k++) {
+        const x = chutes[(s.round + k * 2 + side) % chutes.length]
+        rect(c, x - 27, 118, 54, 5, ink)
+        rect(c, x - 27, 118, 54 * f, 3, '#ffb347')
+        polygon(c, '#ffb347', x - 9, 132, x + 9, 132, x, 146)
+      }
+    if (s.map === 7 && n < 190) {
+      // Arrows show which way it will blow, before it does.
+      const d = side ? 1 : -1
+      for (let k = 0; k < 3; k++) {
+        const x = 640 + d * (k * 26 - 26)
+        c.globalAlpha = n < 0 ? 0.35 + 0.65 * Number(Math.floor((n + 100) / 9) % 3 === k) : 0.9
+        polygon(c, '#ffb347', x - d * 8, 90, x + d * 8, 99, x - d * 8, 108)
+      }
+      c.globalAlpha = 1
+      if (n >= 0)
+        for (let k = 0; k < 9; k++) {
+          const x = (((k * 211 + n * 17 * d) % 1400) + 1400) % 1400 - 60
+          rect(c, x, 180 + k * 52, 90, 2, '#c9d2e033')
+        }
+    }
+    if (s.map === 9 && n < 220)
+      for (const x of vents) {
+        rect(c, x - 34, 644, 68, 6, ink)
+        rect(c, x - 34, 644, 68 * f, 4, '#ffb347')
+        if (n >= 0)
+          for (let k = 0; k < 9; k++) {
+            const u = (n * 0.02 + k / 9) % 1
+            c.globalAlpha = (1 - u) * 0.28
+            c.beginPath()
+            c.arc(x + Math.sin(k * 4 + n * 0.1) * 9, 640 - u * 330, 9 + u * 15, 0, 7)
+            c.fillStyle = '#c3cad8'
+            c.fill()
+          }
+        c.globalAlpha = 1
+      }
+    c.restore()
+    return
+  }
   if (n < 0 || (s.map === 1 && n > 100 && n < 180)) {
     const f = n < 0 ? 1 + n / balance.eventWarning : (n - 100) / 80
     const areas = [

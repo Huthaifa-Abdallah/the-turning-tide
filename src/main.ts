@@ -14,7 +14,9 @@ import {loadArt,stage,showcase,type Stage} from './comic.ts'
 import {hero as sprite} from './heroes.ts'
 import * as quest from './quest/client.ts'
 import {setupArena} from './arena/client.ts'
-import {setMix,song,playing,sfx,ui,type Sfx} from './audio.ts'
+import {arenaOptions} from './arena/options.ts'
+import {load as loadArenaView} from './arena/palette.ts'
+import {setMix,song,songNames,playing,sfx,ui,type Sfx} from './audio.ts'
 import {glyph,drawn,type Glyph} from './ui/glyphs.ts'
 import {type Kit} from './ui/touch.ts'
 import {enter,turnIn,pop,burst} from './ui/motion.ts'
@@ -125,16 +127,17 @@ function volume(){
  document.body.classList.toggle('still',!prefs.motion)
  document.body.classList.toggle('clear',prefs.contrast)
 }
-// Tracks cross-fade when the zone or mode changes.
+// Tracks cross-fade when the zone or mode changes. The Arena names its own: each new stage has a piece.
+let arena:ReturnType<typeof setupArena>
 function music(){
  const level=maps[state.level]
  volume()
- song(phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName==='race'?'sprint':modeName==='arena'?'race':'cistern')
+ song(phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName==='race'?'sprint':modeName==='arena'?arena?.tune()??'race':'cistern')
 }
 function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake'|'reduced',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+languageSetting+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('reduced','Reduced Arena effects')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+({forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line'}[playing()||'cistern'])+'</p>'+btn('binds','Controls…','action')+btn('ok','Done'))
+ modal('settings','<small>Preferences</small><h2>Settings</h2>'+languageSetting+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('reduced','Reduced Arena effects')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+songNames[playing()||'cistern']+'</p>'+btn('arenaview','Arena view…','action')+btn('binds','Controls…','action')+btn('ok','Done'))
  wireLanguage()
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
@@ -143,9 +146,11 @@ function options(){
   $(key).onchange=()=>{prefs[key]=($(key) as HTMLInputElement).checked;save(key,String(prefs[key]));volume()}
  }
  $('binds').onclick=()=>rebinds(options)
+ $('arenaview').onclick=()=>arenaOptions(modal,options)
  $('ok').onclick=close
 }
 $('settings').onclick=options
+loadArenaView()
 // Controls: every action's keys and mouse buttons, for both players. A cell holds two slots. Choosing a slot listens
 // for the next key or mouse button. A code that is already in use trades places with the one it replaces.
 const also:Partial<Record<Action,string>>={attack:'Use or shoot',roll:'Dash',spell:'Ward',act:'Drop through ledges',ability:'Story mode'}
@@ -803,6 +808,7 @@ for(const type of ['contextmenu','auxclick','mouseup'] as const)canvas.addEventL
 window.onblur=release
 panel.oncancel=e=>{
  e.preventDefault()
+ if(dialogType==='arena-look'){options();return}
  if(dialogType.startsWith('arena-')&&arena.active()){arena.exit();return}
  if(dialogType==='controls'){if(listening)heard('Nothing changed.');else bindsBack()}
  else if(dialogType==='book')shut()
@@ -956,7 +962,7 @@ quest.setup({modal,close,open:()=>panel.open,dialog:()=>dialogType,toast,btn,rea
  home:message=>{document.body.classList.remove('questing');home(message)},
  actKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_lb`):keyFor(i,DROP),
  skillKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_rb`):keyFor(i,SKILL)})
-const arena=setupArena({modal,close,home,toast,canvas,prefs,
+arena=setupArena({modal,close,home,toast,canvas,prefs,music,
  show:()=>{
   phase='battle';lastTime=performance.now()
   document.body.classList.add('playing','battling');$('home').hidden=true;$('game').hidden=false

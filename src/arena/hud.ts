@@ -6,6 +6,7 @@ import { weapons } from './weapons.ts'
 import { clamp } from './move.ts'
 import { abilities, ORB } from './power.ts'
 import { suits } from './figure.ts'
+import { view as look } from './palette.ts'
 type C = CanvasRenderingContext2D
 const cream = '#fff4d9',
   gold = '#ffda83',
@@ -141,7 +142,7 @@ export function hud(c: C, s: Match, view: number, labels: boolean, local: boolea
     bar(c, x + 13, 34, width - 70, 7, p.hp / balance.hp, col)
     if (p.shield) bar(c, x + 13, 42, width - 70, 3, p.shield / balance.shield, '#aeffff')
     text(c, x + width - 13, 44, p.online ? (p.hp ? String(p.hp) : 'OUT') : p.away + 's', cream, 14, 'right', 40)
-    if (p.hp && (local || p.id === view)) meter(c, p, s, local ? 80 + 674 * p.slot : 417, keys[local ? p.slot : 0] || '')
+    if (p.hp && !(local && p.bot) && (local || p.id === view)) meter(c, p, s, local ? 80 + 674 * p.slot : 417, keys[local ? p.slot : 0] || '')
   }
   for (let i = 0; i < s.feed.length; i++) {
     const a = clamp((245 - (s.t - s.feedAt[i])) / 50, 0, 1)
@@ -159,12 +160,21 @@ export function tags(c: C, s: Match, view: number, labels: boolean, local: boole
   for (const p of s.players) {
     if (!p.hp) continue
     const col = colors[p.slot],
-      self = p.id === view || local,
+      self = p.id === view || (local && !p.bot),
       near = !!cross && Math.hypot(cross[0] - p.x, cross[1] - p.y + 28) < 74
     const name = labels && (intro || near) ? literal(displayName(p.name)) : '',
       line = prefix(p) + (name ? '  ' + name : '')
     let y = Math.max(68, p.y - 92)
     const x = clamp(p.x, 20, 1260)
+    if (look.bars && p.hp < balance.hp && !intro && !near) {
+      // A short bar right above whoever is hurt. The dark frame keeps it readable on snow.
+      c.fillStyle = '#0b1024'
+      c.fillRect(x - 21, y - 21, 42, 8)
+      c.fillStyle = '#47506b'
+      c.fillRect(x - 19, y - 19, 38, 4)
+      c.fillStyle = p.hp < 45 ? '#ff5472' : col
+      c.fillRect(x - 19, y - 19, 38 * clamp(p.hp / balance.hp, 0, 1), 4)
+    }
     if (!intro && !near) {
       c.font = '700 17px "Outfit Variable",sans-serif'
       c.textAlign = 'center'

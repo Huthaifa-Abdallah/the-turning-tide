@@ -1,5 +1,5 @@
 import { seedDrops } from './drops.ts'
-import { timeline } from './moments.ts'
+import { lifted, timeline } from './moments.ts'
 import { stages } from './maps.ts'
 import {
   effect,
@@ -16,19 +16,25 @@ import {
   overtime,
   place,
   random,
+  setup,
   type Match,
   type Intent,
   type Player,
 } from './model.ts'
 import type { Block } from './maps.ts'
 import { invoke, land, zones } from './power.ts'
-import { move } from './move.ts'
+import { move, type Touch } from './move.ts'
+import { crush, physics, shove } from './rigid.ts'
+import { scorch } from './laser.ts'
 import { expire, hurl, hurt, pickups, projectiles, weaponStep, type Hit } from './combat.ts'
 import { dangers, encounters } from './encounters.ts'
 
 export function reset(s: Match) {
   s.epoch++
   s.phase = 'lobby'
+  s.bodies = []
+  s.broken = []
+  s.wear = []
   s.winner = s.round = s.draws = s.t = 0
   s.leaders = []
   s.moment = null
@@ -40,7 +46,7 @@ export function reset(s: Match) {
   s.feed = []
   s.feedAt = []
   s.reason = ''
-  s.players = s.players.map((p) => ({ ...fighter(p.id, p.slot, p.name, p.skin), online: p.online, away: p.away }))
+  s.players = s.players.map((p) => ({ ...fighter(p.id, p.slot, p.name, p.skin), bot: p.bot, ready: !!p.bot, online: p.online, away: p.away }))
 }
 export function begin(s: Match) {
   s.epoch++
@@ -57,6 +63,7 @@ export function begin(s: Match) {
   s.wear = []
   s.feed = []
   s.map = s.rules.map < 0 ? (s.map + 1) % stages.length : s.rules.map
+  setup(s)
   s.moment = null
   s.nextMoment = 360 + Math.floor(random(s) * 210)
   s.feedAt = []
@@ -110,14 +117,34 @@ export function act(s: Match, p: Player, input: Intent, blocks: Block[], old: Bl
   }
   invoke(s, p, pressed, cmd.angle, cmd.bits, blocks)
   const { x, y } = p
-  move(p, cmd, blocks, old)
+  if (lifted(s, p.x, p.y)) p.dy = Math.max(-9, Math.min(p.dy, 6) - 1.5)
+  const touched: Touch[] = []
+  move(p, cmd, blocks, old, touched)
+  for (const v of touched) press(s, p, v)
   land(s, p, x, y, blocks, hits)
   return pressed
 }
+// Feet, shoulders and dashes push back on whatever is loose.
+function press(s: Match, p: Player, v: Touch) {
+  const crate = blocksKind(s, v.i) === 'crate'
+  if (v.how === 'land') shove(s, v.i, v.x, v.y, v.vx * (crate ? 0.3 : 1), v.vy * (crate ? 0.16 : 1), p.id)
+  else if (v.how === 'jump') shove(s, v.i, v.x, v.y, 0, v.vy * (crate ? 0.08 : 0.7), p.id)
+  else if (v.how === 'dash') shove(s, v.i, v.x, v.y, v.vx * (crate ? 0.25 : 1), 0, p.id)
+  else if (v.how === 'head') shove(s, v.i, v.x, v.y, 0, v.vy * 0.25, p.id)
+  else if (crate) {
+    const b = s.bodies.find((b) => b.i === v.i)
+    // Walking pushes up to walking pace. A dash knocks the crate away.
+    const want = Math.abs(v.vx) > 9 ? v.vx * 0.45 : Math.sign(v.vx) * 1.9
+    if (b && (want - b.vx) * Math.sign(want) > 0) shove(s, v.i, v.x, b.y + 6, (want - b.vx) * (Math.abs(v.vx) > 9 ? 1 : 0.55), 0, p.id)
+  }
+}
+const blocksKind = (s: Match, i: number) => stages[s.map].blocks[i]?.kind
 export function step(s: Match, inputs: Map<number, Intent>) {
   if (s.phase === 'lobby' || s.phase === 'final') return
   if (s.phase === 'result') {
     // The round is over but the bodies are not: the last fighter still falls and the winner still lands.
+    const was = field(s)
+    physics(s, was)
     const still = field(s)
     for (const p of s.players) {
       if (p.dead) p.dead--
@@ -125,7 +152,7 @@ export function step(s: Match, inputs: Map<number, Intent>) {
       if (p.hurt) p.hurt--
       if (p.flash) p.flash--
       if (p.active) p.active--
-      if (p.y < 700) move(p, { bits: 0, angle: p.angle }, still, still)
+      if (p.y < 700) move(p, { bits: 0, angle: p.angle }, still, was)
     }
     if (!--s.frames) advance(s)
     return
@@ -140,6 +167,7 @@ export function step(s: Match, inputs: Map<number, Intent>) {
   const old = field(s)
   s.t++
   timeline(s)
+  physics(s, old)
   const blocks = field(s),
     buttons = new Map<number, number>(),
     hits: Hit[] = []
@@ -154,11 +182,13 @@ export function step(s: Match, inputs: Map<number, Intent>) {
     const cmd = inputs.get(p.id) ?? { ...idle, angle: p.angle }
     buttons.set(p.id, act(s, p, cmd, blocks, old, hits))
   }
-  pickups(s, buttons)
+  pickups(s, buttons, blocks)
   for (const p of s.players) if (p.hp) weaponStep(s, p, p.last, blocks, hits)
   projectiles(s, blocks, old, hits)
   if (s.zones.length) zones(s, blocks, hits)
   dangers(s, hits)
+  crush(s, hits)
+  scorch(s, blocks, hits)
   encounters(s, blocks, hits)
   hurt(s, hits)
   s.monsters = s.monsters.filter((m) => m.life > 0 && m.hp > 0 && m.y < 765)

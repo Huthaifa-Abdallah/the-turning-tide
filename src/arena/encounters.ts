@@ -1,17 +1,18 @@
 import { balance } from './balance.ts'
 import { age } from './moments.ts'
 import { ray } from './strike.ts'
-import { effect, overtime, radius, random, type Match, type Monster } from './model.ts'
+import { effect, heart, overtime, radius, random, type Match, type Monster } from './model.ts'
 import { solid, stages, type Block } from './maps.ts'
-import { clamp } from './move.ts'
+import { clamp, flat } from './shape.ts'
 import { sight, type Hit } from './combat.ts'
 export const monsterNames = ['Fang', 'Wisp', 'Golem']
 export const trapBeat = (t: number, i: number) => (t + i * 135) % 270
 export function dangers(s: Match, hits: Hit[]) {
+  const [hx, hy] = heart(s)
   for (const p of s.players) {
     if (!p.hp) continue
     if (p.y > 757) hits.push({ target: p, amount: p.hp, source: 0, kick: 0, cause: 'Fall' })
-    if (overtime(s) > 0 && s.t % 10 === 0 && (radius(s) === 0 || Math.hypot(p.x - 640, p.y - 388) > radius(s)))
+    if (overtime(s) > 0 && s.t % 10 === 0 && (radius(s) === 0 || Math.hypot(p.x - hx, p.y - hy) > radius(s)))
       hits.push({ target: p, amount: balance.tideDamage, source: 0, kick: 0, cause: 'Tide' })
     if (s.rules.hazards)
       stages[s.map].traps.forEach(([x, y], i) => {
@@ -23,7 +24,8 @@ export function dangers(s: Match, hits: Hit[]) {
   }
 }
 function spawn(s: Match) {
-  const kind = Math.floor(random(s) * 3)
+  const kinds = stages[s.map].beasts ?? [0, 1, 2],
+    kind = kinds[Math.floor(random(s) * kinds.length)]
   const doors = stages[s.map].starts.filter(
     ([x, y]) =>
       s.players.every((p) => !p.hp || Math.hypot(x - p.x, y - p.y) > 192) &&
@@ -171,13 +173,14 @@ export function encounters(s: Match, blocks: Block[], hits: Hit[]) {
     else m.vy = Math.min(14, m.vy + 0.5)
     const y = m.y
     m.x = clamp(m.x + m.vx, 17, 1263)
-    for (const b of blocks) {
+    const ground = blocks.map((b) => flat(b, m.x))
+    for (const b of ground) {
       if (!b.w || !solid(b) || m.x + 16 <= b.x || m.x - 16 >= b.x + b.w || y <= b.y || y - 42 >= b.y + b.h) continue
       m.x = m.vx > 0 ? b.x - 16 : b.x + b.w + 16
       if (!m.attack) m.vy = fly ? -3 : -11
     }
     m.y = Math.max(112, m.y + m.vy)
-    for (const b of blocks) {
+    for (const b of ground) {
       if (!b.w || m.x + 16 <= b.x || m.x - 16 >= b.x + b.w) continue
       if (y <= b.y && m.y >= b.y && (solid(b) || (!fly && dy < 60))) {
         m.y = b.y

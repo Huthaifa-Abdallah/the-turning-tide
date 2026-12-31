@@ -11,6 +11,7 @@ export const balance = {
   tap: 6,
   pickStep: 25,
   crate: 70,
+  crumble: 60,
   tideDamage: 12,
   dropWarning: 60,
   dropLife: 1080,
@@ -18,6 +19,10 @@ export const balance = {
   eventWarning: 84,
   eventLife: 360,
 } as const
+// What each weapon does to ice, per hit. Wood takes the weapon's own damage, except from the pickaxe.
+export const chip = [10, 5, 7, 68, 78, 10, 115, 32] as const
+// How hard each weapon pushes loose crates and hanging platforms, per hit.
+export const punch = [1.1, 0.55, 0.95, 6.5, 7.5, 0.9, 2.6, 7] as const
 export const TONIC = -1,
   GUARD = -2,
   FEATHER = -3,

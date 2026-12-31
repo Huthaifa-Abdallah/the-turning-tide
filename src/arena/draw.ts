@@ -1,12 +1,15 @@
 import {fill,stroke} from '../i18n/canvas.ts'
 import {displayName,literal,arabic} from '../i18n/index.ts'
 import { pose as beast } from './creatures.ts'
-import { scenery, terrain, momentArt } from './scenery.ts'
+import { scenery, terrain, momentArt, painted } from './scenery.ts'
+import { cannon, shade } from './props.ts'
+import { crosshair } from './crosshair.ts'
+import { palette, themes, view as look } from './palette.ts'
 import { hud, plate, tags, text } from './hud.ts'
 import { gift, balance, FEATHER, SPARK, TONIC } from './balance.ts'
 import { ray } from './strike.ts'
 import { shock, trapBeat, warnings } from './encounters.ts'
-import { colors, field, overtime, radius, type Match, type Player, type Monster, type Zone } from './model.ts'
+import { colors, field, heart, match, overtime, radius, setup, type Match, type Player, type Monster, type Zone } from './model.ts'
 import { stages, type Block } from './maps.ts'
 import { weapons } from './weapons.ts'
 import { clamp } from './move.ts'
@@ -18,9 +21,9 @@ import { advance, cardAt, toWorld, CASE, GLOW, PUFF, RING, SHARD, SPARK_LINE, ST
 import type { Body } from './rig.ts'
 export { toWorld, type Fx }
 
-const cream = '#fff3d4',
-  gold = '#ffda83',
-  red = '#ff5472',
+const cream = palette.text,
+  gold = palette.gold,
+  red = palette.danger,
   TAU = Math.PI * 2
 const box = (c: Ctx, x: number, y: number, w: number, h: number, color: string) => {
   c.fillStyle = color
@@ -55,9 +58,11 @@ function shine(c: Ctx, x: number, y: number, r: number, color: string, alpha: nu
     g.fillRect(0, 0, 128, 128)
     halos.set(color, im)
   }
+  // Light is a hint, not a subject: small, faint, and never enough to hide an outline.
   const was = c.globalAlpha
+  r *= 0.72
   c.globalCompositeOperation = 'lighter'
-  c.globalAlpha = was * clamp(alpha, 0, 1)
+  c.globalAlpha = was * clamp(alpha, 0, 1) * 0.4
   c.drawImage(im, x - r, y - r, r * 2, r * 2)
   c.globalAlpha = was
   c.globalCompositeOperation = 'source-over'
@@ -350,7 +355,7 @@ function bits(c: Ctx, h: Show) {
         break
       }
       case PUFF:
-        c.globalAlpha = f * 0.42
+        c.globalAlpha = f * 0.3
         disc(c, q.x, q.y, q.size * (1.7 - f * 0.9), q.color)
         break
       case GLOW:
@@ -432,7 +437,7 @@ function pickups(c: Ctx, s: Match, t: number, view: number, prompt: string, seco
     c.ellipse(a.x, a.y - 2, 25, 5, 0, 0, TAU)
     c.fillStyle = col
     c.fill()
-    shine(c, a.x, y, a.wait ? 60 : 78, col, a.wait ? 0.35 : 0.6)
+    if (a.wait) shine(c, a.x, y, 56, col, 0.3)
     if (a.wait) {
       const u = 1 - a.wait / balance.dropWarning
       box(c, a.x - 13 * u, a.y - 150, 26 * u, 148, col + '3a')
@@ -440,8 +445,19 @@ function pickups(c: Ctx, s: Match, t: number, view: number, prompt: string, seco
       ring(c, a.x, y, 25, col, 3, -1.571, -1.571 + TAU * u)
       c.globalAlpha = 0.5
     }
-    disc(c, a.x, y, 24, '#0b1024d0')
-    ring(c, a.x, y, 24, near ? '#ffffff' : col, near ? 3.4 : 2)
+    // The rim tells the kind apart without colour: weapons sit in a ring, gifts in a square.
+    if (a.gun > 0) {
+      disc(c, a.x, y, 24, '#0b1024e6')
+      ring(c, a.x, y, 24, near ? '#ffffff' : col, near ? 3.4 : 2)
+    } else {
+      c.beginPath()
+      c.roundRect(a.x - 22, y - 22, 44, 44, 9)
+      c.fillStyle = '#0b1024e6'
+      c.fill()
+      c.lineWidth = near ? 3.4 : 2
+      c.strokeStyle = near ? '#ffffff' : col
+      c.stroke()
+    }
     c.save()
     c.translate(a.x, y)
     if (a.gun > 0) {
@@ -514,6 +530,7 @@ function fighters(c: Ctx, h: Show, shown: Shown[], view: number, blocks: Block[]
     aura(c, p, t)
     c.save()
     if (!p.online) c.globalAlpha = 0.55
+    pen.halo = (p.id === view ? 2.4 : 3.6) * (look.outline / 100)
     drawFigure(c, b, { gun: p.gun, reload: progress(p) }, colors[p.slot], !h.calm)
     c.restore()
     if (p.cast && p.skin === 1) {
@@ -662,19 +679,22 @@ export function paint(
   c.translate(-cam.x, -cam.y)
   momentArt(c, s)
   for (const z of s.zones) if (z.kind === BUBBLE) zone(c, z, s, t)
-  blocks.forEach((b, i) => terrain(c, b, i, s))
+  blocks.forEach((b, i) => terrain(c, b, i, s, h.scars))
+  cannon(c, s, blocks, h.t, calm)
+  shade(c, s, blocks)
   traps(c, s)
   for (const z of s.zones) if (z.kind !== BUBBLE) zone(c, z, s, t)
   pickups(c, s, t, view, prompt, secondPrompt)
   if (overtime(s) >= 0) {
-    const r = radius(s)
+    const r = radius(s),
+      [hx, hy] = heart(s)
     c.beginPath()
     c.rect(-40, -40, 1360, 800)
-    c.arc(640, 366, r, 0, TAU, true)
-    c.fillStyle = '#ff134850'
+    c.arc(hx, hy - 22, r, 0, TAU, true)
+    c.fillStyle = '#c4123a42'
     c.fill('evenodd')
-    ring(c, 640, 366, r, INK, 9)
-    ring(c, 640, 366, r, red, 5)
+    ring(c, hx, hy - 22, r, INK, 8)
+    ring(c, hx, hy - 22, r, red, 4)
   }
   for (const m of s.monsters) monster(c, m, t, blocks)
   slashes(c, h)
@@ -700,7 +720,7 @@ export function paint(
     }
   }
   bits(c, h)
-  for (const v of h.lights) shine(c, v.x, v.y, v.r, v.color, (v.life / v.full) * (calm ? 0.35 : 0.6))
+  if (look.flashes) for (const v of h.lights) shine(c, v.x, v.y, v.r, v.color, (v.life / v.full) * (calm ? 0.35 : 0.6))
   for (const v of h.numbers) {
     const pop = calm ? 1 : 1 + 0.55 * Math.max(0, 1 - v.age * 9),
       f = clamp((0.8 - v.age) * 4, 0, 1)
@@ -721,7 +741,7 @@ export function paint(
   c.restore()
   const me = s.players.find((p) => p.id === view)
   if (s.phase === 'live' && me?.hp && me.hp < 45 && !secondPrompt) {
-    const a = 0.3 + (calm ? 0 : 0.14 * Math.sin(now / 170))
+    const a = look.flashes ? 0.2 + (calm ? 0 : 0.08 * Math.sin(now / 170)) : 0.12
     c.save()
     c.globalAlpha = a
     const g = c.createLinearGradient(0, 0, 1280, 0)
@@ -745,24 +765,36 @@ export function paint(
   if (h.banner && s.phase === 'live') banner(c, h.banner.text, h.banner.sub, now - h.banner.at, calm)
   if (s.phase === 'countdown') countdown(c, s, calm)
   if (s.phase === 'result') card(c, s, h, shown, calm)
-  if (cross && s.phase === 'live') {
-    const [x, y] = cross
-    for (const [w, col] of [
-      [5.5, INK],
-      [2.2, cream],
-    ] as const) {
-      ring(c, x, y, 11, col, w)
-      for (const a of [0, 1, 2, 3]) {
-        const dx = Math.cos(a * 1.571),
-          dy = Math.sin(a * 1.571)
-        c.beginPath()
-        c.moveTo(x + dx * 13, y + dy * 13)
-        c.lineTo(x + dx * 19, y + dy * 19)
-        c.lineCap = 'butt'
-        c.stroke()
-      }
-    }
-    disc(c, x, y, 2.2, red)
+  if (cross && (s.phase === 'live' || s.phase === 'countdown')) {
+    const [x, y] = cross,
+      [wx, wy] = toWorld(canvas, cross),
+      bounds = canvas.getBoundingClientRect(),
+      unit = 1 / (Math.min(bounds.width / 1280, bounds.height / 720) || 1)
+    // The stage itself knows what is bright. No pixel is ever read back.
+    const bright = themes[s.map].air === 'snow' && blocks.some((b) => b.w && wx > b.x - 6 && wx < b.x + b.w + 6 && wy > b.y - 8 && wy < b.y + 14)
+    crosshair(c, x, y, unit, undefined, me?.hp ? me : undefined, h.mark, now, bright)
   }
   c.restore()
+}
+// A small picture of a stage for the lobby. Null while its backdrop is still loading.
+const pictures = new Map<number, HTMLCanvasElement>()
+export function preview(map: number) {
+  const old = pictures.get(map)
+  if (old) return old
+  const im = document.createElement('canvas')
+  im.width = 320
+  im.height = 180
+  const c = im.getContext('2d')!,
+    s = match()
+  s.map = map
+  s.t = map === 9 ? 330 : 40
+  setup(s)
+  c.scale(0.25, 0.25)
+  scenery(c, s, 1.3, false)
+  const blocks = field(s)
+  blocks.forEach((b, i) => terrain(c, b, i, s))
+  cannon(c, s, blocks, 1.3, true)
+  if (!painted(map)) return null
+  pictures.set(map, im)
+  return im
 }
