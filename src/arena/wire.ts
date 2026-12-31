@@ -1,4 +1,4 @@
-import { fighter, type Match, type Player, type Monster, type Bullet, type Item, type Event } from './model.ts'
+import { fighter, type Match, type Player, type Monster, type Bullet, type Item, type Event, type Zone } from './model.ts'
 function codec<T extends object>(keys: (keyof T)[]) {
   return {
     pack: (v: T) =>
@@ -13,7 +13,7 @@ function codec<T extends object>(keys: (keyof T)[]) {
     },
   }
 }
-// v2 snapshots are independent. Only drop a trailing run of default fields, never depend
+// v3 snapshots are independent. Only drop a trailing run of default fields, never depend
 // on receiving the previous frame. A missed packet cannot extend an expired effect.
 const defaults = fighter(0, 0, '', 0)
 const keys = Object.keys(defaults) as (keyof Player)[]
@@ -35,7 +35,8 @@ function decodeFighter(values: ReturnType<typeof encodeFighter>) {
   for (let i = values.length; i < keys.length; i++) expanded.push(Array.isArray(idle[i]) ? [] : idle[i])
   return schema.read(expanded)
 }
-const bullet = codec<Bullet>(['id', 'owner', 'gun', 'x', 'y', 'vx', 'vy', 'left'])
+const bullet = codec<Bullet>(['id', 'owner', 'gun', 'x', 'y', 'vx', 'vy', 'left', 'thrown'])
+const area = codec<Zone>(['id', 'owner', 'slot', 'kind', 'x', 'y', 'born', 'until', 'vx', 'vy', 'fuse'])
 const mob = codec<Monster>([
   'id',
   'kind',
@@ -58,7 +59,7 @@ const mob = codec<Monster>([
   'reach',
 ])
 const item = codec<Item>(['x', 'y', 'gun', 'wait'])
-const event = codec<Event>(['id', 'x', 'y', 'type', 'value', 'owner', 'angle'])
+const event = codec<Event>(['id', 'x', 'y', 'type', 'value', 'owner', 'angle', 'target'])
 export function pack(s: Match, acks: Record<number, number>) {
   const {
     seed,
@@ -72,6 +73,7 @@ export function pack(s: Match, acks: Record<number, number>) {
     lastDrop,
     players,
     bullets,
+    zones,
     monsters,
     items,
     events,
@@ -83,13 +85,14 @@ export function pack(s: Match, acks: Record<number, number>) {
     ...meta,
     players: players.map(encodeFighter),
     bullets: bullets.map(bullet.pack),
+    zones: zones.map(area.pack),
     monsters: monsters.map(mob.pack),
     items: items.map(item.pack),
     events: events.slice(-10).map(event.pack),
   }
 }
 export function unpack(frame: ReturnType<typeof pack>): Match {
-  const { acks, type, players, bullets, monsters, items, events, ...meta } = frame
+  const { acks, type, players, bullets, zones, monsters, items, events, ...meta } = frame
   return {
     ...meta,
     seed: 0,
@@ -103,6 +106,7 @@ export function unpack(frame: ReturnType<typeof pack>): Match {
     locks: [],
     players: players.map(decodeFighter),
     bullets: bullets.map(bullet.read),
+    zones: zones.map(area.read),
     monsters: monsters.map(mob.read),
     items: items.map(item.read),
     events: events.map(event.read),

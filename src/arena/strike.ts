@@ -19,6 +19,9 @@ export function ray(blocks: Block[], x: number, y: number, a: number, length: nu
   }
   return { dist, index }
 }
+// True when stone, brass, a crate or ice stands between a point and that point plus (dx, dy).
+export const blocksRay = (blocks: Block[], x: number, y: number, dx: number, dy: number) =>
+  blocks.some((b) => stops(b) && trace(x, y, dx, dy, b.x, b.y, b.w, b.h) !== Infinity)
 export function blade(p: Player, frame: number, blocks: Block[]) {
   const w = weapons[p.gun],
     u = clamp(frame / (w.active - 1), 0, 1),

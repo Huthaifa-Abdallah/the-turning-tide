@@ -2,6 +2,8 @@ import { balance, gift } from './balance.ts'
 import { colors, type Player, type Match } from './model.ts'
 import { weapons } from './weapons.ts'
 import { clamp } from './move.ts'
+import { abilities, ORB } from './power.ts'
+import { suits } from './figure.ts'
 type C = CanvasRenderingContext2D
 const cream = '#fff4d9',
   gold = '#ffda83',
@@ -40,7 +42,37 @@ function bar(c: C, x: number, y: number, w: number, h: number, f: number, col: s
 function prefix(p: Player) {
   return marks[p.slot] + ' P' + (p.slot + 1)
 }
-function meter(c: C, p: Player, s: Match, x: number) {
+// A round button: it fills as the ability returns and lights up when it is ready.
+function power(c: C, p: Player, s: Match, x: number, label: string) {
+  if (!s.rules.abilities) return
+  const a = abilities[p.skin],
+    f = 1 - p.cool / a.cool,
+    ready = !p.cool,
+    col = suits[p.skin].light,
+    armed = p.skin === ORB && s.zones.some((z) => z.owner === p.id && z.kind === ORB && !z.fuse)
+  c.beginPath()
+  c.arc(x, 680, 27, 0, 7)
+  c.fillStyle = dark
+  c.fill()
+  c.beginPath()
+  c.moveTo(x, 680)
+  c.arc(x, 680, 23, -1.571, -1.571 + 6.283 * clamp(f, 0, 1))
+  c.fillStyle = armed || ready ? suits[p.skin].base : '#33415f'
+  c.fill()
+  c.beginPath()
+  c.arc(x, 680, 27, 0, 7)
+  c.lineWidth = ready || armed ? 3 : 1.5
+  c.strokeStyle = ready || armed ? col : '#52658c'
+  c.stroke()
+  text(c, x, 686, armed ? '✹' : ready ? label : String(Math.ceil(p.cool / 60)), ready || armed ? '#0b1024' : cream, label.length > 3 && ready && !armed ? 12 : 18, 'center', 40)
+  const line = armed ? 'Press again' : a.name
+  c.font = '700 12px "Outfit Variable",sans-serif'
+  const w = Math.min(96, c.measureText(line).width + 14)
+  plate(c, x - w / 2, 636, w, 16, ready || armed ? col : '#52658c')
+  text(c, x, 648, line, cream, 12, 'center', w - 8)
+}
+function meter(c: C, p: Player, s: Match, x: number, label: string) {
+  power(c, p, s, x - 40, label)
   const w = weapons[p.gun],
     col = colors[p.slot],
     time = Math.max(0, (p.until - s.t) / 60)
@@ -91,12 +123,11 @@ function meter(c: C, p: Player, s: Match, x: number) {
     )
   }
 }
-export function hud(c: C, s: Match, view: number, labels: boolean, local: boolean, cross: number[] | null) {
+export function hud(c: C, s: Match, view: number, labels: boolean, local: boolean, keys: string[]) {
   const crowded = s.players.length >= 4
   const bounds = c.canvas.getBoundingClientRect()
   const narrow = Math.min(bounds.width, (bounds.height * 16) / 9) < 960
   const width = crowded ? 204 : 211
-  const used: { x: number; y: number; w: number }[] = []
   for (let i = 0; i < s.players.length; i++) {
     const p = s.players[i],
       x = 640 - (s.players.length * width) / 2 + i * width,
@@ -108,49 +139,7 @@ export function hud(c: C, s: Match, view: number, labels: boolean, local: boolea
     bar(c, x + 13, 34, width - 70, 7, p.hp / balance.hp, col)
     if (p.shield) bar(c, x + 13, 42, width - 70, 3, p.shield / balance.shield, '#aeffff')
     text(c, x + width - 13, 44, p.online ? (p.hp ? String(p.hp) : 'OUT') : p.away + 's', cream, 14, 'right', 40)
-    if (p.hp && (local || p.id === view)) meter(c, p, s, local ? 80 + 674 * p.slot : 417)
-  }
-  for (const p of s.players) {
-    if (!p.hp) continue
-    const col = colors[p.slot],
-      self = p.id === view || local
-    const near = s.players.some((a) => a !== p && a.hp && Math.abs(a.x - p.x) < 135 && Math.abs(a.y - p.y) < 85)
-    const name =
-      labels && !near
-        ? Array.from(p.name)
-            .slice(0, crowded ? 7 : 12)
-            .join('')
-        : ''
-    const line = prefix(p) + (name ? '  ' + name : '')
-    const size = narrow ? 16 : 14
-    c.font = '700 ' + size + 'px "Outfit Variable",sans-serif'
-    const w = Math.min(138, Math.ceil(c.measureText(line).width) + 14)
-    let x = clamp(p.x, 4 + w / 2, 1276 - w / 2),
-      y = p.y - 82
-    const blocked = () =>
-      y < 64 ||
-      used.some((v) => Math.abs(v.x - x) < (v.w + w) / 2 + 3 && Math.abs(v.y - y) < 21) ||
-      s.players.some((a) => a.hp && Math.abs(a.x - x) < w / 2 + 18 && y > a.y - 72 && y < a.y + 10) ||
-      (cross && Math.abs(x - cross[0]) < w / 2 + 18 && Math.abs(y - cross[1]) < 27)
-    if (blocked()) {
-      y = p.y + 17
-      if (blocked() || y > 646) {
-        y = Math.max(70, p.y - 82)
-        for (let j = 0; blocked() && j < 10; j++)
-          x = clamp(p.x + (j % 2 ? 1 : -1) * (44 + Math.floor(j / 2) * w), w / 2 + 3, 1277 - w / 2)
-      }
-    }
-    used.push({ x, y, w })
-    plate(c, x - w / 2, y - 10, w, 18, self ? cream : col)
-    text(c, x, y + 4, line, col, size, 'center', w - 6)
-    if (self && p.y > 126) {
-      c.fillStyle = cream
-      c.beginPath()
-      c.moveTo(p.x - 6, p.y - 70)
-      c.lineTo(p.x + 6, p.y - 70)
-      c.lineTo(p.x, p.y - 64)
-      c.fill()
-    }
+    if (p.hp && (local || p.id === view)) meter(c, p, s, local ? 80 + 674 * p.slot : 417, keys[local ? p.slot : 0] || '')
   }
   for (let i = 0; i < s.feed.length; i++) {
     const a = clamp((245 - (s.t - s.feedAt[i])) / 50, 0, 1)
@@ -160,4 +149,48 @@ export function hud(c: C, s: Match, view: number, labels: boolean, local: boolea
     text(c, 1141, 85 + 26 * i, s.feed[i], cream, 14)
   }
   c.globalAlpha = 1
+}
+// Above each fighter: a coloured marker shape. The full name joins it at the start of a round and near the cursor.
+export function tags(c: C, s: Match, view: number, labels: boolean, local: boolean, cross: number[] | null) {
+  const used: { x: number; y: number; w: number }[] = [],
+    intro = s.phase === 'countdown' || s.t < 200
+  for (const p of s.players) {
+    if (!p.hp) continue
+    const col = colors[p.slot],
+      self = p.id === view || local,
+      near = !!cross && Math.hypot(cross[0] - p.x, cross[1] - p.y + 28) < 74
+    const name = labels && (intro || near) ? Array.from(p.name).slice(0, 12).join('') : '',
+      line = prefix(p) + (name ? '  ' + name : '')
+    let y = Math.max(68, p.y - 92)
+    const x = clamp(p.x, 20, 1260)
+    if (!intro && !near) {
+      c.font = '700 17px "Outfit Variable",sans-serif'
+      c.textAlign = 'center'
+      c.lineJoin = 'round'
+      c.lineWidth = 5
+      c.strokeStyle = '#0b1024'
+      c.strokeText(marks[p.slot], x, y + 6)
+      c.fillStyle = self ? '#ffffff' : col
+      c.fillText(marks[p.slot], x, y + 6)
+      if (self) {
+        c.beginPath()
+        c.moveTo(x - 6, y + 10)
+        c.lineTo(x + 6, y + 10)
+        c.lineTo(x, y + 17)
+        c.closePath()
+        c.lineWidth = 4
+        c.stroke()
+        c.fillStyle = col
+        c.fill()
+      }
+      continue
+    }
+    c.font = '700 14px "Outfit Variable",sans-serif'
+    const w = Math.min(150, Math.ceil(c.measureText(line).width) + 16)
+    while (used.some((v) => Math.abs(v.x - x) < (v.w + w) / 2 + 3 && Math.abs(v.y - y) < 21) && y > 60) y -= 21
+    used.push({ x, y, w })
+    const left = clamp(x - w / 2, 4, 1276 - w)
+    plate(c, left, y - 10, w, 19, self ? cream : col)
+    text(c, left + w / 2, y + 4, line, col, 14, 'center', w - 6)
+  }
 }

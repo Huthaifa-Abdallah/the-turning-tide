@@ -4,6 +4,7 @@ import { portrait } from '../ui/characters.ts'
 import { heroNames } from '../maps.ts'
 import { colors, presets, type Match, type Rules } from './model.ts'
 import { stages } from './maps.ts'
+import { abilities } from './power.ts'
 import { bindings, label } from '../input.ts'
 
 export type UI = {
@@ -25,7 +26,9 @@ export function guide(local: boolean) {
  <b>${key(0, 'left')} / ${key(0, 'right')}</b> move · <b>${key(0, 'jump')}</b> jump twice · <b>${key(0, 'roll')}</b> dash · <b>Mouse</b> aim &amp; fire · <b>${key(0, 'attack')}</b> pick up · <b>${key(0, 'act')}</b> drop through · <b>${key(0, 'spell')} / R</b> reload<br>
  ${local ? 'P2 uses the first controller, or ' + key(1, 'left') + ' / ' + key(1, 'right') + ' to move, ' + key(1, 'jump') + ' to jump, ' + key(1, 'roll') + ' to dash, ' + key(1, 'attack') + ' to fire with facing assist, ' + key(1, 'act') + ' to collect, ' + key(1, 'spell') + ' to reload and ' + key(1, 'ability') + ' to drop.<br>' : ''}
  <b>Controller</b> · Right stick aims · RT fires · A jumps · B dashes · X collects · Y reloads · LB drops<br>
- Discard a weapon for the pistol with ${key(0, 'ability')}${local ? ' (P2 uses U)' : ''} or LT.<br>
+ <b>Right click</b>, C or RB uses your courier’s ability${local ? ' (P2 uses I)' : ''}. ${abilities.map((a, i) => heroes[i] + ' · ' + a.name).join(', ')}.<br>
+ Throw your weapon with ${key(0, 'ability')}${local ? ' (P2 uses U)' : ''} or LT. It hurts, staggers, and leaves you the pistol.<br>
+ Swing an axe, pickaxe or spear just before a shot lands to send it back.<br>
  ${balance.hp} HP · Tonics heal up to ${balance.tonic}. Weapons last ${balance.power / 60}s. A new power replaces your old one.<br>
  Tideguard absorbs ${balance.shield} damage. Gale Feather gives a third jump. Forge Spark grants a second dash.<br>
  Dodge the marked lane for Fang and Wisp. Jump above the Golem’s ground slam.<br>
@@ -66,7 +69,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
      (
        p,
      ) => `<div class="ar-hero"><label>P${p.slot + 1} <input class="ar-nick" id="nick${p.id}" value="${p.name}" maxlength="12" aria-label="Player ${p.slot + 1} codename"></label>
- <div>${heroes.map((v, i) => `<button id="skin${p.id}-${i}" title="${v}" aria-label="${v}" aria-pressed="${p.skin === i}" data-id="${p.id}" data-skin="${i}">${face(i)}</button>`).join('')}</div></div>`,
+ <div>${heroes.map((v, i) => `<button id="skin${p.id}-${i}" title="${v} · ${abilities[i].name}" aria-label="${v}" aria-pressed="${p.skin === i}" data-id="${p.id}" data-skin="${i}">${face(i)}</button>`).join('')}</div>${r.abilities ? `<p class="ar-power"><b>${abilities[p.skin].name}</b> ${abilities[p.skin].tip}</p>` : ''}</div>`,
    )
    .join('')}</div>
  <div><h3>Match rules <span>${host ? '' : 'Host chooses'}</span></h3>
@@ -74,7 +77,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
  <div class="ar-select">${local ? '' : select('Players', 'limit', [2, 3, 4, 5])}${select('Rounds', 'rounds', [3, 5, 7, 9])}${select('Time', 'seconds', ['45 sec', '60 sec', '90 sec', '120 sec'], [45, 60, 90, 120])}
  ${select('Battleground', 'map', ['Rotate maps', ...stages.map((a) => a.name)], [-1, 0, 1, 2, 3, 4, 5])}
  ${select('Weapon drops', 'pool', ['Core arsenal', 'All weapons', 'Melee', 'Pistols only'], ['standard', 'all', 'melee', 'pistols'])}</div>
- <div class="ar-checks">${toggle('monsters', 'Ambushes')}${toggle('hazards', 'Hazards')}${toggle('healing', 'Healing')}${toggle('bonuses', 'Bonuses')}${toggle('moments', 'Map events')}</div>
+ <div class="ar-checks">${toggle('abilities', 'Abilities')}${toggle('monsters', 'Ambushes')}${toggle('hazards', 'Hazards')}${toggle('healing', 'Healing')}${toggle('bonuses', 'Bonuses')}${toggle('moments', 'Map events')}</div>
  <div class="ar-sub">${r.party ? 'Random weapons and pickup times' : 'Fixed weapons and pickup times'} · ${balance.hp} HP · ${balance.power / 60}s weapons</div></div></section>
  <details class="ar-guide" ${openGuide ? 'open' : ''}><summary>Controls &amp; field guide</summary>${guide(local)}</details>
  <div class="ar-actions"><button id="ar-leave">Leave</button>
@@ -129,17 +132,44 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
   if (name && panel.contains(el(name))) el(name).focus({ preventScroll: true })
   panel.scrollTop = scroll
 }
+// Up to three awards, each to a different fighter, from numbers the match already keeps.
+function awards(s: Match) {
+  const given = new Set<number>(),
+    list: { p: Match['players'][number]; title: string; note: string }[] = []
+  const give = (title: string, score: (p: Match['players'][number]) => number, note: (p: Match['players'][number]) => string) => {
+    const best = s.players.filter((p) => !given.has(p.id) && score(p) > 0).sort((a, b) => score(b) - score(a))[0]
+    if (!best || list.length > 2) return
+    given.add(best.id)
+    list.push({ p: best, title, note: note(best) })
+  }
+  give('Finisher', (p) => p.kills, (p) => p.kills + (p.kills === 1 ? ' KO' : ' KOs'))
+  give('Sharpshooter', (p) => (p.shots >= 8 ? Math.min(1, p.hits / p.shots) : 0), (p) => Math.min(100, Math.round((100 * p.hits) / p.shots)) + '% hits')
+  give('Heavy hitter', (p) => p.damage, (p) => p.damage + ' damage')
+  give('Trigger happy', (p) => p.shots, (p) => p.shots + ' shots')
+  return list
+}
 export function results(ui: UI, s: Match, me: number, send: Send, leave: () => void) {
-  const champ = s.players.find((p) => p.id === s.winner)
+  const champ = s.players.find((p) => p.id === s.winner),
+    order = [...s.players].sort((a, b) => Number(b === champ) - Number(a === champ) || b.wins - a.wins || b.damage - a.damage)
   ui.modal(
     'arena-final',
     `<small>ARENA &nbsp; / &nbsp; ${s.reason}</small><h2>${champ ? 'P' + (champ.slot + 1) + ' · ' + champ.name + ' wins!' : s.winner ? 'Winner left the room' : 'Shared victory'}</h2>
+ <div class="ar-podium">${[1, 0, 2]
+   .filter((i) => order[i])
+   .map(
+     (i) =>
+       `<div class="ar-step s${i + 1}" style="--marker:${colors[order[i].slot]}">${face(order[i].skin)}<strong>${order[i].name}</strong><span>${i + 1}</span></div>`,
+   )
+   .join('')}</div>
+ <div class="ar-awards">${awards(s)
+   .map((a) => `<div style="--marker:${colors[a.p.slot]}"><b>${a.title}</b>${a.p.name}<small>${a.note}</small></div>`)
+   .join('')}</div>
  <div class="ar-summary"><b>Fighter</b><b>Wins</b><b>KOs</b><b>Damage</b><b>Hits</b>
  ${[...s.players]
    .sort((a, b) => b.wins - a.wins || b.damage - a.damage)
    .map(
      (p) =>
-       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${p.name}${p.online ? '' : ' · Away ' + p.away + 's'}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.round((100 * p.hits) / p.shots) + '%' : '—'}</span>`,
+       `<strong style="color:${colors[p.slot]}">P${p.slot + 1} · ${p.name}${p.online ? '' : ' · Away ' + p.away + 's'}</strong><span>${p.wins}</span><span>${p.kills}</span><span>${p.damage}</span><span>${p.shots ? Math.min(100, Math.round((100 * p.hits) / p.shots)) + '%' : '—'}</span>`,
    )
    .join('')}</div>
  <div class="ar-actions"><button id="ar-leave">Leave</button>${s.host === me ? `<button class="action" id="ar-lobby">Return to lobby</button><button id="ar-rematch" class="action gold" ${s.players.length < 2 || s.players.some((p) => !p.online) ? 'disabled' : ''}>Rematch</button>` : 'Waiting for the host…'}</div>`,
@@ -149,5 +179,7 @@ export function results(ui: UI, s: Match, me: number, send: Send, leave: () => v
   if (s.host === me) {
     el('ar-lobby').onclick = () => send('lobby')
     el('ar-rematch').onclick = () => send('rematch')
+    // Enter starts the next match straight away.
+    el('ar-rematch').focus({ preventScroll: true })
   }
 }

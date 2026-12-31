@@ -114,7 +114,7 @@ const modeTitles={coop:'Adventure',race:'Race',arena:'Laser arena'}
 const objectives={duel:'First to 5 knockouts',rush:'First to 7 shards',crown:'Control the platform alone for 15 seconds'}
 const score=(s:State,i:number)=>scene(s).arena==='crown'?(s.flags['score'+i]/60).toFixed(1)+'s':String(s.flags['score'+i])
 const option=(k:string,d:number)=>Math.max(0,Math.min(100,Number(read(k)??d)))
-const prefs={reduced:read('reduced')==='true',shake:read('shake')==='true',stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
+const prefs={reduced:read('reduced')==='true',shake:read('shake')?read('shake')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,stats:read('stats')==='true',master:option('master',70),music:option('music',35),effects:option('effects',75),labels:read('labels')!=='false',motion:read('motion')?read('motion')==='true':!matchMedia('(prefers-reduced-motion: reduce)').matches,contrast:read('contrast')==='true'}
 function volume(){
  setMix({master:prefs.master,music:prefs.music,effects:prefs.effects,muted})
  document.body.classList.toggle('still',!prefs.motion)

@@ -107,7 +107,7 @@ wss.on('connection', (ws, req) => {
     }
     if (!msg || typeof msg.type !== 'string') return fail(ws, 'Invalid message.')
     if (!room || !me) {
-      if (msg.v !== 2) return fail(ws, 'Refresh to update your game.')
+      if (msg.v !== 3) return fail(ws, 'Refresh to update your game.')
       if (msg.type === 'create') {
         if (rooms.size >= cap) return fail(ws, 'Arena is busy. Try again soon.')
         let id = randomBytes(4).toString('hex').toUpperCase()
@@ -179,7 +179,7 @@ wss.on('connection', (ws, req) => {
           n > a.seq + 600 ||
           !Number.isInteger(bits) ||
           bits < 0 ||
-          bits > 1023 ||
+          bits > 2047 ||
           !Number.isFinite(angle) ||
           Math.abs(angle) > 3.142
         )

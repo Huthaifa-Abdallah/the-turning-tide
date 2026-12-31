@@ -13,7 +13,9 @@ let current:Song|''='',bus:GainNode|null=null,fadeUntil=0
 // ZzFX opens a context of its own when it loads. Its samples play through Howler's context here, so release it.
 void ZZFX.audioContext.close().catch(()=>{})
 const level=()=>mix.muted?0:mix.master/100
-const musicLevel=(s:Song)=>level()*mix.music/100*trim[s]
+// The Arena raises the music as a round gets tense and dips it under a heavy blow.
+let lift=1,dip=1,dipTimer=0,rate=1
+const musicLevel=(s:Song)=>Math.min(1,level()*mix.music/100*trim[s]*lift*dip)
 const effectsLevel=()=>level()*mix.effects/100
 function effectsBus(){
  Howler.volume(1)
@@ -31,6 +33,19 @@ export function setMix(next:Partial<Mix>){
  effectsBus()
 }
 export const playing=()=>current
+const settle=()=>{if(current&&Date.now()>=fadeUntil)songs[current]!.volume(musicLevel(current))}
+// 0 is an ordinary moment, 1 the last two fighters, 2 overtime.
+export function tension(n:number){
+ const next=[1,1.04,1.09][n]
+ if(next===rate)return
+ rate=next;lift=[1,1.18,1.32][n]
+ if(current)songs[current]!.rate(rate)
+ settle()
+}
+export function duck(ms=180){
+ dip=.45;settle();clearTimeout(dipTimer)
+ dipTimer=window.setTimeout(()=>{dip=1;settle()},ms)
+}
 // Start a track, or cross-fade to it from the one that is playing.
 export function song(next:Song){
  if(next===current){if(Date.now()>=fadeUntil)songs[next]!.volume(musicLevel(next));return}
@@ -38,7 +53,7 @@ export function song(next:Song){
  if(old)glide(old,0,()=>old.stop())
  const s=songs[next]??=new Howl({src:['/'+next+(next==='sprint'?'.wav':'.mp3')],loop:true,volume:0})
  current=next
- s.off('fade');s.stop();s.volume(0);s.play();glide(s,musicLevel(next))
+ s.off('fade');s.stop();s.volume(0);s.rate(rate);s.play();glide(s,musicLevel(next))
 }
 // Howler never finishes a fade between equal volumes, which happens while muted, so those jump instead.
 function glide(h:Howl,to:number,done?:()=>void){
@@ -87,12 +102,17 @@ const recipes={
  kill:[.55,0,140,.01,.06,.24,3,1.3,-3,,,,,1.6,,.3,.04,.7,.06],
  cast:[.6,0,420,.03,.14,.3,1,1.3,7,,200,.08,,,,,.12,.75,.06],
  gate:[.6,0,90,.03,.2,.35,2,1.6,2,,,,,.6,,.2,.1,.7,.1],
+ // Arena: the low body of a big hit, a blade through air, a shot turned back, and the pulse of a tense round.
+ thump:[.95,0,64,.002,.05,.2,0,1.6,-1.2,,,,,.5,,.05,,.7,.05],
+ whoosh:[.34,0,300,.02,.03,.12,4,.8,-9,,,,,1.7,,,,.5,.04],
+ parry:[.6,0,1480,,.03,.3,1,1.9,,,620,.03,,.05,,,.05,.6,.04],
+ beat:[.5,0,58,.005,.04,.13,0,1.5,-.6,,,,,.1,,,,.7,.03],
  bell:[.9,0,392,.01,.5,.9,1,1.1,,,,,,,,,.2,.8,.2],
  fall:[.8,0,220,.04,.3,.6,1,1.5,-2,,-80,.15,,,,,.2,.7,.2],
 } satisfies Record<string,(number|undefined)[]>
 export type Sfx=keyof typeof recipes|'win'
 const built:Partial<Record<keyof typeof recipes,AudioBuffer>>={}
-function voice(name:keyof typeof recipes,rate=1,after=0){
+function voice(name:keyof typeof recipes,rate=1,after=0,gain=1){
  const out=effectsBus(),ctx=Howler.ctx
  if(!out||!effectsLevel())return
  let buffer=built[name]
@@ -102,12 +122,15 @@ function voice(name:keyof typeof recipes,rate=1,after=0){
   buffer.getChannelData(0).set(samples)
  }
  const source=ctx.createBufferSource()
- source.buffer=buffer;source.playbackRate.value=rate;source.connect(out);source.start(ctx.currentTime+after)
+ source.buffer=buffer;source.playbackRate.value=rate;
+ if(gain===1)source.connect(out)
+ else{const g=ctx.createGain();g.gain.value=gain;source.connect(g);g.connect(out)}
+ source.start(ctx.currentTime+after)
 }
 // A repeated cue shifts pitch a little each time so it does not sound stamped.
-export function sfx(name:Sfx){
+export function sfx(name:Sfx,rate=1,gain=1){
  if(name==='win'){[1,1.26,1.5,2].forEach((rate,k)=>voice('note',rate,k*.1));return}
- voice(name,.96+Math.random()*.08)
+ voice(name,rate*(.96+Math.random()*.08),0,gain)
 }
 
 const names=['move','press','confirm','back','open','toggle','page','error'] as const

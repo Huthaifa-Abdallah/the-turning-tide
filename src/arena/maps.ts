@@ -4,7 +4,7 @@ export type Block = {
   y: number
   w: number
   h: number
-  kind: 'ledge' | 'wall' | 'crate' | 'lift' | 'bridge'
+  kind: 'ledge' | 'wall' | 'crate' | 'lift' | 'bridge' | 'ice'
   dx: number
   dy: number
 }
@@ -286,4 +286,4 @@ export function geometry(map: number, t: number, hazards: boolean, broken: numbe
   })
 }
 export const solid = (b: Block) => b.kind === 'wall' || b.kind === 'crate'
-export const stops = (b: Block) => b.w > 0 && (solid(b) || b.kind === 'lift')
+export const stops = (b: Block) => b.w > 0 && (solid(b) || b.kind === 'lift' || b.kind === 'ice')

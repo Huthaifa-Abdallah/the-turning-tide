@@ -1,0 +1,25 @@
+import { weaponStep } from './combat.ts'
+import { field, type Intent, type Match, type Player } from './model.ts'
+import { act } from './sim.ts'
+
+// A private copy of the arena for the local fighter. It runs the server's own movement, ability and weapon code, so a
+// press shows at once. Hits, health and pickups are never decided here.
+export function rehearse(s: Match, me: Player): Match {
+  return {
+    ...s,
+    players: s.players.map((p) => (p.id === me.id ? me : p)),
+    zones: s.zones.filter((z) => z.owner === me.id).map((z) => ({ ...z })),
+    bullets: [],
+    events: [],
+    broken: [...s.broken],
+    wear: [...s.wear],
+  }
+}
+export function predict(p: Player, cmd: Intent, world: Match, t: number) {
+  const old = field(world, t)
+  world.t = t + 1
+  world.bullets.length = 0
+  const blocks = field(world, t + 1)
+  act(world, p, cmd, blocks, old, [])
+  weaponStep(world, p, p.last, blocks, [])
+}
