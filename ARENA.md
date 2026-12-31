@@ -4,7 +4,7 @@
 
 Choose **Arena → Create arena → Last player standing**. Copy the invite or give friends the eight-character code. Everyone picks a courier and readies up. The host starts when all seats are ready. You can pick the same courier. Your P number stays distinct. Classic Arena retains the original two-player rules and ten-character codes.
 
-Competitive uses a fixed pickup order and timers. Party randomizes drops and enables traps, monsters, map events and bonuses. Change the preset first, then customize the player limit, 3/5/7/9 rounds, 45/60/90/120 seconds, stage rotation, weapon pool, tonics, bonuses, map events, hazards and ambushes. Rule changes clear ready checks. Switching maps or editing rules during a match is disabled. Use the results screen to rematch or return to the lobby.
+Competitive uses a fixed pickup order and timers. Party randomizes drops and enables abilities, traps, monsters, map events and bonuses. Change the preset first, then customize the player limit, 3/5/7/9 rounds, 45/60/90/120 seconds, stage rotation, weapon pool, abilities, tonics, bonuses, map events, hazards and ambushes. Rule changes clear ready checks. Switching maps or editing rules during a match is disabled. Use the results screen to rematch or return to the lobby.
 
 | Action | Online or P1 | Local P2 | Standard controller |
 | --- | --- | --- | --- |
@@ -15,10 +15,11 @@ Competitive uses a fixed pickup order and timers. Party randomizes drops and ena
 | Collect | E | Right Shift | X |
 | Reload | R or G | L | Y |
 | Drop through | S | J | LB |
-| Discard for pistol | Q | U | LT |
-| Spectate next survivor | Tab or click | Shared view | RB |
+| Throw weapon, back to pistol | Q | U | LT |
+| Courier ability | Right click or C | I | RB |
+| Spectate next survivor | Tab or click | Shared view | RB when out |
 
-Same-screen play assigns the first controller to P2. Keyboard defaults follow the existing binding slots. R, left Shift and U are shortcuts when unbound. Left click is reserved for Arena fire. Settings includes Reduced Arena effects, Ambient motion, High contrast and Show codenames. Arena hit shake is opt-in. Last Player Standing targets desktop keyboard/mouse and standard gamepads.
+Same-screen play assigns the first controller to P2. Keyboard defaults follow the existing binding slots. R, left Shift and U are shortcuts when unbound. Left click is reserved for Arena fire. Settings includes Reduced Arena effects, Ambient motion, High contrast and Show codenames. Arena hit shake is on unless the system asks for reduced motion. Settings turns it off. Last Player Standing targets desktop keyboard/mouse and standard gamepads.
 
 ## Match and balance
 
@@ -44,6 +45,19 @@ One bonus at a time. A different bonus replaces it. Death and round resets clear
 3. Advance attacks, reloads and projectiles. Only an active melee swing, committed sniper shot or ongoing burst finishes past expiry. Already fired shots remain in flight. Recovery overlaps reload, and a tap in the last six ticks can queue a shot.
 4. Resolve traps, monsters, damage and round outcomes. The last attacker keeps knockout credit for four seconds.
 
+**Use the whole weapon.** Shots push the shooter back. Aim a shotgun or sniper down in midair for extra height. A standing fighter is never lifted. The first half of a melee swing sends a shot back at whoever fired it, if the shot arrives from the front. Throwing a weapon deals 15 damage and staggers for 16 ticks. The staggered fighter cannot act. Corners forgive an overlap of up to six pixels.
+
+**Pick a courier for the ability.** Abilities are on in Party and off in Competitive. The host can switch them. Every courier shares the same body, speed and HP.
+
+| Courier | Ability | Cooldown | Effect |
+| --- | --- | --- | --- |
+| Cinder | Ember Dash | 7 s | Dash and leave burning embers. They need a moment to light and never burn their owner. |
+| Vulcan | Forge Slam | 8 s | Leap, then crash down. Hits grounded fighters nearby and breaks crates. |
+| Sol | Sunburst | 8 s | Send a slow orb. Press again to set it off after a short fuse. It pushes Sol without damage. |
+| Ripple | Slow Tide | 10 s | Place a bubble that slows other fighters' shots. |
+| Marina | Grapple | 5 s | Pull toward the platform or pickup you aim at. Jump to let go. |
+| Glacier | Ice Step | 8 s | Raise an ice block. It stops shots, then melts. |
+
 **Dodge the warning.** Fang marks a lane for 0.45 s. Wisp commits to a dive after 0.58 s. Golem gives 0.75 s to jump clear of its ground slam. Get your feet at least 30 pixels above it or leave the marked area. Punish the recovery. Portals warn for 66 ticks. At most two creatures can be active, each for up to 18 seconds. No new portals in overtime. Monster hits count toward accuracy. Only player damage counts in the standings.
 
 Map events preview for 1.4 seconds and last up to six seconds. Look for the Courtyard bell steps, alternating Brassworks pistons, the Aqueduct spillway, Moonspire prism lift, Rift supply drop and falling Hall masonry. Occupied cover is skipped. No new events start in overtime.
@@ -51,8 +65,9 @@ Map events preview for 1.4 seconds and last up to six seconds. Look for the Cour
 ## Editing and measurement
 
 - `src/arena/balance.ts` holds HP, item durations, shield values, cooldowns and event windows. Set `power` in ticks, normally 10–15 seconds times 60. `weapons.ts` holds damage, ranges, intervals and magazines. `strike.ts` owns the blade geometry shared by the simulation and renderer.
-- `maps.ts`, `moments.ts`, `drops.ts` and `encounters.ts` define terrain, event schedules, safe pads and AI. `scenery.ts`, `creatures.ts`, `draw.ts` and `hud.ts` handle visuals.
-- `room.ts`, `wire.ts`, `client.ts` and `controls.ts` handle connections, snapshots, reconciliation and input. Protocol v2 requires old clients to refresh. Simulation runs at 60 Hz with approximately 30 snapshots per second.
+- `maps.ts`, `moments.ts`, `drops.ts` and `encounters.ts` define terrain, event schedules, safe pads and AI. `power.ts` holds the six abilities.
+- `rig.ts` poses the jointed fighters, `figure.ts` and `gear.ts` draw them with the outline passes in `pen.ts`. `show.ts` keeps everything that exists only on screen, such as particles, lights, hit stop, falling fighters and the camera. None of it can change the simulation. `scenery.ts`, `creatures.ts`, `draw.ts` and `hud.ts` draw the rest.
+- `room.ts`, `wire.ts`, `client.ts` and `controls.ts` handle connections, snapshots, reconciliation and input. `predict.ts` runs the server's own rules for the local fighter in a private copy of the arena, so shots, recoil and abilities answer at once. Damage always comes from the server. Protocol v3 requires old clients to refresh. Simulation runs at 60 Hz with approximately 30 snapshots per second.
 
 ### Reproducible checks
 
@@ -72,7 +87,7 @@ node tests/arena-review.mjs
 node tests/arena-replay.mjs
 ~~~
 
-The lifecycle test runs a separate loopback server with an accelerated clock. The review script launches its own built server on port 4377. The replay tool builds its own development page. Add `--practice` to open the playable frame inspector. Select scenarios with 1–6, step with the arrow keys and toggle geometry with D. These controls are absent from the shipped client. Screenshots go to `../../arena-review/after` by default. Set SHOTS to change the location. The comparison gallery uses a sibling `before` folder when available.
+The lifecycle test runs a separate loopback server with an accelerated clock. The review script launches its own built server on port 4377. The replay tool builds its own development page. Add `--practice` to open the playable frame inspector. Select scenarios with 1–6, step with the arrow keys and toggle geometry with D. These controls are absent from the shipped client. `node tests/arena-poses.mjs` draws pose sheets for every courier and weapon. Screenshots go to `../../arena-review/after` by default. Set SHOTS to change the location. The comparison gallery uses a sibling `before` folder when available.
 
 ### Weapon measurements
 
@@ -93,23 +108,20 @@ The balance script also tracks a stationary, moving and evasive target at 40, 25
 
 ### Automated playtest and performance
 
-Production build, type checking and 133 checks passed. The browser and socket suites exercised two to five independent seats, a complete five-player match and rematch, same-screen play, virtual controller, focus loss, zoom, fullscreen, high contrast, reduced effects, spectator entry, lobby return, host migration, simultaneous reconnect, overtime and token expiry. Three leave/rejoin cycles used the same invite, including a host departure. Adventure, Race, Classic Arena and Story were checked separately. Frame inspection for pickaxe, spear and sniper at simulated 60, 100 and 144 Hz placed the first visible hit within 7 ms across the samples.
+Production build, type checking and 147 checks passed. One of them replays up to 240 ticks of random input for each courier and weapon through the server step and the browser prediction and requires equal results. The browser and socket suites exercised two to five independent seats, a complete five-player match and rematch, same-screen play, virtual controller, focus loss, zoom, fullscreen, high contrast, reduced effects, spectator entry, lobby return, host migration, simultaneous reconnect, overtime and token expiry. Three leave/rejoin cycles used the same invite, including a host departure. Adventure, Race, Classic Arena and Story were checked separately. Frame inspection for pickaxe, spear and sniper at simulated 60, 100 and 144 Hz placed the first visible hit within 7 ms across the samples.
 
 Measurements on an Intel Core i5-4570 at 3.20 GHz, Node 22.13.1 and Chrome 159.0.8154.113 in headless mode. All values are milliseconds. Frame intervals use requestAnimationFrame timestamps. Draw submission measures CPU time spent issuing Canvas commands. The server benchmark measures a step with serialization on alternate ticks after warmup.
 
 | Run | Median | p95 | p99 | Worst | Over 25 ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Five-player client before, 400 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
-| Five-player client after, 400 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
-| Five-player Party later, 400 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
-| Isolated render before, 300 frames | 10 | 10.1 | 10.2 | 10.2 | 0 |
-| Isolated render after, 300 frames | 10 | 10.1 | 10.1 | 10.2 | 0 |
-| Draw submission after | 1.5 | 2.2 | 5 | 6.2 | 0 |
-| Server before, 1,300 ticks | 0.140 | 0.271 | 0.432 | 2.23 | 0 |
-| Server after, 1,300 ticks | 0.179 | 0.356 | 1.740 | 11.75 | 0 |
+| Five-player client at start | 10 | 10.1 | 10.2 | 10.2 | 0 |
+| Five-player Party later | 10 | 10.1 | 10.2 | 10.2 | 0 |
+| Isolated render, 300 frames | 10 | 10.1 | 10.1 | 10.2 | 0 |
+| Draw submission | 2.2 | 2.9 | 3.3 | 4.0 | 0 |
+| Server step | 0.255 | 0.405 | 0.638 | 1.03 | 0 |
 
-The full loop ran in a 1280×840 browser with one client and four scripted peers in Brassworks. The isolated 1280×720 stress scene adds 96 projectiles, 40 effects, two monsters, lifts, four pickups and a piston event. The earlier scene had three pickups and no piston. An earlier post-upgrade stress run recorded a 28.6 ms server outlier. These short samples cannot rule out stutter on other hardware.
+The full loop ran in a 1280×840 browser with one client and four scripted peers in Brassworks. The isolated 1280×720 stress scene adds 96 projectiles, 40 effects, two monsters, lifts, four pickups and a piston event. Draw submission was 1.5 ms before the jointed fighters, lights and camera. The canvas renders at the display's own resolution up to 1.75 times and steps down when frames run slow. These short samples cannot rule out stutter on other hardware.
 
-For four fighters plus a spectator, mean snapshot payload went from 991 to 873 bytes, excluding WebSocket framing. A first pass measured 1,247 bytes before trimming unused default values and server-only scheduling data. Observed loopback echo median / p95 was 0.75 / 0.98 ms. With 35–65 ms of simulated upstream delay, scheduled input to observed acknowledgement took 119 / 133 ms median / p95, compared with 115 / 129 before. That includes test scheduling, polling and server ticks. None of these measurements estimates a friend's internet ping.
+For four fighters plus a spectator, the mean snapshot is 904 bytes, excluding WebSocket framing. Observed loopback echo median / p95 was 0.80 / 1.37 ms. With 35–65 ms of simulated upstream delay, scheduled input to observed acknowledgement took 111 / 131 ms median / p95. That includes test scheduling, polling and server ticks. None of these measurements estimates a friend's internet ping.
 
 **Next human playtest.** Play one three-round Competitive match and one Party match with the same friends. Can everyone recognize their own marker during a pileup? Is there time to dodge each creature on a real connection? Does taking a spear, pickaxe or sniper feel worth leaving cover? Record the map, number of players, weapon and round time for unfair spawns or stalls. Automated play cannot decide competitive balance.
