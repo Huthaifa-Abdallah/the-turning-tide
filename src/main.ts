@@ -817,6 +817,7 @@ panel.oncancel=e=>{
   if(dialogType==='qshop'||dialogType==='qquit')close()
   else if(dialogType!=='qmap'&&dialogType!=='qend')quest.leave()
  }
+ else if(dialogType==='practice')$('pr-ok').click()
  else if(dialogType==='quit'||dialogType==='help'||dialogType==='settings'||dialogType==='hero')close()
  else if(dialogType!=='won')home()
 }
