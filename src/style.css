@@ -40,11 +40,11 @@ dialog .local{font-size:15px;margin:9px auto -10px}
 .seat span{display:block;margin-top:4px;font-size:12px;color:#e3ebf3}
 #toast,#tip{background:#081226f5;border-radius:9px;padding:12px 20px;box-shadow:0 3px 18px #0007;border:1px solid #957342;text-align:center;font-size:15px}
 #toast{position:fixed;bottom:6%;left:50%;transform:translateX(-50%);z-index:10;pointer-events:none}
-#game{position:relative;background:#060c19;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+#game{position:fixed;inset:0;overflow:hidden}
 body.playing #sky,body.playing #stars{display:none}
 body.playing header{position:absolute;top:auto;bottom:6px;right:12px;gap:6px}
 body.playing header .tool{width:32px;height:32px;font-size:14px}
-.stage{position:relative;grid-row:2;width:100%;height:100%;min-height:0;margin:0;box-shadow:none;overflow:hidden}
+.stage{position:absolute;inset:0;overflow:hidden}
 .stage>canvas{width:100%;height:100%}
 canvas{width:100%;display:block;cursor:crosshair}
 #tip{position:absolute;top:2%;left:50%;transform:translateX(-50%);width:max-content;max-width:95%;pointer-events:none}
@@ -224,6 +224,40 @@ dialog .rfoot .action{min-width:0;flex:1}
 
 .fps{position:absolute;left:10px;bottom:10px;padding:4px 8px;border:1px solid #6e8794;border-radius:5px;background:#071321e6;color:#eaf8f3;font:700 12px "Space Grotesk Variable",sans-serif;pointer-events:none;font-variant-numeric:tabular-nums}
 .fps[hidden]{display:none}
+
+/* Controls float over the playfield. Only buttons intercept aim and touch. */
+body.playing{overflow:hidden;--dock-bottom:max(8px,env(safe-area-inset-bottom))}
+body.playing header,body.playing .bar{
+ position:fixed;bottom:var(--dock-bottom);z-index:5;gap:5px;
+ width:auto;height:auto;padding:0;background:transparent;pointer-events:none
+}
+body.playing header{right:max(8px,env(safe-area-inset-right))}
+body.playing .bar{left:max(8px,env(safe-area-inset-left));direction:ltr}
+body.playing :is(.bar,header) .tool{width:32px;height:32px;font-size:14px;pointer-events:auto}
+body.playing .stat,body.playing .heading,body.playing .foot{
+ background:#050e22c9;color:#fff3d4;padding:4px 9px;border-radius:9px;
+ pointer-events:none;text-shadow:0 1px 3px #000;font-size:12px
+}
+body.playing .stat{order:5;margin:0;max-width:22vw;width:auto;font-variant-numeric:tabular-nums}
+body.playing .heading{position:absolute;left:0;bottom:40px;width:max-content;max-width:60vw;opacity:0}
+body.playing .bar:is(:hover,:focus-within) .heading{opacity:1}
+body.playing .heading strong{font-size:15px}
+body.playing .foot{position:absolute;bottom:var(--dock-bottom);left:50%;transform:translateX(-50%);width:max-content;max-width:55vw;height:auto;gap:3px 10px;flex-wrap:wrap}
+body.playing .fps{bottom:calc(var(--dock-bottom) + 42px)}
+body.playing .bar:is(:hover,:focus-within) ~ .stage .fps{opacity:0}
+body.battling .foot{bottom:auto;top:8%;max-width:84vw;text-align:center;visibility:hidden}
+body.battling .foot.arena-notice,body.battling .bar:is(:hover,:focus-within) ~ .foot{visibility:visible}
+body.battling .stat{position:fixed;right:8px;top:8px;max-width:10vw;text-align:center;font-size:clamp(10px,1vw,14px)}
+body.playing .stat:empty{display:none}
+@media(max-width:1100px){
+ body.playing .foot{max-width:44vw;font-size:10px}
+ body.playing .stat{font-size:10px}
+}
+@media(max-width:760px){
+ body.playing .foot{visibility:hidden}
+ body.playing .stat{max-width:24vw;padding:3px}
+ body.battling .stat{max-width:10vw;right:2px;top:2px}
+}
 /* Input prompts (Kenney, CC0), controller focus, touch controls and results confetti */
 .glyph{width:1.95em;height:1.95em;vertical-align:-.62em;margin:0 -.1em;flex:none}
 .foot .glyph+.glyph{margin-left:-.32em}

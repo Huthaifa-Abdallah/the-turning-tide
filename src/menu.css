@@ -55,6 +55,12 @@ body:not(.playing) header{right:var(--gutter);gap:8px}
  height:clamp(40px,3.35vw,54px);
 }
 body:not(.playing) header .tool{width:clamp(40px,3.35vw,54px)}
+body:not(.playing) header #screen{width:auto;gap:8px;padding-inline:14px;font-size:15px;font-weight:700;color:var(--gold)}
+body.playing #screen span{display:none}
+@media(max-width:760px){
+ body:not(.playing) header #screen{width:36px;padding:0}
+ #screen span{display:none}
+}
 #chronicle{left:var(--gutter);padding:0 18px;font-size:clamp(16px,1.22vw,22px);gap:9px}
 #chronicle svg{color:#ffd378}
 .launch{

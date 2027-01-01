@@ -545,6 +545,7 @@ export const ui = {
   'Mute sound effects': 'كتم المؤثّرات',
   'Sound effects': 'المؤثّرات الصوتية',
   Fullscreen: 'ملء الشاشة',
+  'Exit fullscreen': 'الخروج من ملء الشاشة',
   'Game mode': 'طور اللعب',
   'Online play': 'عبر الإنترنت',
   'Local play': 'على هذا الجهاز',

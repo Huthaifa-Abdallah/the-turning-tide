@@ -241,25 +241,6 @@ body.battling.aiming canvas {
     padding: 6px;
   }
 }
-body.battling .stage {
-  background:
-    linear-gradient(90deg, #040c1fc9, #16345970 46%, #040c1fc9),
-    var(--arena-art, url(/temple.png)) center/cover;
-  isolation: isolate;
-}
-body.battling .stage:before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  backdrop-filter: blur(6px);
-  pointer-events: none;
-  z-index: -1;
-  background: repeating-linear-gradient(90deg, transparent 0 50px, #f8c57413 51px 52px, transparent 53px 104px);
-}
-body.battling .stage > canvas {
-  object-fit: contain;
-  display: block;
-}
 #panel.arena-panel .ar-checks {
   justify-content: flex-start;
   gap: 10px 17px;

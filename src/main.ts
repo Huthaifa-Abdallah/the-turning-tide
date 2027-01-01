@@ -51,6 +51,7 @@ const icons:Record<string,string>={
  sound:'M3 9h4l5-5v16l-5-5H3zM16 8Q20 12 16 16M19 5Q26 12 19 19',
  mute:'M3 9h4l5-5v16l-5-5H3zM16 9l6 6M22 9l-6 6',
  full:'M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6',
+ shrink:'M3 9h6V3M15 3v6h6M3 15h6v6M15 21v-6h6',
  help:'M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M9 9a3 3 0 1 1 5 2.3Q12 12 12 14M12 17v.2',
  back:'M20 12H4M11 5l-7 7 7 7',
  bulb:'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
@@ -73,7 +74,28 @@ function soundUI(){
 }
 soundUI()
 $('sound').onclick=()=>{muted=!muted;save('mute',String(muted));soundUI();music()}
-$('screen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Fullscreen unavailable in this browser.')}}
+function screenUI(){
+ const full=!!document.fullscreenElement,label=full?'Exit fullscreen':'Fullscreen'
+ const button=$('screen')
+ button.innerHTML=icon(full?'shrink':'full')+'<span>'+label+'</span>'
+ button.title=button.ariaLabel=label
+ if($('screenOption'))$('screenOption').textContent=label
+}
+async function toggleScreen(){
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen({navigationUI:'hide'})
+ }catch{toast('Fullscreen unavailable in this browser.')}
+}
+$('screen').onclick=toggleScreen
+document.addEventListener('fullscreenchange',screenUI)
+window.addEventListener('keydown',e=>{
+ if(e.altKey&&e.key==='Enter'&&!e.ctrlKey&&!e.metaKey){
+  e.preventDefault();e.stopImmediatePropagation()
+  if(!e.repeat)void toggleScreen()
+ }
+},true)
+screenUI()
 let toastTimer=0
 function toast(str:string,ms=2600){
  $('toast').textContent=str;$('toast').hidden=false;clearTimeout(toastTimer)
@@ -138,6 +160,11 @@ function options(){
  const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
  const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake'|'reduced',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
  modal('settings','<small>Preferences</small><h2>Settings</h2>'+languageSetting+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('reduced','Reduced Arena effects')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+songNames[playing()||'cistern']+'</p>'+btn('arenaview','Arena view…','action')+btn('binds','Controls…','action')+btn('ok','Done'))
+ const screenOption=document.createElement('button')
+ screenOption.id='screenOption';screenOption.className='action'
+ screenOption.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen'
+ screenOption.onclick=toggleScreen
+ $('arenaview').before(screenOption)
  wireLanguage()
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}

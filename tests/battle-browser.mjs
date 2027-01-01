@@ -77,8 +77,7 @@ try {
   assert.ok(await a.evaluate(() => document.body.classList.contains('clear')))
   const aim = async () => {
     const box = await a.locator('#game canvas').boundingBox()
-    const scale = Math.min(box.width / 1280, box.height / 720)
-    await a.mouse.move(box.x + box.width / 2 - 56 * scale, box.y + box.height / 2 - 232 * scale)
+    await a.mouse.move(box.x + 584 * box.width / 1280, box.y + 128 * box.height / 720)
     await a.evaluate(() => (window.sent.length = 0))
     await a.mouse.down()
     await a.waitForFunction(() =>

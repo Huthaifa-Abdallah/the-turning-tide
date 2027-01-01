@@ -908,11 +908,7 @@ export function paint(
     c.fillRect(0, 0, 1280, 720)
     c.restore()
   }
-  if (film) {
-    const u = Math.min(1, (now - h.finale!.at) / 160) * clamp((cardAt(h) - now) / 160, 0, 1)
-    box(c, 0, 0, 1280, 56 * u, '#04081a')
-    box(c, 0, 720 - 56 * u, 1280, 56 * u, '#04081a')
-  } else hud(c, h, s, view, labels, !!secondPrompt, keys)
+  if (!film) hud(c, h, s, view, labels, !!secondPrompt, keys)
   if (overtime(s) >= -300 && s.phase === 'live') {
     const y = s.leaders.length ? 82 : 60
     plate(c, 466, y, 348, 32, red)
@@ -926,10 +922,15 @@ export function paint(
     const [x, y] = cross,
       [wx, wy] = toWorld(canvas, cross),
       bounds = canvas.getBoundingClientRect(),
-      unit = 1 / (Math.min(bounds.width / 1280, bounds.height / 720) || 1)
+      unit = 1280 / (bounds.width || 1280)
     // The stage itself knows what is bright. No pixel is ever read back.
     const bright = themes[s.map].air === 'snow' && blocks.some((b) => b.w && wx > b.x - 6 && wx < b.x + b.w + 6 && wy > b.y - 8 && wy < b.y + 14)
-    crosshair(c, x, y, unit, undefined, me?.hp ? me : undefined, h.mark, now, bright)
+    // Undo the viewport stretch for the reticle, keeping its center on the pointer.
+    c.save()
+    c.translate(x, y)
+    c.scale(1, 720 / (bounds.height || 720) / unit)
+    crosshair(c, 0, 0, unit, undefined, me?.hp ? me : undefined, h.mark, now, bright)
+    c.restore()
   }
   c.restore()
 }

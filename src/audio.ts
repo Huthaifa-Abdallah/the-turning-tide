@@ -20,12 +20,11 @@ const level=()=>mix.muted?0:mix.master/100
 let lift=1,dip=1,dipTimer=0,rate=1,heat=0
 const musicLevel=(s:Song)=>Math.min(1,level()*mix.music/100*(trim[s]??(songs[s] instanceof Score?.85:1))*(songs[s] instanceof Score?1:lift)*dip)
 const effectsLevel=()=>level()*mix.effects/100
-function effectsBus(){
- Howler.volume(1)
+function effectsBus(update=false){
  const ctx=Howler.ctx
  if(!ctx||!Howler.usingWebAudio)return null
- if(!bus){bus=ctx.createGain();bus.connect(Howler.masterGain)}
- bus.gain.value=.2*effectsLevel()
+ if(!bus){bus=ctx.createGain();bus.connect(Howler.masterGain);update=true}
+ if(update)bus.gain.value=.2*effectsLevel()
  return ctx.state==='running'?bus:null
 }
 
@@ -33,7 +32,7 @@ export function setMix(next:Partial<Mix>){
  Object.assign(mix,next)
  if(current)songs[current]!.volume(musicLevel(current))
  for(const k in clips)clips[k as Clip].volume(.24*effectsLevel())
- effectsBus()
+ effectsBus(true)
 }
 export const playing=()=>current
 const settle=()=>{if(current&&Date.now()>=fadeUntil)songs[current]!.volume(musicLevel(current))}
@@ -53,6 +52,25 @@ export function duck(ms=180){
 }
 // Renders a piece ahead of time. Nothing happens when there is no music to hear.
 export function ready(next:Song){if(pieces.includes(next as Piece)&&Howler.usingWebAudio&&!mix.muted&&mix.music)prepare(next as Piece)}
+// Howler sees UI clips but not the native Arena loops on its shared context.
+// Keep the context awake only while a score owns it. Browser interruptions
+// can still suspend it, so recover in place without recreating the loops.
+let releaseScore:(()=>void)|undefined
+function watchScore(){
+ const ctx=Howler.ctx,previous=Howler.autoSuspend
+ Howler.autoSuspend=false
+ const listeners=new AbortController(),opts={signal:listeners.signal}
+ function wake(){
+  if(document.hidden||ctx.state==='running'||ctx.state==='closed')return
+  void ctx.resume().catch(()=>{}) // Some browsers require the next user gesture.
+ }
+ ctx.addEventListener('statechange',wake,opts)
+ document.addEventListener('visibilitychange',wake,opts)
+ document.addEventListener('pointerdown',wake,opts)
+ document.addEventListener('keydown',wake,opts)
+ wake()
+ return ()=>{listeners.abort();Howler.autoSuspend=previous}
+}
 // Start a track, or cross-fade to it from the one that is playing.
 export function song(next:Song){
  const own=pieces.includes(next as Piece)
@@ -61,6 +79,8 @@ export function song(next:Song){
  const old=current&&songs[current]
  if(old)glide(old,0,()=>old.stop())
  const s=songs[next]??=own&&next!=='race'?new Score(next as Piece):new Howl({src:['/'+next+(next==='sprint'?'.wav':'.mp3')],loop:true,volume:0})
+ if(s instanceof Score)releaseScore??=watchScore()
+ else if(releaseScore){releaseScore();releaseScore=undefined}
  current=next
  s.off('fade');s.stop();s.volume(0);s.rate(s instanceof Score?1:rate);if(s instanceof Score)s.heat(heat);s.play();glide(s,musicLevel(next))
 }

@@ -35,9 +35,8 @@ export function controls(
   const pointer = (e: PointerEvent) => {
     if (!open()) return
     const b = canvas.getBoundingClientRect(),
-      scale = Math.min(b.width / 1280, b.height / 720),
-      x = 640 + (e.clientX - b.left - b.width / 2) / scale,
-      y = 360 + (e.clientY - b.top - b.height / 2) / scale
+      x = (e.clientX - b.left) * 1280 / b.width,
+      y = (e.clientY - b.top) * 720 / b.height
     if (x < 0 || x > 1280 || y < 0 || y > 720) {
       unpoint()
       return

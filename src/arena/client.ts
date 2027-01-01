@@ -2,7 +2,7 @@ import { putText } from '../i18n/dom.ts'
 import { gift } from './balance.ts'
 import { duck, ready, sfx, tension, type Song } from '../audio.ts'
 import { shotOf, LASER } from './laser.ts'
-import { themes, view as look } from './palette.ts'
+import { view as look } from './palette.ts'
 import { profile } from '../maps.ts'
 import { fighter, limit, match, overtime, type Event, type Match, type Intent, type Player } from './model.ts'
 import { begin, step, reset } from './sim.ts'
@@ -199,11 +199,6 @@ export function setupArena(ui: UI) {
         ui.show()
         onStage = true
       }
-      ui.canvas.parentElement!.style.setProperty(
-        '--arena-art',
-        // Stages that paint their own world have no picture file. The border takes their stone colour instead.
-        themes[s.map].file ? 'url(/' + themes[s.map].file + '.png)' : `linear-gradient(${themes[s.map].deep}, ${themes[s.map].deep})`,
-      )
       el('title').textContent = stages[s.map].name
       el('chapter').textContent = training
         ? 'ARENA  /  PRACTICE'
@@ -768,7 +763,9 @@ export function setupArena(ui: UI) {
         : padMode && !shared
           ? 'Right stick  Aim   ·   RT  Fire   ·   X  Collect   ·   Y  Reload   ·   RB  Ability   ·   LT  Throw'
           : next
-    putText(el('keys'), message)
+    const hints = el('keys')
+    hints.classList.toggle('arena-notice', !!away || !!watching || training)
+    putText(hints, message)
     const left = Math.ceil(Math.abs(limit(s) - s.t / 60))
     const label = training
       ? 'Last hit ' + sums.last + '   ·   Per second ' + rate(sums) + '   ·   Total ' + sums.sum
