@@ -17,6 +17,7 @@ import { champions, cheers, chapters, courts } from '../src/lore.ts'
 import * as story from '../src/quest/story.ts'
 import { maps, profile, zones, tools, puzzleTitle, pigments } from '../src/maps.ts'
 import { weapons } from '../src/arena/weapons.ts'
+import { pieceNames } from '../src/tracks.ts'
 import { abilities } from '../src/arena/power.ts'
 import { gifts } from '../src/arena/balance.ts'
 import { titles } from '../src/arena/moments.ts'
@@ -103,7 +104,12 @@ test('map titles, puzzle labels, arena weapons, abilities and drops are covered'
     ...looks,
     'Falling crate',
     'Solar beam',
-    ...['Sand and Timber', 'Leaves over the Drop', 'Thin Ice', 'The Engine Wakes'],
+    ...Object.values(pieceNames),
+    ...['Mystery Box', 'Lava', 'Geyser', 'Execution laser', 'Floor laser', 'Singularity', 'Embers', 'Blades', 'Tide', 'Fall'],
+    // Announcements and the one-line weapon tips, read from their source as well.
+    ...[...readFileSync('src/arena/calls.ts', 'utf8').matchAll(/say\(h, '([^']+)'/g)].map((m) => m[1]),
+    ...[...readFileSync('src/arena/lobby.ts', 'utf8').matchAll(/^  \[\d+, '([^']+)'\],$/gm)].map((m) => m[1]),
+    ...['FINAL SHOWDOWN', 'THE DECIDING ROUND', 'ONE LAST BATTLE', 'CHAMPIONSHIP DUEL', 'DOUBLE ELIMINATION', 'TRIPLE ELIMINATION', 'QUADRUPLE ELIMINATION', 'LAST TWO', 'FIGHT'],
     // Every label of the Arena view page, read from its source.
     ...[...readFileSync('src/arena/options.ts', 'utf8').matchAll(/(?:slider|check)\('\w+', '([^']+)'/g)].map((m) => m[1]),
     ...weapons.map((w) => w.name),
