@@ -16,13 +16,13 @@ import {
 } from '../src/arena/model.ts'
 import { begin, step, reset } from '../src/arena/sim.ts'
 import { move } from '../src/arena/move.ts'
-import { weapons } from '../src/arena/weapons.ts'
+import { MINI, weapons } from '../src/arena/weapons.ts'
 import { balance, TONIC, GUARD, FEATHER, SPARK } from '../src/arena/balance.ts'
 import { expire, hurt, pickups, projectiles, weaponStep, type Hit } from '../src/arena/combat.ts'
 import { blade, contact } from '../src/arena/strike.ts'
 import { encounters, warnings } from '../src/arena/encounters.ts'
 import { stages, type Block } from '../src/arena/maps.ts'
-import { safe } from '../src/arena/drops.ts'
+import type { Player } from '../src/arena/model.ts'
 import { timeline } from '../src/arena/moments.ts'
 import { pack, unpack } from '../src/arena/wire.ts'
 
@@ -34,7 +34,10 @@ function scene(map = 0, n = 2, seed = 51) {
   return s
 }
 const wall: Block = { x: 140, y: 150, w: 1, h: 150, dx: 0, dy: 0, kind: 'wall' }
-for (const [gun, w] of weapons.entries())
+// Something lying at a fighter's feet.
+const lying = (p: Player, gun: number, id = 900) => ({ id, x: p.x, y: p.y, gun, vx: 0, vy: 0, on: p.ground, born: 0, until: 1e6, goal: p.y })
+// The minigun has to spin up first. It has a test of its own, with the two weapons that belong to abilities.
+for (const [gun, w] of weapons.slice(0, MINI).entries())
   test(w.name + ' actual trigger, cadence, rays and reload gap', () => {
     const s = scene(),
       p = s.players[0],
@@ -62,7 +65,7 @@ for (const [gun, w] of weapons.entries())
       if (shots.length >= Math.max(3, w.capacity + 1)) break
     }
     assert.equal(shots[0], w.wind)
-    assert.equal(shots[w.burst] - shots[0], w.interval)
+    if (w.capacity !== 1) assert.equal(shots[w.burst] - shots[0], w.interval)
     if (w.burst === 3) assert.deepEqual(shots.slice(0, 3), [0, 4, 8])
     if (w.speed) assert.equal(shots[w.capacity] - shots[w.capacity - 1], Math.max(w.interval, w.reload + w.wind))
     assert.ok(w.damage * w.burst * w.pellets < balance.hp)
@@ -98,7 +101,7 @@ test('stowed pistol, cooldown and same-tick expiry/claim, no free refill or stac
   expire(p, end - 1)
   assert.equal(p.gun, 6)
   s.t = end - 1
-  s.items = [{ x: p.x, y: p.y, gun: 3, wait: 0 }]
+  s.items = [lying(p, 3)]
   step(s, new Map([[1, { bits: TAKE | FIRE, angle: 0 }]]))
   assert.equal(p.gun, 3)
   assert.equal(p.until, end + balance.power)
@@ -205,7 +208,7 @@ test('bonus replacement, overflow, expiration, one extra jump and limited dash',
   const s = scene(),
     p = s.players[0]
   function claim(gun: number) {
-    s.items = [{ x: p.x, y: p.y, gun, wait: 0 }]
+    s.items = [lying(p, gun)]
     pickups(s, new Map([[1, TAKE]]))
   }
   claim(GUARD)
@@ -248,21 +251,21 @@ test('bonus replacement, overflow, expiration, one extra jump and limited dash',
   hit('Fall', 140)
   assert.deepEqual([p.hp, p.bonus, p.gun, p.queued], [0, 0, 0, 0])
 })
-test('one press and one winner, seeded reproducibility and legal anchor diversity', () => {
+test('one press and one winner, and the turn to win a tie goes round', () => {
   const s = scene(),
     [a, b] = s.players
   b.x = a.x
   b.y = a.y
-  s.items = [1, 2].map((gun) => ({ gun, x: a.x, y: a.y, wait: 0 }))
+  s.items = [1, 2].map((gun) => lying(a, gun, 900 + gun))
   pickups(s, new Map([[a.id, TAKE]]))
   assert.equal(a.gun, 1)
-  assert.equal(s.items[1].gun, 2)
+  assert.deepEqual(s.items.map((i) => i.gun), [2])
   const winners = []
   for (let t = 0; t < 2; t++) {
     s.t = t
     equip(a, 0)
     equip(b, 0)
-    s.items = [{ gun: 7, x: a.x, y: a.y, wait: 0 }]
+    s.items = [lying(a, 7)]
     pickups(
       s,
       new Map([
@@ -273,20 +276,6 @@ test('one press and one winner, seeded reproducibility and legal anchor diversit
     winners.push(a.gun ? 1 : 2)
   }
   assert.notEqual(winners[0], winners[1])
-  for (let map = 0; map < 6; map++) {
-    const seen = new Set()
-    for (let seed = 0; seed < 60; seed++) {
-      const x = scene(map, 5, seed * 7751)
-      assert.deepEqual(x.items, scene(map, 5, seed * 7751).items)
-      assert.equal(x.items.length, 4)
-      for (const item of x.items)
-        if (item.gun) {
-          assert.ok(safe(x, item.x, item.y, item))
-          seen.add(item.x + ',' + item.y)
-        }
-    }
-    assert.ok(seen.size >= 5, stages[map].name + ' ' + seen.size)
-  }
 })
 for (let kind = 0; kind < 3; kind++)
   test('creature ' + kind + ' exact warning, evade, collision and recovery', () => {

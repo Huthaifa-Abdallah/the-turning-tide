@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { pieces, RATE, render, string } from '../src/compose.ts'
+import { render } from '../src/compose.ts'
+import { string } from '../src/synth.ts'
+import { pieces, RATE } from '../src/tracks.ts'
 
 const db = (v: Float32Array) => 20 * Math.log10(Math.sqrt(v.reduce((a, x) => a + x * x, 0) / v.length))
 for (const name of pieces)
