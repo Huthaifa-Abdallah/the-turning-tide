@@ -1,5 +1,5 @@
 import { stops, type Block } from './maps.ts'
-import { cast, clamp, trace } from './shape.ts'
+import { cast, clamp, meet, trace } from './shape.ts'
 import type { Player, Monster } from './model.ts'
 import { weapons } from './weapons.ts'
 
@@ -18,6 +18,52 @@ export function ray(blocks: Block[], x: number, y: number, a: number, length: nu
     }
   }
   return { dist, index }
+}
+// The path of a shot that is thrown back by everything solid, and by the sides and the ceiling of the arena.
+export type Leg = { x: number; y: number; dx: number; dy: number; angle: number; index: number }
+export function mirrors(blocks: Block[], x: number, y: number, a: number, length: number, most: number): Leg[] {
+  const legs: Leg[] = []
+  let cx = Math.cos(a),
+    cy = Math.sin(a)
+  while (length > 1 && legs.length <= most) {
+    const dx = cx * length,
+      dy = cy * length
+    let best = Infinity,
+      nx = 0,
+      ny = 0,
+      index = -1
+    for (let i = 0; i < blocks.length; i++) {
+      if (!stops(blocks[i])) continue
+      const m = meet(blocks[i], blocks[i], x, y, dx, dy)
+      if (m && m.t < best) {
+        best = m.t
+        nx = m.nx
+        ny = m.ny
+        index = i
+      }
+    }
+    for (const [t, ex, ey] of [
+      [dx < 0 ? -x / dx : dx > 0 ? (1280 - x) / dx : Infinity, -Math.sign(dx), 0],
+      [dy < 0 ? (72 - y) / dy : Infinity, 0, 1],
+    ])
+      if (t >= 0 && t < best) {
+        best = t
+        nx = ex
+        ny = ey
+        index = -2
+      }
+    const u = Math.min(1, best)
+    legs.push({ x, y, dx: dx * u, dy: dy * u, angle: Math.atan2(cy, cx), index: best <= 1 ? index : -1 })
+    if (best > 1) break
+    length *= 1 - u
+    const k = 2 * (cx * nx + cy * ny)
+    cx -= k * nx
+    cy -= k * ny
+    // One pixel off the surface, so the next leg does not start inside it.
+    x += dx * u + nx
+    y += dy * u + ny
+  }
+  return legs
 }
 // True when stone, brass, a crate or ice stands between a point and that point plus (dx, dy).
 export const blocksRay = (blocks: Block[], x: number, y: number, dx: number, dy: number) =>

@@ -12,6 +12,7 @@ export type Block = {
   slick?: boolean // Ice underfoot.
   tough?: number // Damage it takes before it breaks.
   hold?: number // The block it hangs on. It goes when that one goes.
+  firm?: boolean // Ice that stands as a wall and cannot be walked through.
 }
 const ledge = (x: number, y: number, w: number, kind: Block['kind'] = 'ledge', h = 16, dx = 0, dy = 0): Block => ({
   x,
@@ -48,6 +49,9 @@ export type Stage = {
   beasts?: number[] // Which creatures can live here. All of them when missing.
   heart?: Point[] // Where the last circle of overtime closes, by round. The middle when missing.
   wind?: boolean
+  wide?: Point // Where supplies may fall, from left to right.
+  open?: boolean // Mostly air: a few supplies fall past the platforms.
+  brink?: number // Feet below this height are lost. The screen shows the line.
   about: string
 }
 // All coordinates refer to feet. Cyan ledges allow shots and upward jumps.
@@ -448,6 +452,168 @@ stages.push(
     ],
   },
 )
+// Arena 4.0. What these stages do by themselves is in traps.ts.
+const slab = (x: number, y: number, w: number, h = 34) => wall(x, y, w, h)
+// A thick tilted wall whose upper or lower face runs exactly from one point to another. The left point comes first.
+function ramp([x0, y0]: Point, [x1, y1]: Point, h: number, under = false): Block {
+  const w = Math.hypot(x1 - x0, y1 - y0),
+    a = Math.atan2(y1 - y0, x1 - x0),
+    side = under ? -1 : 1,
+    cx = (x0 + x1) / 2 - Math.sin(a) * (h / 2) * side,
+    cy = (y0 + y1) / 2 + Math.cos(a) * (h / 2) * side
+  return { ...wall(cx - w / 2, cy - h / 2, w, h), a }
+}
+stages.push(
+  {
+    name: 'Volcano Core',
+    about: 'Lava bursts up every six seconds. Watch for the glow.',
+    art: 10,
+    tint: '#ff8a3c',
+    starts: [
+      [220, 410],
+      [1060, 410],
+      [545, 506],
+      [735, 506],
+      [110, 620],
+      [1170, 620],
+      [320, 410],
+      [960, 410],
+    ],
+    items: [],
+    traps: [],
+    beasts: [1],
+    heart: [[640, 470]],
+    wide: [50, 1230],
+    blocks: [
+      slab(120, 410, 290, 44),
+      slab(870, 410, 290, 44),
+      { ...ledge(480, 506, 320), h: 30 },
+      wall(0, 620, 300, 100),
+      wall(980, 620, 300, 100),
+      ledge(560, 292, 160),
+    ],
+  },
+  {
+    name: 'Laser Trap',
+    about: 'Two floors and a deadly beam every five seconds.',
+    art: 11,
+    tint: '#ff5a3c',
+    starts: [
+      [120, 610],
+      [1160, 610],
+      [130, 400],
+      [1150, 400],
+      [560, 610],
+      [720, 610],
+      [640, 400],
+    ],
+    items: [],
+    traps: [],
+    beasts: [0, 1],
+    heart: [[640, 560]],
+    wide: [60, 1220],
+    blocks: [
+      wall(0, 72, 40, 648),
+      wall(1240, 72, 40, 648),
+      wall(40, 610, 290, 110),
+      wall(430, 610, 420, 110),
+      wall(950, 610, 290, 110),
+      slab(40, 400, 190, 24),
+      slab(370, 400, 540, 24),
+      slab(1050, 400, 190, 24),
+      ledge(236, 250, 130),
+      ledge(914, 250, 130),
+      ledge(575, 244, 130),
+      ledge(250, 508, 110),
+      ledge(920, 508, 110),
+    ],
+  },
+  {
+    name: 'Abyssal Gap',
+    about: 'Five small platforms and nothing below them.',
+    art: 12,
+    tint: '#9a7bff',
+    starts: [
+      [230, 520],
+      [1050, 520],
+      [640, 440],
+      [420, 300],
+      [860, 300],
+    ],
+    items: [],
+    traps: [],
+    beasts: [1],
+    heart: [[640, 420]],
+    wide: [150, 1130],
+    open: true,
+    brink: 712,
+    blocks: [slab(165, 520, 130, 52), slab(985, 520, 130, 52), slab(572, 440, 136, 52), slab(360, 300, 120, 46), slab(800, 300, 120, 46)],
+  },
+  {
+    name: 'The Hourglass',
+    about: 'Everything slides to the narrow middle.',
+    art: 13,
+    tint: '#e0a94a',
+    starts: [
+      [150, 650],
+      [1130, 650],
+      [212, 200],
+      [1068, 200],
+      [640, 252],
+      [420, 650],
+      [860, 650],
+    ],
+    items: [],
+    traps: [],
+    beasts: [1, 2],
+    heart: [[640, 500]],
+    wide: [150, 1130],
+    blocks: [
+      wall(0, 650, 1280, 70),
+      ramp([-40, 186], [526, 410], 74),
+      ramp([754, 410], [1320, 186], 74),
+      ramp([-40, 648], [526, 440], 74, true),
+      ramp([754, 440], [1320, 648], 74, true),
+      wall(0, 330, 290, 166),
+      wall(990, 330, 290, 166),
+      wall(440, 412, 90, 28),
+      wall(750, 412, 90, 28),
+      ledge(560, 252, 160),
+      ledge(154, 200, 116),
+      ledge(1010, 200, 116),
+      ledge(575, 528, 130),
+    ],
+  },
+  {
+    name: 'Vertical Arena',
+    about: 'Four floors in a zigzag above a burning line.',
+    art: 14,
+    tint: '#4aa8ff',
+    starts: [
+      [330, 600],
+      [950, 214],
+      [950, 472],
+      [330, 344],
+      [700, 600],
+      [560, 214],
+      [600, 472],
+      [700, 344],
+    ],
+    items: [],
+    traps: [],
+    beasts: [1],
+    heart: [[640, 408]],
+    wide: [270, 1010],
+    blocks: [
+      wall(0, 72, 250, 648),
+      wall(1030, 72, 250, 648),
+      slab(250, 600, 600, 24),
+      slab(430, 472, 600, 24),
+      slab(250, 344, 600, 24),
+      slab(430, 214, 600, 24),
+    ],
+  },
+)
 export const phaseOf = (t: number, i: number) => (t + i * 127) % 660
 export function geometry(map: number, t: number, hazards: boolean, broken: number[]) {
   return stages[map].blocks.map((b, i) => {
@@ -457,7 +623,7 @@ export function geometry(map: number, t: number, hazards: boolean, broken: numbe
     return { ...b, x: b.x + b.dx * wave, y: b.y + b.dy * wave }
   })
 }
-export const solid = (b: Block) => b.kind === 'wall' || b.kind === 'crate' || b.kind === 'frost' || b.kind === 'swing'
+export const solid = (b: Block) => b.firm === true || b.kind === 'wall' || b.kind === 'crate' || b.kind === 'frost' || b.kind === 'swing'
 // Where a weapon may wait: on a surface that stays, or at a marked spot in the air.
 export function perch(map: number, blocks: Block[], x: number, y: number) {
   if (stages[map].sky?.some(([a, b]) => a === x && b === y)) return true

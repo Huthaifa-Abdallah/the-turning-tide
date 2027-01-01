@@ -1,20 +1,25 @@
 import { assemble, SLEEP, type Body } from './rigid.ts'
 import { fighter, type Match, type Player, type Monster, type Bullet, type Item, type Event, type Zone } from './model.ts'
-function codec<T extends object>(keys: (keyof T)[]) {
+import { disguise } from './interact.ts'
+// fine is how many steps one unit has. Shots and effects need less than fighters, whose movement is replayed.
+function codec<T extends object>(keys: (keyof T)[], fine = 1000, trim = keys.length) {
   return {
-    pack: (v: T) =>
-      keys.map((k) => {
+    pack: (v: T) => {
+      const list = keys.map((k) => {
         const n = v[k]
-        return typeof n === 'number' && !Number.isInteger(n) ? Math.round(n * 1000) / 1000 : n
-      }),
+        return typeof n === 'number' && !Number.isInteger(n) ? Math.round(n * fine) / fine : n
+      })
+      while (list.length > trim && !list[list.length - 1]) list.pop()
+      return list
+    },
     read: (values: T[keyof T][]) => {
       const v = {} as T
-      for (let i = 0; i < keys.length; i++) v[keys[i]] = values[i]
+      for (let i = 0; i < keys.length; i++) v[keys[i]] = values[i] ?? ((i < trim ? values[i] : 0) as T[keyof T])
       return v
     },
   }
 }
-// v4 snapshots are independent. Only drop a trailing run of default fields, never depend
+// v5 snapshots are independent. Only drop a trailing run of default fields, never depend
 // on receiving the previous frame. A missed packet cannot extend an expired effect.
 const defaults = fighter(0, 0, '', 0)
 const keys = Object.keys(defaults) as (keyof Player)[]
@@ -36,8 +41,8 @@ function decodeFighter(values: ReturnType<typeof encodeFighter>) {
   for (let i = values.length; i < keys.length; i++) expanded.push(Array.isArray(idle[i]) ? [] : idle[i])
   return schema.read(expanded)
 }
-const bullet = codec<Bullet>(['id', 'owner', 'gun', 'x', 'y', 'vx', 'vy', 'left', 'thrown'])
-const area = codec<Zone>(['id', 'owner', 'slot', 'kind', 'x', 'y', 'born', 'until', 'vx', 'vy', 'fuse'])
+const bullet = codec<Bullet>(['id', 'owner', 'gun', 'x', 'y', 'vx', 'vy', 'left', 'thrown', 'born', 'state'], 100, 8)
+const area = codec<Zone>(['id', 'owner', 'slot', 'kind', 'x', 'y', 'born', 'until', 'vx', 'vy', 'fuse', 'hp'], 10, 8)
 const mob = codec<Monster>([
   'id',
   'kind',
@@ -59,8 +64,8 @@ const mob = codec<Monster>([
   'start',
   'reach',
 ])
-const item = codec<Item>(['x', 'y', 'gun', 'wait'])
-const event = codec<Event>(['id', 'x', 'y', 'type', 'value', 'owner', 'angle', 'target'])
+const item = codec<Item>(['id', 'x', 'y', 'gun', 'vx', 'vy', 'on', 'born', 'until', 'goal', 'delivery'], 10, 10)
+const event = codec<Event>(['id', 'x', 'y', 'type', 'value', 'owner', 'angle', 'target', 'how'], 100, 5)
 // A crate that never moved costs nothing, a sleeping one only its place. Receivers rebuild the rest from the stage.
 const near = (v: number, k: number) => Math.round(v * k) / k
 function encodeBodies(s: Match) {
@@ -87,18 +92,20 @@ function decodeBodies(map: number, broken: number[], list: number[][]): Body[] {
       return { ...b, x, y, a, vx, vy, va, rest }
     })
 }
-export function pack(s: Match, acks: Record<number, number>) {
+// viewer is who it is for. Only the server passes it: a hidden opponent is left out of that fighter's copy.
+export function pack(match: Match, acks: Record<number, number>, viewer = 0) {
+  const s = viewer ? disguise(match, viewer) : match
   const {
     seed,
-    deck,
-    bag,
-    locks,
+    nextDrop,
+    nextGift,
+    boxes,
+    recent,
     nextMoment,
     nextSpawn,
     focus,
-    dropCount,
-    lastDrop,
     players,
+    clones,
     bullets,
     zones,
     monsters,
@@ -113,28 +120,29 @@ export function pack(s: Match, acks: Record<number, number>) {
     acks,
     ...meta,
     players: players.map(encodeFighter),
+    clones: clones.map(encodeFighter),
     bullets: bullets.map(bullet.pack),
     zones: zones.map(area.pack),
     monsters: monsters.map(mob.pack),
     items: items.map(item.pack),
-    events: events.slice(-10).map(event.pack),
+    events: events.slice(-14).map(event.pack),
     bodies: s.phase === 'lobby' ? [] : encodeBodies(s),
   }
 }
 export function unpack(frame: ReturnType<typeof pack>): Match {
-  const { acks, type, players, bullets, zones, monsters, items, events, bodies, ...meta } = frame
+  const { acks, type, players, clones, bullets, zones, monsters, items, events, bodies, ...meta } = frame
   return {
     ...meta,
     seed: 0,
     nextMoment: 0,
     nextSpawn: 0,
     focus: 0,
-    dropCount: 0,
-    lastDrop: 0,
-    deck: [],
-    bag: [],
-    locks: [],
+    nextDrop: 0,
+    nextGift: 0,
+    boxes: 0,
+    recent: [],
     players: players.map(decodeFighter),
+    clones: clones.map(decodeFighter),
     bullets: bullets.map(bullet.read),
     zones: zones.map(area.read),
     monsters: monsters.map(mob.read),

@@ -5,14 +5,24 @@ import { effect, heart, overtime, radius, random, type Match, type Monster } fro
 import { solid, stages, type Block } from './maps.ts'
 import { clamp, flat } from './shape.ts'
 import { sight, type Hit } from './combat.ts'
+import { seen } from './interact.ts'
 export const monsterNames = ['Fang', 'Wisp', 'Golem']
 export const trapBeat = (t: number, i: number) => (t + i * 135) % 270
 export function dangers(s: Match, hits: Hit[]) {
-  const [hx, hy] = heart(s)
+  const [hx, hy] = heart(s),
+    brink = stages[s.map].brink ?? 757
+  // In a deciding round the tide never takes everybody at once: whoever has the most health left stays.
+  const alive = s.players.filter((p) => p.hp).sort((a, b) => b.hp - a.hp),
+    spared = s.leaders.length && alive.length > 1 && alive[0].hp > alive[1].hp ? alive[0] : undefined
+  for (const c of s.clones)
+    if (c.hp && c.y > brink) {
+      c.hp = 0
+      effect(s, c, 'poof', 2, c.id)
+    }
   for (const p of s.players) {
     if (!p.hp) continue
-    if (p.y > 757) hits.push({ target: p, amount: p.hp, source: 0, kick: 0, cause: 'Fall' })
-    if (overtime(s) > 0 && s.t % 10 === 0 && (radius(s) === 0 || Math.hypot(p.x - hx, p.y - hy) > radius(s)))
+    if (p.y > brink) hits.push({ target: p, amount: p.hp, source: 0, kick: 0, cause: 'Fall' })
+    if (overtime(s) > 0 && s.t % 10 === 0 && (radius(s) === 0 || Math.hypot(p.x - hx, p.y - hy) > radius(s)) && !(p === spared && p.hp <= balance.tideDamage))
       hits.push({ target: p, amount: balance.tideDamage, source: 0, kick: 0, cause: 'Tide' })
     if (s.rules.hazards)
       stages[s.map].traps.forEach(([x, y], i) => {
@@ -61,14 +71,15 @@ function spawn(s: Match) {
   effect(s, { x, y }, 'warning')
 }
 function choose(s: Match, m: Monster, blocks: Block[]) {
-  const last = s.players.find((p) => p.id === m.target && p.hp)
+  const all = seen(s),
+    last = all.find((p) => p.id === m.target && p.hp)
   if (last && m.lock > 0) {
     m.lock--
     return last
   }
   let best = Infinity,
     target
-  for (const p of s.players) {
+  for (const p of all) {
     if (!p.hp) continue
     const dx = p.x - m.x,
       dy = p.y - m.y
@@ -103,7 +114,7 @@ export function encounters(s: Match, blocks: Block[], hits: Hit[]) {
     if (m.hurt) m.hurt--
     if (m.cd) m.cd--
     m.life--
-    const p = (m.wind || m.attack ? s.players.find((a) => a.id === m.target) : undefined) ?? choose(s, m, blocks)
+    const p = (m.wind || m.attack ? seen(s).find((a) => a.id === m.target) : undefined) ?? choose(s, m, blocks)
     if (!p) continue
     const dx = p.x - m.x,
       dy = p.y - m.y,
@@ -122,7 +133,7 @@ export function encounters(s: Match, blocks: Block[], hits: Hit[]) {
       m.reach -= distance
       const [left, right] = heavy ? shock(m, blocks) : [0, 0]
       let hit = false
-      for (const a of s.players) {
+      for (const a of seen(s)) {
         const x = a.x - m.x,
           y = a.y - m.y
         if (

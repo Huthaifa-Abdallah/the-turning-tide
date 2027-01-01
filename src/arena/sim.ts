@@ -13,6 +13,7 @@ import {
   field,
   fighter,
   idle,
+  lineup,
   overtime,
   place,
   random,
@@ -22,11 +23,14 @@ import {
   type Player,
 } from './model.ts'
 import type { Block } from './maps.ts'
-import { invoke, land, zones } from './power.ts'
+import { finish, invoke, land, muted, zones } from './power.ts'
 import { move, type Touch } from './move.ts'
 import { crush, physics, shove } from './rigid.ts'
 import { scorch } from './laser.ts'
 import { expire, hurl, hurt, pickups, projectiles, weaponStep, type Hit } from './combat.ts'
+import { traps } from './traps.ts'
+import { ghost, tug } from './interact.ts'
+import { RAIL } from './weapons.ts'
 import { dangers, encounters } from './encounters.ts'
 
 export function reset(s: Match) {
@@ -42,21 +46,24 @@ export function reset(s: Match) {
   s.monsters = []
   s.bullets = []
   s.zones = []
+  s.clones = []
   s.events = []
   s.feed = []
   s.feedAt = []
   s.reason = ''
-  s.players = s.players.map((p) => ({ ...fighter(p.id, p.slot, p.name, p.skin), bot: p.bot, ready: !!p.bot, online: p.online, away: p.away }))
+  s.players = s.players.map((p) => ({ ...fighter(p.id, p.slot, p.name, p.skin), bot: p.bot, kit: p.kit, ready: !!p.bot, online: p.online, away: p.away }))
 }
 export function begin(s: Match) {
   s.epoch++
   s.phase = 'countdown'
-  s.frames = 180
+  // A deciding round has a longer introduction.
+  s.frames = s.leaders.length ? 270 : 180
   s.round++
   s.t = s.winner = s.focus = 0
   s.reason = ''
   s.bullets = []
   s.zones = []
+  s.clones = []
   s.monsters = []
   s.events = []
   s.broken = []
@@ -71,10 +78,9 @@ export function begin(s: Match) {
   s.nextSpawn = 540 + Math.floor(random(s) * 330)
   let i = 0
   // Rotate the paired spawns together in duels.
-  const count = s.players.filter((p) => p.online && (!s.leaders.length || s.leaders.includes(p.id))).length
+  const spots = lineup(s, s.players.filter((p) => p.online && (!s.leaders.length || s.leaders.includes(p.id))).length)
   for (const p of s.players) {
-    const index = count === 2 ? (((s.round - 1) % 2) + i) % 2 : (i + s.round - 1) % 5
-    place(p, index, s, blocks)
+    place(p, spots[i] ?? 0, s, blocks)
     if (p.hp) i++
   }
   seedDrops(s)
@@ -85,37 +91,58 @@ function final(s: Match, id: number, reason: string) {
   s.phase = 'final'
   s.epoch++
 }
+// Who the title is between once the round that just ended counts. A fighter with a reserved seat still belongs to it,
+// so a short loss of connection decides nothing: the room waits for the seat (see room.ts).
+export function finalists(s: Match) {
+  if (s.round < s.rules.rounds) return []
+  const all = s.leaders.length ? s.players.filter((p) => s.leaders.includes(p.id)) : s.players,
+    best = Math.max(...all.map((p) => p.wins))
+  return all.filter((p) => p.wins === best)
+}
+// How often a deciding round may end without a survivor before the match is settled without one.
+export const DRAWS = 6
 function advance(s: Match) {
-  const candidates = s.players.filter((p) => p.online && (!s.leaders.length || s.leaders.includes(p.id)))
-  if (candidates.length < 2) return final(s, candidates[0]?.id || 0, 'Forfeit')
+  if (s.players.filter((p) => p.online).length < 2) return final(s, s.players.find((p) => p.online)?.id || 0, 'Forfeit')
   if (s.round >= s.rules.rounds) {
-    const best = Math.max(...candidates.map((p) => p.wins))
-    const tied = candidates.filter((p) => p.wins === best)
-    if (tied.length === 1) return final(s, tied[0].id, 'Most rounds won')
-    if (s.leaders.length && s.draws >= 3) {
-      tied.sort((a, b) => b.damage - a.damage || b.kills - a.kills)
-      const [a, b] = tied
-      return a.damage === b.damage && a.kills === b.kills
-        ? final(s, 0, 'Shared victory · identical scores')
-        : final(s, a.id, 'Draw limit · damage, then eliminations')
+    const tied = finalists(s)
+    if (s.leaders.length) {
+      const champion = tied.find((p) => p.crown)
+      if (champion) return final(s, champion.id, 'Won the deciding round')
+      if (tied.length === 1) return final(s, tied[0].id, 'The other finalists left')
+      if (!tied.length) {
+        // Every finalist has left for good. The best of the others take their place.
+        s.leaders = []
+        s.draws = 0
+        return advance(s)
+      }
+      if (s.draws >= DRAWS) {
+        const [a] = tied.sort((a, b) => b.damage - a.damage || b.kills - a.kills || a.taken - b.taken || a.slot - b.slot)
+        a.crown = 1
+        return final(s, a.id, 'Draw limit · damage, then eliminations')
+      }
+    } else {
+      if (tied.length === 1) return final(s, tied[0].id, 'Most rounds won')
+      s.draws = 0
     }
-    if (!s.leaders.length) s.draws = 0
     s.leaders = tied.map((p) => p.id)
   }
   begin(s)
 }
 // Everything a fighter does from its own input before weapons resolve. The browser runs this too, for its own fighter.
 export function act(s: Match, p: Player, input: Intent, blocks: Block[], old: Block[], hits?: Hit[]) {
-  const cmd = p.stun ? { ...input, bits: input.bits & ~(FIRE | JUMP | DASH | L | R | ABILITY) } : input
+  let cmd = p.stun ? { ...input, bits: input.bits & ~(FIRE | JUMP | DASH | L | R | ABILITY) } : input
   if (p.stun) p.stun--
+  if (p.chill && !--p.chill) p.slow = 0
   expire(p, s.t)
   if (cmd.bits & 512) p.queued = 0
   const pressed = cmd.bits & ~p.last
-  if (p.gun && !p.active && !p.wind && !p.burst && pressed & FALLBACK) {
+  if (p.gun && p.gun !== RAIL && !ghost(p) && !p.active && !p.wind && !p.burst && pressed & FALLBACK) {
     p.angle = cmd.angle
     hurl(s, p)
   }
-  invoke(s, p, pressed, cmd.angle, cmd.bits, blocks)
+  invoke(s, p, pressed, cmd.angle, cmd.bits, blocks, input.far)
+  if (ghost(p)) cmd = { ...cmd, bits: muted(p, cmd.bits) }
+  tug(s, p)
   const { x, y } = p
   if (lifted(s, p.x, p.y)) p.dy = Math.max(-9, Math.min(p.dy, 6) - 1.5)
   const touched: Touch[] = []
@@ -136,6 +163,30 @@ function press(s: Match, p: Player, v: Touch) {
     // Walking pushes up to walking pace. A dash knocks the crate away.
     const want = Math.abs(v.vx) > 9 ? v.vx * 0.45 : Math.sign(v.vx) * 1.9
     if (b && (want - b.vx) * Math.sign(want) > 0) shove(s, v.i, v.x, b.y + 6, (want - b.vx) * (Math.abs(v.vx) > 9 ? 1 : 0.55), 0, p.id)
+  }
+}
+// The double left behind: it falls, rides and is pushed like a fighter, and turns towards whoever is near.
+function doubles(s: Match, blocks: Block[], old: Block[]) {
+  for (const c of s.clones) {
+    if (!c.hp) continue
+    if (c.hurt) c.hurt--
+    if (c.flash) c.flash--
+    let angle = c.angle,
+      near = 620
+    for (const a of s.players) {
+      const d = Math.hypot(a.x - c.x, a.y - c.y)
+      if (a.id === c.id || !a.hp || ghost(a) || d >= near) continue
+      near = d
+      angle = Math.atan2(a.y - c.y, a.x - c.x)
+    }
+    const turn = Math.atan2(Math.sin(angle - c.angle), Math.cos(angle - c.angle))
+    tug(s, c)
+    // A small step now and then, never off an edge.
+    const beat = (s.t + c.id * 37) % 96,
+      b = blocks[c.ground],
+      dir = beat < 9 ? -1 : beat > 47 && beat < 56 ? 1 : 0,
+      room = b?.w && c.x + dir * 50 > b.x && c.x + dir * 50 < b.x + b.w
+    move(c, { bits: dir && room ? (dir < 0 ? L : R) : 0, angle: c.angle + Math.max(-0.07, Math.min(0.07, turn)) + Math.sin(s.t * 0.13) * 0.006 }, blocks, old)
   }
 }
 const blocksKind = (s: Match, i: number) => stages[s.map].blocks[i]?.kind
@@ -182,13 +233,15 @@ export function step(s: Match, inputs: Map<number, Intent>) {
     const cmd = inputs.get(p.id) ?? { ...idle, angle: p.angle }
     buttons.set(p.id, act(s, p, cmd, blocks, old, hits))
   }
-  pickups(s, buttons, blocks)
+  if (s.clones.length) doubles(s, blocks, old)
+  pickups(s, buttons, blocks, old, hits)
   for (const p of s.players) if (p.hp) weaponStep(s, p, p.last, blocks, hits)
   projectiles(s, blocks, old, hits)
   if (s.zones.length) zones(s, blocks, hits)
   dangers(s, hits)
   crush(s, hits)
   scorch(s, blocks, hits)
+  traps(s, blocks, hits)
   encounters(s, blocks, hits)
   hurt(s, hits)
   s.monsters = s.monsters.filter((m) => m.life > 0 && m.hp > 0 && m.y < 765)
@@ -197,9 +250,12 @@ export function step(s: Match, inputs: Map<number, Intent>) {
   const win = alive[0]
   if (win) {
     s.winner = win.id
-    win.wins++
+    // The deciding round gives the title, not another round victory.
+    if (s.leaders.length) win.crown = 1
+    else win.wins++
     s.draws = 0
   } else s.draws++
+  for (const p of alive) if (ghost(p)) finish(s, p)
   s.phase = 'result'
   s.frames = 210
   s.epoch++

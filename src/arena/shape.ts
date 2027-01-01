@@ -59,6 +59,26 @@ export function cast(b: Block, old: Block, x: number, y: number, dx: number, dy:
     [m, n] = inward(b, x + dx, y + dy)
   return trace(u, v, m - u, n - v, -r, -r, b.w + r * 2, b.h + r * 2)
 }
+// The same question with the direction the surface faces. Shots that bounce need it. Nothing comes back for a start inside.
+export function meet(b: Block, old: Block, x: number, y: number, dx: number, dy: number, r = 0) {
+  const t = cast(b, old, x, y, dx, dy, r)
+  if (t > 1) return
+  const [u, v] = inward(old, x, y),
+    [m, n] = inward(b, x + dx, y + dy),
+    px = u + (m - u) * t,
+    py = v + (n - v) * t
+  // The nearest face at the place of contact. Corners go to the face the shot runs into harder.
+  const gaps = [Math.abs(px + r), Math.abs(px - b.w - r), Math.abs(py + r), Math.abs(py - b.h - r)],
+    into = [m - u, u - m, n - v, v - n]
+  let k = -1
+  for (let i = 0; i < 4; i++) if (into[i] > 0 && (k < 0 || gaps[i] < gaps[k] - 0.01 || (Math.abs(gaps[i] - gaps[k]) <= 0.01 && into[i] > into[k]))) k = i
+  if (k < 0) return
+  const nx = [-1, 1, 0, 0][k],
+    ny = [0, 0, -1, 1][k],
+    c = Math.cos(b.a || 0),
+    s = Math.sin(b.a || 0)
+  return { t, nx: nx * c - ny * s, ny: nx * s + ny * c }
+}
 export function holds(b: Block, x: number, y: number, r = 0) {
   if (!b.w) return false
   if (!turned(b)) return x >= b.x - r && x <= b.x + b.w + r && y >= b.y - r && y <= b.y + b.h + r

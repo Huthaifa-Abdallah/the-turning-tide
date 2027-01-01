@@ -2,6 +2,7 @@ import { weaponStep } from './combat.ts'
 import { field, type Intent, type Match, type Player } from './model.ts'
 import { physics } from './rigid.ts'
 import { act } from './sim.ts'
+import { FROST, HOLE } from './balance.ts'
 
 // A private copy of the arena for the local fighter. It runs the server's own movement, ability and weapon code, so a
 // press shows at once. Hits, health and pickups are never decided here.
@@ -9,8 +10,9 @@ export function rehearse(s: Match, me: Player): Match {
   return {
     ...s,
     players: s.players.map((p) => (p.id === me.id ? me : p)),
-    zones: s.zones.filter((z) => z.owner === me.id).map((z) => ({ ...z })),
+    zones: s.zones.filter((z) => z.owner === me.id || z.kind === HOLE || z.kind === FROST).map((z) => ({ ...z })),
     bullets: [],
+    clones: s.clones.map((c) => ({ ...c })),
     events: [],
     broken: [...s.broken],
     wear: [...s.wear],
