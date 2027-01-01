@@ -115,7 +115,7 @@ try {
   await a.keyboard.press('r')
   await a.waitForFunction(() => window.sent.some((f) => f[1] & 32))
   await a.keyboard.down('d')
-  await b.waitForFunction(() => window.frame.players[0][12] > 140)
+  await b.waitForFunction(() => window.frame.players[0][19] > 140)
   await a.keyboard.up('d')
   await b.reload()
   await b.waitForFunction(() => window.seat === 2 && window.frame.phase === 'live')

@@ -199,15 +199,16 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
   if (name && panel.contains(el(name))) el(name).focus({ preventScroll: true })
   panel.scrollTop = scroll
 }
-// The pictures are painted one per frame, so opening the lobby never stalls.
+// The pictures are painted one per frame, so opening the lobby never stalls. The chosen one comes first.
 function thumbs(panel: HTMLElement) {
-  const list = [...panel.querySelectorAll<HTMLCanvasElement>('.ar-maps canvas')]
-  let k = 0,
-    tries = 0
+  const wait = [...panel.querySelectorAll<HTMLCanvasElement>('.ar-maps canvas')].map((c, map) => ({ c, map }))
+  const chosen = wait.findIndex(({ c }) => c.parentElement!.getAttribute('aria-pressed') === 'true')
+  if (chosen > 0) wait.unshift(...wait.splice(chosen, 1))
+  let tries = 0
   const next = () => {
-    if (k >= list.length || !list[k].isConnected || tries > 400) return
-    const im = preview(k)
-    if (im) list[k++].getContext('2d')!.drawImage(im, 0, 0, 160, 90)
+    if (!wait.length || !wait[0].c.isConnected || tries > 400) return
+    const im = preview(wait[0].map)
+    if (im) wait.shift()!.c.getContext('2d')!.drawImage(im, 0, 0, 160, 90)
     else tries++
     requestAnimationFrame(next)
   }

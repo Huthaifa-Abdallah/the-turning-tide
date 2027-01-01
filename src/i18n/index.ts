@@ -141,6 +141,7 @@ function render(s: string): string {
     .replace(/, /g, '، ')
     .replace(/([0-9]+) ثوانٍ/g, (_, n) => n + (+n > 10 ? ' ثانية' : ' ثوانٍ'))
     .replace(/(\d+) \/ (\d+)/g, '$1 من $2')
+    .replace(/(\d+) to (\d+)/g, '$1 إلى $2')
     .replace(/(\d+) s$/, '$1 ث')
 }
 export function translate(s: string): string {

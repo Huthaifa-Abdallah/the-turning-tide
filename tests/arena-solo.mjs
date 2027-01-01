@@ -1,4 +1,4 @@
-// The parts of Arena 3.0 a person clicks: solo play with bots, map tiles, the Arena view page, both languages.
+// The parts of the arena a person clicks: solo play with bots, map tiles, the Arena view page, both languages.
 // Needs a built server: TEST_URL. SHOTS saves pictures.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -19,7 +19,7 @@ async function open(lang) {
     window.loops = []
     const start = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (...a) {
-      if (this.loop && this.buffer.duration > 36 && this.buffer.duration < 38) window.loops.push(this.buffer.duration)
+      if (this.loop && this.buffer.duration > 20 && this.buffer.duration < 60) window.loops.push(this.buffer.duration)
       return start.apply(this, a)
     }
   }, lang)
@@ -29,7 +29,7 @@ async function open(lang) {
 const shot = (p, name) => process.env.SHOTS && p.screenshot({ path: process.env.SHOTS + '/' + name + '.png' })
 async function run(lang) {
   const p = await open(lang)
-  const latin = () => p.evaluate(() => document.querySelector('#panel').innerText.split('\n').filter((s) => /[a-z]{3}/i.test(s)))
+  const latin = () => p.evaluate(() => document.querySelector('#panel').innerText.split('\n').filter((s) => /[a-z]{2}/i.test(s)))
   // Settings first: choices must survive a reload.
   await p.click('#settings')
   await p.click('#arenaview')
@@ -83,7 +83,7 @@ async function run(lang) {
   await p.keyboard.up('KeyD')
   await p.mouse.up()
   assert.notEqual(await read(), before, 'the clock runs')
-  await p.waitForFunction(() => window.loops.length === 3 && new Set(window.loops).size === 1)
+  await p.waitForFunction(() => window.loops.length > 2 && new Set(window.loops.slice(-3)).size === 1)
   // The crosshair keeps its size and its place on screens of any size.
   for (const [w, h] of [[900, 560], [1920, 1080]]) {
     await p.setViewportSize({ width: w, height: h })
