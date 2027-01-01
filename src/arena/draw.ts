@@ -759,7 +759,7 @@ function callout(c: Ctx, h: Show, calm: boolean) {
   c.save()
   c.globalAlpha = f * u
   // Under the big line when one is up.
-  c.translate(640, h.banner && h.now - h.banner.at < 1400 ? 240 : 122)
+  c.translate(640, h.banner && h.now - h.banner.at < 1400 ? 254 : 122)
   c.scale(1.5 - 0.5 * u, 1.5 - 0.5 * u)
   c.font = '700 27px "Outfit Variable",sans-serif'
   c.textAlign = 'center'
