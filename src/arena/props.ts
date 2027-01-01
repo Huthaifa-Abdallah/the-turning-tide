@@ -388,6 +388,48 @@ export function hanging(c: C, b: Block, i: number, s: Match) {
   }
   c.restore()
 }
+// The five newest stages are built from squares of four.
+function pixels(g: C, w: number, h: number, map: number, r: () => number, deep: string) {
+  const q = (x: number, y: number, a: number, b: number, col: string) => {
+    g.fillStyle = col
+    g.fillRect(Math.round(x / 4) * 4, Math.round(y / 4) * 4, a, b)
+  }
+  const light = ['#4a3238', '#31405f', '#52468a', '#64503f', '#2c4f7d'][map - 10]
+  if (map === 11 || map === 14) {
+    // Plates with rivets.
+    for (let y = 24; y < h; y += 48) q(0, y, w, 4, deep)
+    for (let x = 48; x < w; x += 64) {
+      q(x, 0, 4, h, deep)
+      for (let y = 12; y < h; y += 48) {
+        q(x - 8, y, 4, 4, light)
+        q(x + 8, y, 4, 4, light)
+      }
+    }
+    if (map === 14 && h > 200) for (let y = 40; y < h; y += 96) q(w / 2 - 20, y, 40, 4, '#3a78b0')
+  } else if (map === 12) {
+    // Cut crystal: lighter steps from one corner.
+    for (let k = 0; k * 12 < w; k++) q(k * 12, 8 + ((k * 20) % Math.max(8, h - 8)), 8, 4, light)
+    for (let k = 0; k < w / 24; k++) q(r() * w, r() * h, 4, 12, deep)
+  } else {
+    for (let y = 20, k = 0; y < h; y += 24, k++) {
+      q(0, y, w, 4, deep)
+      for (let x = (k % 2) * 28 + 24; x < w; x += 56) q(x, y - 20, 4, 20, deep)
+    }
+    for (let k = 0; k < (w * h) / 1900; k++) q(r() * w, r() * h, 4 + r() * 8, 4, r() > 0.5 ? light : deep)
+    if (map === 10)
+      // Molten veins, dim enough to stay behind the edge.
+      for (let n = 0; n < w / 90; n++) {
+        let x = r() * w,
+          y = 12 + r() * h * 0.3
+        for (let k = 0; k < 7 && y < h; k++) {
+          q(x, y, 4, 8, k % 3 ? '#8a3a1e' : '#b8501f')
+          x += r() > 0.5 ? 4 : -4
+          y += 8
+        }
+      }
+    if (map === 13) for (let x = 20; x < w; x += 84) q(x, h > 30 ? 12 : 8, 12, 4, '#8f6a3c')
+  }
+}
 // The floor of the glacier, and the stone and steel of the other new stages.
 export function ground(c: C, b: Block, i: number, s: Match) {
   const { w, h } = b,
@@ -401,7 +443,8 @@ export function ground(c: C, b: Block, i: number, s: Match) {
     g.beginPath()
     g.rect(0, 0, w, h)
     g.clip()
-    if (map === 8) {
+    if (map > 9) pixels(g, w, h, map, r, look.deep)
+    else if (map === 8) {
       const v = g.createLinearGradient(0, 0, 0, h)
       v.addColorStop(0, '#4c8b98')
       v.addColorStop(1, '#234d60')
@@ -439,8 +482,15 @@ export function ground(c: C, b: Block, i: number, s: Match) {
     g.fillStyle = fade
     g.fillRect(0, 0, w, h)
     g.restore()
-    g.fillStyle = look.edge
-    g.fillRect(0, 0, w, map === 9 ? 3.4 : 4)
+    // Aqua lets shots through, here as everywhere. The two roofs of the Hourglass have their edge below.
+    const roof = map === 13 && (i === 3 || i === 4)
+    g.fillStyle = map > 9 && b.kind === 'ledge' ? '#7fd6e2' : look.edge
+    g.fillRect(0, roof ? h - 4 : 0, w, map === 9 ? 3.4 : 4)
+    if (map > 9) {
+      g.globalAlpha = 0.3
+      g.fillRect(0, roof ? h - 8 : 4, w, 4)
+      g.globalAlpha = 1
+    }
     if (map === 8) {
       // Snow in patches. Bare ice between them shines a little.
       g.fillStyle = '#e8f0f7'

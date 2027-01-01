@@ -5,68 +5,31 @@ import { scenery, terrain, momentArt, painted } from './scenery.ts'
 import { cannon, shade } from './props.ts'
 import { crosshair } from './crosshair.ts'
 import { palette, themes, view as look } from './palette.ts'
-import { hud, plate, tags, text } from './hud.ts'
-import { gift, balance, FEATHER, SPARK, TONIC } from './balance.ts'
+import { crown, hud, plate, text } from './hud.ts'
+import { bars } from './bars.ts'
+import { box, disc, ring, shine, TAU, tool } from './light.ts'
+import { auraOver, auraUnder, beams, blasts, previews, round, zoneOver, zoneUnder } from './magic.ts'
+import { perilsBack, perilsFront } from './perils.ts'
+import { ghost, seen } from './interact.ts'
+import { fine } from './quality.ts'
+import { BOX, gift, balance, FEATHER, HOOK, SLAM, SPARK, TONIC, weight } from './balance.ts'
 import { ray } from './strike.ts'
 import { shock, trapBeat, warnings } from './encounters.ts'
-import { colors, field, heart, match, overtime, radius, setup, type Match, type Player, type Monster, type Zone } from './model.ts'
+import { colors, field, heart, match, overtime, radius, setup, type Match, type Player, type Monster } from './model.ts'
 import { stages, type Block } from './maps.ts'
 import { weapons } from './weapons.ts'
 import { clamp } from './move.ts'
 import { drawFigure, hands } from './figure.ts'
-import { arm, grips, icon } from './gear.ts'
+import { chest, grips, icon } from './gear.ts'
 import { FILL, INK, OUTLINE, pen, type Ctx } from './pen.ts'
-import { reach, EMBER, ORB, BUBBLE, ICE, HOOK } from './power.ts'
-import { advance, cardAt, toWorld, CASE, GLOW, PUFF, RING, SHARD, SPARK_LINE, STAR, type Fx, type Show, type Shown } from './show.ts'
-import type { Body } from './rig.ts'
+import { reach, BUBBLE } from './power.ts'
+import { advance, cardAt, toWorld, CASE, DROPLET, GLOW, IMPLODE, PIXEL, PUFF, RING, SPARK_LINE, STAR, TAIL, type Fx, type Show, type Shown } from './show.ts'
+import { body, type Body } from './rig.ts'
 export { toWorld, type Fx }
 
 const cream = palette.text,
   gold = palette.gold,
-  red = palette.danger,
-  TAU = Math.PI * 2
-const box = (c: Ctx, x: number, y: number, w: number, h: number, color: string) => {
-  c.fillStyle = color
-  c.fillRect(x, y, w, h)
-}
-function ring(c: Ctx, x: number, y: number, r: number, color: string, width = 3, start = 0, end = TAU) {
-  c.beginPath()
-  c.arc(x, y, Math.max(0, r), start, end)
-  c.strokeStyle = color
-  c.lineWidth = width
-  c.stroke()
-}
-function disc(c: Ctx, x: number, y: number, r: number, color: string) {
-  c.beginPath()
-  c.arc(x, y, Math.max(0, r), 0, TAU)
-  c.fillStyle = color
-  c.fill()
-}
-// Soft light, rendered once per colour and then stamped additively.
-const halos = new Map<string, HTMLCanvasElement>()
-function shine(c: Ctx, x: number, y: number, r: number, color: string, alpha: number) {
-  let im = halos.get(color)
-  if (!im) {
-    im = document.createElement('canvas')
-    im.width = im.height = 128
-    const g = im.getContext('2d')!,
-      v = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-    v.addColorStop(0, color)
-    v.addColorStop(0.35, color + '66')
-    v.addColorStop(1, color + '00')
-    g.fillStyle = v
-    g.fillRect(0, 0, 128, 128)
-    halos.set(color, im)
-  }
-  // Light is a hint, not a subject: small, faint, and never enough to hide an outline.
-  const was = c.globalAlpha
-  r *= 0.72
-  c.globalCompositeOperation = 'lighter'
-  c.globalAlpha = was * clamp(alpha, 0, 1) * 0.4
-  c.drawImage(im, x - r, y - r, r * 2, r * 2)
-  c.globalAlpha = was
-  c.globalCompositeOperation = 'source-over'
-}
+  red = palette.danger
 let edges: HTMLCanvasElement | undefined
 function vignette(c: Ctx) {
   if (!edges) {
@@ -82,18 +45,6 @@ function vignette(c: Ctx) {
     g.fillRect(0, 0, 320, 320)
   }
   c.drawImage(edges, 0, 0, 1280, 720)
-}
-// A weapon on its own, outlined like one in a hand.
-function tool(c: Ctx, k: number, size = 1) {
-  c.save()
-  c.scale(size, size)
-  c.translate(-grips[k].length / 2 + 4, 0)
-  pen.c = c
-  for (const mode of [OUTLINE, FILL]) {
-    pen.mode = mode
-    arm(k)
-  }
-  c.restore()
 }
 function crest(c: Ctx, x: number, y: number, size: number, t: number) {
   c.save()
@@ -161,7 +112,7 @@ function aimLine(c: Ctx, p: Player, blocks: Block[]) {
   c.restore()
 }
 function rope(c: Ctx, p: Player, b: Body) {
-  if (!p.cast || p.skin !== HOOK) return
+  if (!p.cast || p.kit !== HOOK) return
   const [fx, fy] = hands(b, p.gun, b.gun.stretch, 0).farShoulder
   const x = b.x + (fx + 13) * b.face,
     y = b.y + fy - 8
@@ -221,70 +172,6 @@ function monster(c: Ctx, m: Monster, t: number, blocks: Block[]) {
   }
   beast(c, m, t)
   c.restore()
-}
-function zone(c: Ctx, z: Zone, s: Match, t: number) {
-  const age = s.t - z.born,
-    left = z.until - s.t,
-    col = colors[z.slot] || cream
-  if (z.kind === EMBER) {
-    const armed = age >= reach.emberArm,
-      f = Math.min(1, left / 25)
-    shine(c, z.x, z.y - 10, 52, '#ff7a2a', (armed ? 0.55 : 0.25) * f)
-    for (let i = 0; i < 3; i++) {
-      const h = (armed ? 23 : 9) * f * (0.7 + 0.3 * Math.sin(t * 13 + i * 2 + z.id)),
-        x = z.x - 12 + i * 12
-      c.beginPath()
-      c.moveTo(x - 7, z.y)
-      c.quadraticCurveTo(x - 6, z.y - h * 0.6, x + Math.sin(t * 9 + i) * 3, z.y - h)
-      c.quadraticCurveTo(x + 6, z.y - h * 0.6, x + 7, z.y)
-      c.closePath()
-      c.fillStyle = i === 1 ? '#ffd45e' : '#ff7a2a'
-      c.fill()
-    }
-    box(c, z.x - reach.ember, z.y - 2, reach.ember * 2, 3, col)
-  } else if (z.kind === ORB) {
-    const pulse = 1 + Math.sin(t * 12) * 0.08,
-      u = z.fuse ? 1 - z.fuse / reach.fuse : 0
-    if (z.fuse) {
-      // The exact area that is about to be hit.
-      disc(c, z.x, z.y, reach.orb, '#ffcf4a2e')
-      ring(c, z.x, z.y, reach.orb, '#ffe9a8', 3)
-      ring(c, z.x, z.y, reach.orb * (1 - u), '#ffffff', 4)
-    } else ring(c, z.x, z.y, reach.orb, '#ffcf4a40', 1.5)
-    shine(c, z.x, z.y, 80, '#ffb52e', 0.85)
-    for (let i = 0; i < 8; i++) {
-      const a = t * 2.4 + (i * TAU) / 8
-      c.save()
-      c.translate(z.x, z.y)
-      c.rotate(a)
-      c.beginPath()
-      c.moveTo(11, -4)
-      c.lineTo(20 * pulse, 0)
-      c.lineTo(11, 4)
-      c.fillStyle = '#ffcf4a'
-      c.fill()
-      c.restore()
-    }
-    disc(c, z.x, z.y, 12.5 * pulse, INK)
-    disc(c, z.x, z.y, 10 * pulse, '#ffc23d')
-    disc(c, z.x - 2, z.y - 2, 5.4 * pulse, '#fff6d0')
-    ring(c, z.x, z.y, 14.5 * pulse, col, 2)
-  } else if (z.kind === BUBBLE) {
-    const grow = Math.min(1, age / 12),
-      r = reach.bubble * grow * (2 - grow),
-      f = Math.min(1, left / 20)
-    c.save()
-    c.globalAlpha = f
-    disc(c, z.x, z.y, r, '#27c3e026')
-    ring(c, z.x, z.y, r - 2 + Math.sin(t * 5) * 1.6, '#8ff6ff', 3)
-    ring(c, z.x, z.y, r - 9, '#ffffff', 3, -2.5, -1.8)
-    ring(c, z.x, z.y, r + 3, col, 2)
-    for (let i = 0; i < 6; i++) {
-      const u = (t * 0.32 + i / 6) % 1
-      ring(c, z.x + Math.sin(i * 2.4 + t) * r * 0.6, z.y + r * 0.8 - u * r * 1.6, 2 + (i % 3) * 1.6, '#bdfaff', 1.4)
-    }
-    c.restore()
-  } else if (z.kind === ICE && left < 45 && left % 12 < 6) ring(c, z.x, z.y - reach.iceRise, 20, '#ffffff', 2)
 }
 function slashes(c: Ctx, h: Show) {
   for (const v of h.slashes) {
@@ -364,6 +251,38 @@ function bits(c: Ctx, h: Show) {
       case RING:
         ring(c, q.x, q.y, q.size * (1 - f * f), q.color, 1 + 8 * f * f)
         break
+      case IMPLODE:
+        ring(c, q.x, q.y, q.size * f * f, q.color, 2 + 6 * (1 - f))
+        break
+      case PIXEL: {
+        const s = q.size * (0.45 + 0.55 * f)
+        c.fillRect(Math.round(q.x - s / 2), Math.round(q.y - s / 2), s, s)
+        break
+      }
+      case DROPLET: {
+        const d = Math.hypot(q.vx, q.vy) || 1,
+          n = Math.min(3.2, 1 + d * 0.005) * q.size
+        c.lineWidth = q.size * (0.5 + 0.5 * f)
+        c.beginPath()
+        c.moveTo(q.x, q.y)
+        c.lineTo(q.x - (q.vx / d) * n, q.y - (q.vy / d) * n)
+        c.stroke()
+        break
+      }
+      case TAIL: {
+        const d = Math.hypot(q.vx, q.vy) || 1,
+          n = Math.min(40, d * 0.06)
+        c.globalAlpha = Math.min(1, f * 2) * 0.45
+        c.lineWidth = q.size * 0.8
+        c.beginPath()
+        c.moveTo(q.x, q.y)
+        c.lineTo(q.x - (q.vx / d) * n, q.y - (q.vy / d) * n)
+        c.stroke()
+        c.globalAlpha = Math.min(1, f * 2)
+        const s = q.size * (0.6 + 0.4 * f)
+        c.fillRect(q.x - s / 2, q.y - s / 2, s, s)
+        break
+      }
       case STAR: {
         const r = q.size * (0.6 + 0.4 * f)
         c.globalAlpha = 1
@@ -395,7 +314,8 @@ function bits(c: Ctx, h: Show) {
   }
   c.globalAlpha = 1
 }
-function shot(c: Ctx, b: Match['bullets'][number], t: number, slow: boolean) {
+function shot(c: Ctx, b: Match['bullets'][number], s: Match, h: Show, t: number, slow: boolean) {
+  if (round(c, b, s, h, t)) return
   const w = weapons[b.gun],
     a = Math.atan2(b.vy, b.vx)
   c.save()
@@ -427,43 +347,76 @@ function shot(c: Ctx, b: Match['bullets'][number], t: number, slow: boolean) {
   disc(c, 0, 0, r * 0.56, '#ffffff')
   c.restore()
 }
+// How rare a weapon is, as one to three pips: readable without its colour.
+const rarity = (gun: number) => (gun < 1 ? 0 : weight[gun] <= 6 ? 3 : weight[gun] <= 8 ? 2 : 1)
+const crate = (c: Ctx, t: number, open = 0) => chest(c, t, open)
 function pickups(c: Ctx, s: Match, t: number, view: number, prompt: string, second: string) {
   for (const a of s.items) {
-    if (!a.gun || a.wait > balance.dropWarning) continue
-    const col = a.gun < 0 ? gift(a.gun).color : weapons[a.gun].color,
-      near = !a.wait && s.players.find((p) => (second || p.id === view) && p.hp && Math.hypot(p.x - a.x, p.y - a.y) < 49)
-    const y = a.y - 34 + Math.sin(t * 3 + a.x) * 4
-    c.beginPath()
-    c.ellipse(a.x, a.y - 2, 25, 5, 0, 0, TAU)
-    c.fillStyle = col
-    c.fill()
-    if (a.wait) shine(c, a.x, y, 56, col, 0.3)
-    if (a.wait) {
-      const u = 1 - a.wait / balance.dropWarning
-      box(c, a.x - 13 * u, a.y - 150, 26 * u, 148, col + '3a')
-      box(c, a.x - 1.5, a.y - 150, 3, 146, col)
-      ring(c, a.x, y, 25, col, 3, -1.571, -1.571 + TAU * u)
-      c.globalAlpha = 0.5
-    }
-    // The rim tells the kind apart without colour: weapons sit in a ring, gifts in a square.
-    if (a.gun > 0) {
-      disc(c, a.x, y, 24, '#0b1024e6')
-      ring(c, a.x, y, 24, near ? '#ffffff' : col, near ? 3.4 : 2)
+    const secret = a.gun === BOX,
+      col = secret ? '#c9a8ff' : a.gun < 0 ? gift(a.gun).color : weapons[a.gun].color,
+      falling = a.on < 0 && !a.delivery,
+      near = s.players.find((p) => (second || p.id === view) && p.hp && !ghost(p) && Math.hypot(p.x - a.x, p.y - a.y) < (falling ? 58 : 49)),
+      left = a.until ? a.until - s.t : 999,
+      y = falling ? a.y - 22 : a.y - 34 + Math.sin(t * 3 + a.x) * 4
+    // The last three seconds blink.
+    if (left < 180 && Math.floor(s.t / 8) % 2) c.globalAlpha = 0.45
+    if (falling) {
+      // A thin trail above, and on the ground the place where it will land.
+      for (let k = 0; k < 6; k++) box(c, a.x - 7 + k, y - 30 - k * 15, 14 - k * 2, 12, col + ['a0', '80', '62', '46', '2c', '18'][k])
+      if (a.goal < 740 && a.vy > 0) {
+        const d = clamp((a.goal - a.y) / 420, 0, 1)
+        c.beginPath()
+        c.ellipse(a.x, a.goal - 2, 17 + d * 26, 3.5 + d * 4, 0, 0, TAU)
+        c.lineWidth = 2
+        c.strokeStyle = col
+        c.stroke()
+        c.beginPath()
+        for (const k of [0, 1]) {
+          c.moveTo(a.x - 8, a.goal - 20 - k * 9)
+          c.lineTo(a.x, a.goal - 13 - k * 9)
+          c.lineTo(a.x + 8, a.goal - 20 - k * 9)
+        }
+        c.stroke()
+      }
     } else {
       c.beginPath()
-      c.roundRect(a.x - 22, y - 22, 44, 44, 9)
+      c.ellipse(a.x, a.y - 2, 25, 5, 0, 0, TAU)
+      c.fillStyle = col
+      c.fill()
+    }
+    shine(c, a.x, y, 58, col, 0.28)
+    c.save()
+    c.translate(a.x, y)
+    if (secret) {
+      if (falling) c.rotate(Math.sin(t * 5 + a.id) * 0.22)
+      c.scale(0.96, 0.96)
+      crate(c, t)
+      if (near) {
+        c.strokeStyle = '#ffffff'
+        c.lineWidth = 3
+        c.strokeRect(-25, -25, 50, 50)
+      }
+    } else if (a.gun > 0) {
+      // The rim tells the kind apart without colour: weapons sit in a ring, gifts in a square.
+      disc(c, 0, 0, 24, '#0b1024e6')
+      ring(c, 0, 0, 24, near ? '#ffffff' : col, near ? 3.4 : 2)
+      const n = rarity(a.gun)
+      for (let k = 0; k < n; k++) {
+        box(c, (k - (n - 1) / 2) * 9 - 4, 19, 8, 8, INK)
+        box(c, (k - (n - 1) / 2) * 9 - 2.5, 20.5, 5, 5, n > 2 ? gold : n > 1 ? '#8fd6ff' : '#dfe6f4')
+      }
+      // In the air it turns over as it comes down.
+      c.scale(falling ? Math.cos(t * 4.5 + a.id) || 0.01 : 1, 1)
+      c.rotate(-0.42)
+      tool(c, a.gun, Math.min(0.95, 40 / grips[a.gun].length))
+    } else {
+      c.beginPath()
+      c.roundRect(-22, -22, 44, 44, 9)
       c.fillStyle = '#0b1024e6'
       c.fill()
       c.lineWidth = near ? 3.4 : 2
       c.strokeStyle = near ? '#ffffff' : col
       c.stroke()
-    }
-    c.save()
-    c.translate(a.x, y)
-    if (a.gun > 0) {
-      c.rotate(-0.42)
-      tool(c, a.gun, Math.min(0.95, 40 / grips[a.gun].length))
-    } else {
       pen.c = c
       for (const mode of [OUTLINE, FILL]) {
         pen.mode = mode
@@ -472,10 +425,10 @@ function pickups(c: Ctx, s: Match, t: number, view: number, prompt: string, seco
     }
     c.restore()
     c.globalAlpha = 1
-    if (a.wait && s.players.some((p) => p.hp && Math.hypot(p.x - a.x, p.y - a.y) < 90)) continue
-    const useless = near && (a.gun === near.gun || a.gun === near.bonus || (a.gun === TONIC && near.hp === balance.hp)),
-      name = a.gun === TONIC ? '+' + balance.tonic + ' HP' : a.gun < 0 ? gift(a.gun).name : weapons[a.gun].name
+    const useless = near && !secret && (a.gun === near.gun || a.gun === near.bonus || (a.gun === TONIC && near.hp === balance.hp)),
+      name = secret ? 'Mystery Box' : a.gun === TONIC ? '+' + balance.tonic + ' HP' : a.gun < 0 ? gift(a.gun).name : weapons[a.gun].name
     if (!near) {
+      if (falling) continue
       c.globalAlpha = 0.86
       text(c, clamp(a.x, 50, 1230), y - 33, name, col, 13)
       c.globalAlpha = 1
@@ -485,11 +438,34 @@ function pickups(c: Ctx, s: Match, t: number, view: number, prompt: string, seco
       ? a.gun === TONIC
         ? 'Full health'
         : 'Already equipped'
-      : (second && near.slot === 1 ? second : prompt) + '  ·  ' + (a.gun < TONIC && near.bonus ? 'Swap · ' : '') + name
+      : (second && near.slot === 1 ? second : prompt) + '  ·  ' + (a.gun < TONIC && a.gun !== BOX && near.bonus ? 'Swap · ' : '') + name
     const x = clamp(a.x, 96, 1184),
       top = Math.max(76, y - 76)
     plate(c, x - 86, top - 16, 172, 23, col)
     text(c, x, top, label, col, 15, 'center', 162)
+  }
+}
+function openings(c: Ctx, h: Show, t: number) {
+  for (const v of h.openings) {
+    const u = v.age / 0.55,
+      col = v.value > 0 ? gold : v.value < 0 ? '#65ffd1' : '#ff6a7e'
+    c.save()
+    c.translate(v.x, v.y)
+    c.globalAlpha = 1 - u * u
+    // The lid flies up, light comes out, then what was inside.
+    for (let i = 0; i < 8; i++) {
+      c.rotate(TAU / 8)
+      c.beginPath()
+      c.moveTo(0, 0)
+      c.lineTo(-7, -30 - 70 * u)
+      c.lineTo(7, -30 - 70 * u)
+      c.fillStyle = col + '66'
+      c.fill()
+    }
+    c.scale(1 + u * 0.5, 1 + u * 0.5)
+    if (u < 0.5) crate(c, t, u * 2)
+    else if (v.value > 0) tool(c, v.value, 0.9)
+    c.restore()
   }
 }
 function traps(c: Ctx, s: Match) {
@@ -521,19 +497,41 @@ function traps(c: Ctx, s: Match) {
     }
   })
 }
-function fighters(c: Ctx, h: Show, shown: Shown[], view: number, blocks: Block[], t: number) {
+function fighters(c: Ctx, h: Show, shown: Shown[], doubles: Shown[], view: number, blocks: Block[], t: number) {
+  const echoes = !h.calm && fine().echoes
+  for (const { p, b } of doubles) {
+    // Only its owner sees this one as a double. Everybody else is sent an ordinary fighter.
+    pen.halo = 3.6 * (look.outline / 100)
+    drawFigure(c, b, { gun: p.gun, reload: progress(p) }, colors[p.slot], false)
+    text(c, p.x, p.y - 74, 'DECOY', '#c9b6ff', 12)
+  }
   // The followed fighter is drawn last, so a pile-up never hides it.
   const order = [...shown].sort((a, b) => Number(a.p.id === view) - Number(b.p.id === view))
-  for (const { p, b } of order) {
+  for (const shownOne of order) {
+    const { p, b } = shownOne,
+      hidden = ghost(p)
+    if (hidden) {
+      // A private outline: enough to steer by, clearly not solid.
+      c.save()
+      c.globalAlpha = 0.32 + 0.08 * Math.sin(t * 6)
+      pen.halo = 2.4
+      drawFigure(c, b, { gun: p.gun, reload: 0 }, '#c9b6ff', false)
+      c.globalAlpha = 0.9
+      ring(c, p.x, p.y - 27, 38, '#c9b6ff', 2, -1.571, -1.571 + TAU * clamp(p.spell / 240, 0, 1))
+      c.restore()
+      continue
+    }
+    auraUnder(c, shownOne, t)
     aimLine(c, p, blocks)
     rope(c, p, b)
     aura(c, p, t)
     c.save()
     if (!p.online) c.globalAlpha = 0.55
     pen.halo = (p.id === view ? 2.4 : 3.6) * (look.outline / 100)
-    drawFigure(c, b, { gun: p.gun, reload: progress(p) }, colors[p.slot], !h.calm)
+    drawFigure(c, b, { gun: p.gun, reload: progress(p) }, colors[p.slot], echoes)
     c.restore()
-    if (p.cast && p.skin === 1) {
+    auraOver(c, h, shownOne, t)
+    if (p.cast && p.kit === SLAM) {
       const down = p.cast <= 78
       ring(c, p.x, p.y - 26, 32 + (down ? 6 : 0), '#ff8f6b', 3)
       if (down) shine(c, p.x, p.y - 26, 90, '#ff5f45', 0.7)
@@ -545,6 +543,11 @@ function fighters(c: Ctx, h: Show, shown: Shown[], view: number, blocks: Block[]
       }
   }
   for (const q of h.corpses) {
+    if (q.fuse >= 0) {
+      // The frame before the burst: still standing, all white.
+      drawFigure(c, q.b, { gun: 0, reload: 0, empty: true }, '#ffffff', false)
+      continue
+    }
     c.save()
     c.translate(q.x, q.y - 26)
     c.rotate(q.turn)
@@ -595,9 +598,10 @@ function countdown(c: Ctx, s: Match, calm: boolean) {
   const n = Math.ceil(s.frames / 60),
     u = 1 - (s.frames % 60 || 60) / 60,
     tint = stages[s.map].tint
+  if (s.leaders.length && showdown(c, s, calm)) return
   plate(c, 440, 92, 400, 62, tint)
   text(c, 640, 117, stages[s.map].name.toUpperCase(), tint, 21, 'center', 380)
-  text(c, 640, 142, s.leaders.length ? 'Tiebreak' : 'Round ' + s.round + ' of ' + s.rules.rounds + '  ·  Last player standing', cream, 16, 'center', 380)
+  text(c, 640, 142, s.leaders.length ? 'The winner takes the title' : 'Round ' + s.round + ' of ' + s.rules.rounds + '  ·  Last player standing', cream, 16, 'center', 380)
   c.save()
   c.translate(890, 123)
   const z = calm ? 1 : 1 + 0.7 * Math.max(0, 1 - u * 5)
@@ -613,16 +617,68 @@ function countdown(c: Ctx, s: Match, calm: boolean) {
   fill(c,String(n), 0, 26)
   c.restore()
 }
+// Before a deciding round: who is still in it, and what is at stake. The last three seconds are the usual countdown.
+export const showdownTitle = (s: Match) => (s.draws > 1 ? 'ONE LAST BATTLE' : s.draws ? 'THE DECIDING ROUND' : s.leaders.length === 2 ? 'CHAMPIONSHIP DUEL' : 'FINAL SHOWDOWN')
+function showdown(c: Ctx, s: Match, calm: boolean) {
+  const left = s.frames - 180
+  if (left <= 0) return false
+  const age = 90 - left,
+    u = calm ? 1 : 1 - (1 - Math.min(1, age / 14)) ** 3,
+    f = calm ? 1 : Math.min(1, left / 10),
+    list = s.players.filter((p) => s.leaders.includes(p.id)),
+    w = Math.min(230, 980 / list.length)
+  c.save()
+  c.globalAlpha = f
+  box(c, 0, 214, 1280, 292 * u, '#070b1ce6')
+  box(c, 0, 214, 1280, 3, gold)
+  box(c, 0, 211 + 292 * u, 1280, 3, gold)
+  crown(c, 640, 250, 1.5)
+  c.font = '700 46px "Outfit Variable",sans-serif'
+  c.textAlign = 'center'
+  c.lineJoin = 'round'
+  c.lineWidth = 10
+  c.strokeStyle = INK
+  stroke(c, showdownTitle(s), 640, 306)
+  c.fillStyle = gold
+  fill(c, showdownTitle(s), 640, 306)
+  list.forEach((p, i) => {
+    const x = 640 + (i - (list.length - 1) / 2) * w,
+      from = calm ? 0 : (1 - u) * (x < 640 ? -500 : 500),
+      b = portraits.get(p.skin) ?? body({ id: 90 + p.skin, skin: p.skin, x: 0, y: 0, angle: 0 })
+    portraits.set(p.skin, b)
+    c.save()
+    c.translate(x + from, 400)
+    disc(c, 0, -8, 47, colors[p.slot] + '30')
+    ring(c, 0, -8, 47, colors[p.slot], 3)
+    c.save()
+    c.beginPath()
+    c.arc(0, -8, 46, 0, TAU)
+    c.clip()
+    c.scale(x > 640 ? -1.5 : 1.5, 1.5)
+    c.translate(0, 27)
+    drawFigure(c, b, { gun: 0, reload: 0, empty: true }, colors[p.slot], false)
+    c.restore()
+    c.restore()
+    text(c, x + from, 466, 'P' + (p.slot + 1) + '  ' + literal(displayName(p.name)), colors[p.slot], 19, 'center', w - 14)
+    text(c, x + from, 489, '✦ ' + p.wins, gold, 17)
+    if (i) text(c, x - w / 2, 404, 'VS', cream, 24)
+  })
+  c.restore()
+  return true
+}
+const portraits = new Map<number, Body>()
 function card(c: Ctx, s: Match, h: Show, shown: Shown[], calm: boolean) {
   const age = h.now - cardAt(h)
   if (age < 0) return
   const win = shown.find((v) => v.p.id === s.winner),
+    title = !!win?.p.crown,
     u = calm ? 1 : 1 - (1 - Math.min(1, age / 260)) ** 3
   c.save()
   c.globalAlpha = u
   c.translate(0, (1 - u) * 60)
   if (win) {
-    crest(c, 640, 286, 2.2, h.t * 0.5)
+    crest(c, 640, 286, title ? 3.4 : 2.2, h.t * (title ? 0.9 : 0.5))
+    if (title) crown(c, 640, 168 + (calm ? 0 : Math.sin(h.t * 3) * 4), 2.6)
     c.save()
     c.translate(640, 322)
     c.scale(2.3, 2.3)
@@ -630,9 +686,9 @@ function card(c: Ctx, s: Match, h: Show, shown: Shown[], calm: boolean) {
     drawFigure(c, win.b, { gun: win.p.gun, reload: 0 }, colors[win.p.slot], false)
     c.restore()
   }
-  const col = win ? colors[win.p.slot] : gold
+  const col = title ? gold : win ? colors[win.p.slot] : gold
   plate(c, 372, 334, 536, 132, col)
-  text(c, 640, 383, win ? 'P' + (win.p.slot + 1) + '  ' + literal(displayName(win.p.name)) + (arabic ? ' حسم الجولة' : ' wins') : 'Draw  ·  No point', cream, 40, 'center', 500)
+  text(c, 640, 383, win ? 'P' + (win.p.slot + 1) + '  ' + literal(displayName(win.p.name)) + (title ? (arabic ? ' بطل المواجهة' : ' is champion') : arabic ? ' حسم الجولة' : ' wins') : s.leaders.length ? 'Draw  ·  Once more' : 'Draw  ·  No point', cream, 40, 'center', 500)
   // The last line of the feed already says who did it and with what.
   const [how] = (s.feed[0] || '').split('  ›  '),
     cause = how.split('  /  ').pop()
@@ -643,6 +699,95 @@ function card(c: Ctx, s: Match, h: Show, shown: Shown[], calm: boolean) {
     text(c, x - 12, 448, 'P' + (p.slot + 1), colors[p.slot], 17)
     text(c, x + 16, 448, '✦ ' + p.wins, gold, 17)
   })
+  c.restore()
+}
+// The warm edge of a blow, heavier on the side it came from, and an arc around the fighter that points there.
+function wounds(c: Ctx, h: Show, me: Player | undefined, calm: boolean) {
+  const q = h.pain,
+    u = (h.now - q.at) / (260 + q.power * 260)
+  if (look.vignette && u >= 0 && u < 1) {
+    const a = (1 - u) * q.power * (look.flashes ? 0.62 : 0.34),
+      from = q.angle + Math.PI,
+      side = Math.cos(from),
+      up = Math.sin(from)
+    c.save()
+    for (const [x0, y0, x1, y1, k] of [
+      [0, 0, 190, 0, 0.55 - side * 0.45],
+      [1280, 0, 1090, 0, 0.55 + side * 0.45],
+      [0, 0, 0, 130, 0.5 - up * 0.45],
+      [0, 720, 0, 590, 0.5 + up * 0.45],
+    ]) {
+      const g = c.createLinearGradient(x0, y0, x1, y1)
+      g.addColorStop(0, '#ff4a2c')
+      g.addColorStop(1, '#ff4a2c00')
+      c.globalAlpha = a * k
+      c.fillStyle = g
+      c.fillRect(0, 0, 1280, 720)
+    }
+    c.restore()
+  }
+  if (!me?.hp) return
+  h.arrows = h.arrows.filter((v) => h.now - v.at < 620)
+  const { cam } = h,
+    x = 640 + h.sx + (me.x - cam.x) * cam.z,
+    y = 360 + h.sy + (me.y - 26 - cam.y) * cam.z
+  for (const v of h.arrows) {
+    const f = 1 - (h.now - v.at) / 620,
+      a = v.angle + Math.PI,
+      r = 58 + (calm ? 0 : (1 - f) * 5)
+    c.save()
+    c.globalAlpha = f
+    ring(c, x, y, r, INK, 9, a - 0.42, a + 0.42)
+    ring(c, x, y, r, '#ff6a45', 3 + v.power * 3, a - 0.38, a + 0.38)
+    c.translate(x + Math.cos(a) * (r + 9), y + Math.sin(a) * (r + 9))
+    c.rotate(a)
+    c.beginPath()
+    c.moveTo(7, 0)
+    c.lineTo(-4, -7)
+    c.lineTo(-4, 7)
+    c.fillStyle = '#ff6a45'
+    c.fill()
+    c.restore()
+  }
+}
+function callout(c: Ctx, h: Show, calm: boolean) {
+  const v = h.call!,
+    age = h.now - v.at,
+    f = clamp((1500 - age) / 250, 0, 1)
+  if (!f) return
+  const u = calm ? 1 : 1 - (1 - Math.min(1, age / 160)) ** 3
+  c.save()
+  c.globalAlpha = f * u
+  // Under the big line when one is up.
+  c.translate(640, h.banner && h.now - h.banner.at < 1400 ? 240 : 122)
+  c.scale(1.5 - 0.5 * u, 1.5 - 0.5 * u)
+  c.font = '700 27px "Outfit Variable",sans-serif'
+  c.textAlign = 'center'
+  c.lineJoin = 'round'
+  c.lineWidth = 8
+  c.strokeStyle = INK
+  stroke(c, v.text, 0, 0)
+  c.fillStyle = v.color
+  fill(c, v.text, 0, 0)
+  c.restore()
+}
+// Practice only: the shapes the rules really use.
+function outlines(c: Ctx, s: Match, blocks: Block[]) {
+  c.save()
+  c.lineWidth = 1.5
+  c.strokeStyle = '#7dffb0'
+  for (const p of seen(s)) c.strokeRect(p.x - 16, p.y - 45, 32, 45)
+  c.strokeStyle = '#ff7adf'
+  for (const b of s.bullets) ring(c, b.x, b.y, Math.max(3, weapons[b.gun].r), '#ff7adf', 1.5)
+  c.strokeStyle = '#ffffff66'
+  for (const b of blocks) {
+    if (!b.w) continue
+    c.save()
+    c.translate(b.x + b.w / 2, b.y + b.h / 2)
+    c.rotate(b.a ?? 0)
+    c.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h)
+    c.restore()
+  }
   c.restore()
 }
 export function paint(
@@ -660,12 +805,13 @@ export function paint(
   shake = false,
   reduced = false,
   keys: string[] = [],
+  hitboxes = false,
 ) {
   const c = canvas.getContext('2d')!,
     calm = !motion || reduced,
     k = canvas.width / 1280,
     blocks = field(s),
-    { h, shown } = advance(canvas, s, now, view, fx, blocks, calm, shake),
+    { h, shown, doubles } = advance(canvas, s, now, view, fx, blocks, calm, shake),
     t = calm ? 0 : h.t,
     cam = h.cam
   c.save()
@@ -678,12 +824,14 @@ export function paint(
   c.scale(cam.z, cam.z)
   c.translate(-cam.x, -cam.y)
   momentArt(c, s)
-  for (const z of s.zones) if (z.kind === BUBBLE) zone(c, z, s, t)
-  blocks.forEach((b, i) => terrain(c, b, i, s, h.scars))
+  perilsBack(c, s, t, blocks)
+  for (const z of s.zones) zoneUnder(c, z, s, h, t)
+  blocks.forEach((b, i) => terrain(c, b, i, s, h.scars, t))
   cannon(c, s, blocks, h.t, calm)
   shade(c, s, blocks)
   traps(c, s)
-  for (const z of s.zones) if (z.kind !== BUBBLE) zone(c, z, s, t)
+  for (const z of s.zones) zoneOver(c, z, s, t)
+  perilsFront(c, s, t, blocks)
   pickups(c, s, t, view, prompt, secondPrompt)
   if (overtime(s) >= 0) {
     const r = radius(s),
@@ -697,9 +845,13 @@ export function paint(
     ring(c, hx, hy - 22, r, red, 4)
   }
   for (const m of s.monsters) monster(c, m, t, blocks)
+  const me = s.players.find((p) => p.id === view),
+    point = cross && toWorld(canvas, cross)
+  if (me && !secondPrompt && !calm) previews(c, s, shown.find((v) => v.p === me || v.p.id === view)?.p ?? me, blocks, point ? Math.hypot(point[0] - me.x, point[1] - me.y + 24) : 260, t)
   slashes(c, h)
-  fighters(c, h, shown, view, blocks, t)
-  for (const b of s.bullets) shot(c, b, t, s.zones.some((z) => z.kind === BUBBLE && z.owner !== b.owner && Math.hypot(z.x - b.x, z.y - b.y) < reach.bubble))
+  fighters(c, h, shown, doubles, view, blocks, t)
+  beams(c, h)
+  for (const b of s.bullets) shot(c, b, s, h, t, s.zones.some((z) => z.kind === BUBBLE && z.owner !== b.owner && Math.hypot(z.x - b.x, z.y - b.y) < reach.bubble))
   for (const e of fx) {
     const u = (now - e.at) / 500
     if (u < 0 || u > 1) continue
@@ -719,6 +871,8 @@ export function paint(
       c.globalAlpha = 1
     }
   }
+  blasts(c, h, look.flashes)
+  openings(c, h, t)
   bits(c, h)
   if (look.flashes) for (const v of h.lights) shine(c, v.x, v.y, v.r, v.color, (v.life / v.full) * (calm ? 0.35 : 0.6))
   for (const v of h.numbers) {
@@ -737,10 +891,11 @@ export function paint(
   }
   c.globalAlpha = 1
   const film = !calm && !!h.finale && now < cardAt(h)
-  if (!film && s.phase !== 'result') tags(c, { ...s, players: shown.map((v) => v.p) }, view, labels, !!secondPrompt, cross && toWorld(canvas, cross))
+  if (hitboxes) outlines(c, s, blocks)
+  if (!film && s.phase !== 'result') bars(c, h, s, s.players.map((p) => shown.find((v) => v.p.id === p.id)?.p ?? p), view, labels, !!secondPrompt, point, calm)
   c.restore()
-  const me = s.players.find((p) => p.id === view)
-  if (s.phase === 'live' && me?.hp && me.hp < 45 && !secondPrompt) {
+  if (!secondPrompt && s.phase === 'live') wounds(c, h, me, calm)
+  if (s.phase === 'live' && me?.hp && me.hp < 38 && !secondPrompt) {
     const a = look.flashes ? 0.2 + (calm ? 0 : 0.08 * Math.sin(now / 170)) : 0.12
     c.save()
     c.globalAlpha = a
@@ -757,11 +912,13 @@ export function paint(
     const u = Math.min(1, (now - h.finale!.at) / 160) * clamp((cardAt(h) - now) / 160, 0, 1)
     box(c, 0, 0, 1280, 56 * u, '#04081a')
     box(c, 0, 720 - 56 * u, 1280, 56 * u, '#04081a')
-  } else hud(c, s, view, labels, !!secondPrompt, keys)
+  } else hud(c, h, s, view, labels, !!secondPrompt, keys)
   if (overtime(s) >= -300 && s.phase === 'live') {
-    plate(c, 466, 60, 348, 32, red)
-    text(c, 640, 82, overtime(s) < 0 ? 'Tide closes in ' + Math.ceil(-overtime(s) / 60) : 'OVERTIME  ·  Stay inside the ring', cream, 18)
+    const y = s.leaders.length ? 82 : 60
+    plate(c, 466, y, 348, 32, red)
+    text(c, 640, y + 22, overtime(s) < 0 ? 'Tide closes in ' + Math.ceil(-overtime(s) / 60) : 'OVERTIME  ·  Stay inside the ring', cream, 18)
   }
+  if (h.call && s.phase === 'live' && !film) callout(c, h, calm)
   if (h.banner && s.phase === 'live') banner(c, h.banner.text, h.banner.sub, now - h.banner.at, calm)
   if (s.phase === 'countdown') countdown(c, s, calm)
   if (s.phase === 'result') card(c, s, h, shown, calm)
@@ -787,12 +944,15 @@ export function preview(map: number) {
   const c = im.getContext('2d')!,
     s = match()
   s.map = map
-  s.t = map === 9 ? 330 : 40
+  s.t = map === 9 ? 330 : map === 10 ? 372 : map === 11 ? 306 : 40
   setup(s)
   c.scale(0.25, 0.25)
   scenery(c, s, 1.3, false)
   const blocks = field(s)
+  s.round = 1
+  perilsBack(c, s, 1.3, blocks)
   blocks.forEach((b, i) => terrain(c, b, i, s))
+  perilsFront(c, s, 1.3, blocks)
   cannon(c, s, blocks, 1.3, true)
   if (!painted(map)) return null
   pictures.set(map, im)

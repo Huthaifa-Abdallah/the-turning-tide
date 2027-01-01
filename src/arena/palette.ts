@@ -22,7 +22,7 @@ export type Theme = {
   glow: string
   spot: [number, number, number]
   mid: string
-  air: 'motes' | 'sand' | 'leaves' | 'snow' | 'sparks'
+  air: 'motes' | 'sand' | 'leaves' | 'snow' | 'sparks' | 'embers' | 'dust' | 'rise'
 }
 const painted = (file: string, tone: string, deep: string, edge: string, glow: string, spot: [number, number, number], mid: string): Theme => ({
   file,
@@ -47,6 +47,11 @@ export const themes: Theme[] = [
   { file: '', veil: '', tone: '#3b4250', deep: '#2a303c', edge: '#b9485a', dust: '#8b93a6', glow: '#d8506a', spot: [0, 0, 0], mid: '', air: 'leaves' },
   { file: '', veil: '', tone: '#3f7f8f', deep: '#2b5c6e', edge: '#eef6fb', dust: '#e3eef6', glow: '#8fd6dc', spot: [0, 0, 0], mid: '', air: 'snow' },
   { file: '', veil: '', tone: '#1b2233', deep: '#121826', edge: '#b98a4a', dust: '#9aa3b5', glow: '#f0a23c', spot: [0, 0, 0], mid: '', air: 'sparks' },
+  { file: '', veil: '', tone: '#39262b', deep: '#26181d', edge: '#f2a66b', dust: '#c49a8a', glow: '#ff7a2a', spot: [0, 0, 0], mid: '', air: 'embers' },
+  { file: '', veil: '', tone: '#232c42', deep: '#171e30', edge: '#86b4d8', dust: '#8fa0bd', glow: '#ff5a3c', spot: [0, 0, 0], mid: '', air: 'dust' },
+  { file: '', veil: '', tone: '#3b3265', deep: '#272148', edge: '#cdb8ff', dust: '#b0a4d6', glow: '#9a7bff', spot: [0, 0, 0], mid: '', air: 'dust' },
+  { file: '', veil: '', tone: '#4a3a33', deep: '#32261f', edge: '#edc372', dust: '#d8b47a', glow: '#e0a94a', spot: [0, 0, 0], mid: '', air: 'dust' },
+  { file: '', veil: '', tone: '#20385a', deep: '#14253f', edge: '#8fd0ff', dust: '#a3bcd9', glow: '#4aa8ff', spot: [0, 0, 0], mid: '', air: 'rise' },
 ]
 // Fighters. The second set keeps apart for red-, green- and blue-blind players. Shapes above each fighter repeat it.
 const usual = [...colors],
@@ -62,9 +67,24 @@ export const aims: Omit<Aim, 'look'>[] = [
   { size: 5, gap: 0, color: 0, line: 2, dot: true, hits: false, adapt: false, alpha: 90 },
   { size: 18, gap: 6, color: 3, line: 4, dot: true, hits: true, adapt: true, alpha: 100 },
 ]
-export type View = { particles: number; outline: number; flashes: boolean; vision: boolean; bars: boolean }
+export type View = {
+  quality: number // Low to Ultra, or 4 for automatic. See quality.ts.
+  particles: number
+  outline: number
+  flashes: boolean
+  vision: boolean
+  bars: boolean
+  values: boolean // Health as a number next to the bar.
+  vignette: boolean // Warm screen edge when hit.
+  numbers: boolean // Damage numbers.
+  tinted: boolean // Impacts and defeats in the colours of the fighter.
+  deaths: boolean // The large effect of a defeat.
+  ready: boolean // A short sound when the ability is back.
+}
+export const standard: View = { quality: 4, particles: 80, outline: 100, flashes: true, vision: false, bars: true, values: false, vignette: true, numbers: true, tinted: true, deaths: true, ready: true }
+export const switches = ['flashes', 'vision', 'bars', 'values', 'vignette', 'numbers', 'tinted', 'deaths', 'ready'] as const
 export const aim: Aim = { look: 0, ...aims[0] }
-export const view: View = { particles: 80, outline: 100, flashes: true, vision: false, bars: true }
+export const view: View = { ...standard }
 const KEY = 'tide-arena-view'
 export function dress() {
   ;(view.vision ? safe : usual).forEach((v, i) => (colors[i] = v))
@@ -84,7 +104,8 @@ export function load() {
     for (const k of ['dot', 'hits', 'adapt'] as const) if (typeof a[k] === 'boolean') aim[k] = a[k]
     view.particles = within(b.particles, 0, 100, view.particles)
     view.outline = within(b.outline, 0, 200, view.outline)
-    for (const k of ['flashes', 'vision', 'bars'] as const) if (typeof b[k] === 'boolean') view[k] = b[k]
+    view.quality = Math.round(within(b.quality, 0, 4, view.quality))
+    for (const k of switches) if (typeof b[k] === 'boolean') view[k] = b[k]
   } catch {}
   dress()
 }

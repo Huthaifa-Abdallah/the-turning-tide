@@ -1,17 +1,19 @@
-import {fill,stroke,measure} from '../i18n/canvas.ts'
+import {fill,measure} from '../i18n/canvas.ts'
 import {displayName,literal} from '../i18n/index.ts'
 import { balance, gift } from './balance.ts'
 import { colors, type Player, type Match } from './model.ts'
 import { weapons } from './weapons.ts'
 import { clamp } from './move.ts'
-import { abilities, ORB } from './power.ts'
-import { suits } from './figure.ts'
-import { view as look } from './palette.ts'
+import { abilities } from './power.ts'
+import { spell } from './balance.ts'
+import { sign } from './gear.ts'
+import { marks, tone } from './bars.ts'
+import { MINI, RAIL } from './weapons.ts'
+import type { Show } from './show.ts'
 type C = CanvasRenderingContext2D
 const cream = '#fff4d9',
   gold = '#ffda83',
-  dark = '#050d20f0',
-  marks = ['◆', '●', '▲', '■', '★']
+  dark = '#050d20f0'
 export function plate(c: C, x: number, y: number, w: number, h: number, color: string) {
   c.beginPath()
   c.roundRect(x, y, w, h, 6)
@@ -36,62 +38,133 @@ export function text(
   c.font = '700 ' + size + 'px "Outfit Variable",sans-serif'
   fill(c,value, x, y, limit)
 }
-function bar(c: C, x: number, y: number, w: number, h: number, f: number, col: string) {
+function bar(c: C, x: number, y: number, w: number, h: number, f: number, col: string, back = true) {
   c.fillStyle = '#293450'
-  c.fillRect(x, y, w, h)
+  if (back) c.fillRect(x, y, w, h)
   c.fillStyle = col
   c.fillRect(x, y, w * clamp(f, 0, 1), h)
 }
 function prefix(p: Player) {
   return marks[p.slot] + ' P' + (p.slot + 1)
 }
-// A round button: it fills as the ability returns and lights up when it is ready.
-function power(c: C, p: Player, s: Match, x: number, label: string) {
+// The ability, left of the weapon. The disc fills like a clock while it returns, with the seconds on top. While an
+// effect lasts, a bright ring runs out around it. Ready is a lit disc, the key to press and one short pulse.
+const DIAL = 31
+function power(c: C, h: Show | undefined, p: Player, s: Match, x: number, label: string) {
   if (!s.rules.abilities) return
-  const a = abilities[p.skin],
-    f = 1 - p.cool / a.cool,
+  const a = abilities[p.kit],
+    y = 672,
     ready = !p.cool,
-    col = suits[p.skin].light,
-    armed = p.skin === ORB && s.zones.some((z) => z.owner === p.id && z.kind === ORB && !z.fuse)
+    lasting = p.spell > 0 && a.life > 0
   c.beginPath()
-  c.arc(x, 680, 27, 0, 7)
+  c.arc(x, y, DIAL, 0, 7)
   c.fillStyle = dark
   c.fill()
   c.beginPath()
-  c.moveTo(x, 680)
-  c.arc(x, 680, 23, -1.571, -1.571 + 6.283 * clamp(f, 0, 1))
-  c.fillStyle = armed || ready ? suits[p.skin].base : '#33415f'
+  c.arc(x, y, DIAL - 4, 0, 7)
+  c.fillStyle = ready ? a.color + '38' : '#1a2440'
   c.fill()
+  if (!ready) {
+    c.beginPath()
+    c.moveTo(x, y)
+    c.arc(x, y, DIAL - 4, -1.571, -1.571 + 6.283 * clamp(1 - p.cool / spell.cool, 0, 1))
+    c.fillStyle = a.color + '4d'
+    c.fill()
+  }
+  c.save()
+  c.translate(x, y)
+  c.globalAlpha *= ready || lasting ? 1 : 0.38
+  c.scale(1.18, 1.18)
+  sign(c, p.kit, ready || lasting ? a.color : '#b3c4df')
+  c.restore()
   c.beginPath()
-  c.arc(x, 680, 27, 0, 7)
-  c.lineWidth = ready || armed ? 3 : 1.5
-  c.strokeStyle = ready || armed ? col : '#52658c'
+  c.arc(x, y, DIAL, 0, 7)
+  c.lineWidth = ready ? 3 : 1.5
+  c.strokeStyle = ready ? a.color : '#52658c'
   c.stroke()
-  text(c, x, 686, armed ? '✹' : ready ? label : String(Math.ceil(p.cool / 60)), ready || armed ? '#0b1024' : cream, label.length > 3 && ready && !armed ? 12 : 18, 'center', 40)
-  const line = armed ? 'Press again' : a.name
+  if (lasting) {
+    c.beginPath()
+    c.arc(x, y, DIAL + 4, -1.571, -1.571 + 6.283 * clamp(p.spell / a.life, 0, 1))
+    c.lineWidth = 4
+    c.strokeStyle = '#ffffff'
+    c.stroke()
+  }
+  const back = h ? (h.now - (h.gauges.get(p.id)?.ready ?? -9999)) / 520 : 2
+  if (back >= 0 && back < 1) {
+    c.save()
+    c.globalAlpha *= 1 - back
+    c.beginPath()
+    c.arc(x, y, DIAL + 20 * back, 0, 7)
+    c.lineWidth = 5 * (1 - back) + 1
+    c.strokeStyle = a.color
+    c.stroke()
+    c.restore()
+  }
+  if (!ready) {
+    const left = lasting ? p.spell : p.cool,
+      n = left > 590 ? String(Math.ceil(left / 60)) : (left / 60).toFixed(1)
+    c.fillStyle = '#050d20b8'
+    c.beginPath()
+    c.roundRect(x - 19, y - 11, 38, 22, 6)
+    c.fill()
+    text(c, x, y + 7, n, lasting ? '#ffffff' : cream, 19, 'center', 38)
+  } else {
+    c.font = '700 12px "Outfit Variable",sans-serif'
+    const w = Math.max(18, measure(c, label).width + 10)
+    c.fillStyle = a.color
+    c.beginPath()
+    c.roundRect(x - w / 2, y + 21, w, 16, 4)
+    c.fill()
+    text(c, x, y + 33, label, '#0b1024', 12)
+  }
   c.font = '700 12px "Outfit Variable",sans-serif'
-  const w = Math.min(96, measure(c,line).width + 14)
-  plate(c, x - w / 2, 636, w, 16, ready || armed ? col : '#52658c')
-  text(c, x, 648, line, cream, 12, 'center', w - 8)
+  const w = Math.min(112, measure(c, a.name).width + 14)
+  plate(c, x - w / 2, y - DIAL - 21, w, 16, ready || lasting ? a.color : '#52658c')
+  text(c, x, y - DIAL - 9, a.name, cream, 12, 'center', w - 8)
 }
-function meter(c: C, p: Player, s: Match, x: number, label: string) {
-  power(c, p, s, x - 40, label)
+export function crown(c: C, x: number, y: number, k: number) {
+  c.save()
+  c.translate(x, y)
+  c.scale(k, k)
+  c.beginPath()
+  c.moveTo(-15, 9)
+  c.lineTo(-18, -7)
+  c.lineTo(-8, 0)
+  c.lineTo(0, -13)
+  c.lineTo(8, 0)
+  c.lineTo(18, -7)
+  c.lineTo(15, 9)
+  c.closePath()
+  c.lineJoin = 'round'
+  c.lineWidth = 5
+  c.strokeStyle = '#0b1024'
+  c.stroke()
+  c.fillStyle = '#ffcf5a'
+  c.fill()
+  c.fillStyle = '#fff3d4'
+  c.fillRect(-13, 4, 26, 2.4)
+  c.restore()
+}
+function meter(c: C, h: Show | undefined, p: Player, s: Match, x: number, label: string) {
+  power(c, h, p, s, x - 44, label)
   const w = weapons[p.gun],
     col = colors[p.slot],
     time = Math.max(0, (p.until - s.t) / 60)
   plate(c, x, 659, 446, 52, col)
   text(c, x + 14, 682, prefix(p), col, 16, 'left')
-  text(c, x + 64, 682, w.name, w.color, 18, 'left')
+  text(c, x + 64, 682, w.name, w.color, 18, 'left', 118)
   text(
     c,
     x + 215,
     682,
-    w.speed ? p.ammo + ' / ' + (p.reserve < 0 ? '∞' : p.reserve) : p.cd ? 'Recovery' : 'Ready',
+    w.speed ? p.ammo + (w.reserve ? ' / ' + (p.reserve < 0 ? '∞' : p.reserve) : '') : p.cd ? 'Recovery' : 'Ready',
     cream,
     15,
   )
   bar(c, x + 322, p.bonus ? 663 : 693, 107, 5, 1 - p.rest / 60, '#78fbd3')
   text(c, x + 375, 682, p.rest ? 'Dash ' + (p.rest / 60).toFixed(1) : 'Dash ready', cream, 14)
+  // How close the barrels are to full speed.
+  if (p.gun === MINI) bar(c, x + 176, 687, 62, 3, p.heat / 30, '#ffd24a')
   if (p.reload) {
     c.beginPath()
     c.arc(x + 279, 678, 10, -1.57, 4.713 - (p.reload / w.reload) * 6.283)
@@ -100,7 +173,8 @@ function meter(c: C, p: Player, s: Match, x: number, label: string) {
     c.stroke()
     text(c, x + 279, 682, 'R', gold, 11)
   }
-  if (p.gun) {
+  if (p.gun === RAIL) text(c, x + 14, 702, 'Until your shots or the time run out', w.color, 13, 'left', 210)
+  else if (p.gun) {
     const tone = time <= 3 ? '#ff9873' : w.color
     bar(c, x + 14, 694, 149, 4, (time * 60) / balance.power, tone)
     text(c, x + 175, 702, time.toFixed(1) + ' s', tone, 14, 'left')
@@ -126,7 +200,7 @@ function meter(c: C, p: Player, s: Match, x: number, label: string) {
     )
   }
 }
-export function hud(c: C, s: Match, view: number, labels: boolean, local: boolean, keys: string[]) {
+export function hud(c: C, h: Show, s: Match, view: number, labels: boolean, local: boolean, keys: string[]) {
   const crowded = s.players.length >= 4
   const bounds = c.canvas.getBoundingClientRect()
   const narrow = Math.min(bounds.width, (bounds.height * 16) / 9) < 960
@@ -135,14 +209,31 @@ export function hud(c: C, s: Match, view: number, labels: boolean, local: boolea
     const p = s.players[i],
       x = 640 - (s.players.length * width) / 2 + i * width,
       col = colors[p.slot]
-    plate(c, x + 3, 7, width - 6, 44, p.id === view ? cream : '#486083')
+    const out = s.leaders.length > 0 && !s.leaders.includes(p.id)
+    c.globalAlpha = out ? 0.55 : 1
+    plate(c, x + 3, 7, width - 6, 44, p.id === view ? cream : s.leaders.length && !out ? gold : '#486083')
     text(c, x + 12, 26, prefix(p), col, 15, 'left')
     text(c, x + 57, 26, labels ? literal(displayName(p.name)) : '', cream, narrow ? 18 : 16, 'left', width - 110)
     text(c, x + width - 13, 26, '✦ ' + p.wins, gold, 15, 'right')
-    bar(c, x + 13, 34, width - 70, 7, p.hp / balance.hp, col)
+    const g = h.gauges.get(p.id)
+    bar(c, x + 13, 34, width - 70, 7, (g?.trail ?? p.hp) / balance.hp, '#ffe3d2')
+    bar(c, x + 13, 34, width - 70, 7, p.hp / balance.hp, tone(p.hp / balance.hp), false)
     if (p.shield) bar(c, x + 13, 42, width - 70, 3, p.shield / balance.shield, '#aeffff')
-    text(c, x + width - 13, 44, p.online ? (p.hp ? String(p.hp) : 'OUT') : p.away + 's', cream, 14, 'right', 40)
-    if (p.hp && !(local && p.bot) && (local || p.id === view)) meter(c, p, s, local ? 80 + 674 * p.slot : 417, keys[local ? p.slot : 0] || '')
+    text(c, x + width - 13, 44, p.online ? (p.hp ? String(p.hp) : out ? 'WATCHING' : 'OUT') : p.away + 's', cream, 14, 'right', 46)
+    c.globalAlpha = 1
+    if (p.hp && !(local && p.bot) && (local || p.id === view)) {
+      const left = local ? 80 + 674 * p.slot : 417
+      // Somebody stands or falls behind the panel: let them be seen.
+      const covered = s.players.some((v) => v.hp && !v.veil && v.x > left - 90 && v.x < left + 456 && v.y > 628 && v.y < 760)
+      c.globalAlpha = covered ? 0.42 : 1
+      meter(c, h, p, s, local ? 80 + 674 * p.slot : 417, keys[local ? p.slot : 0] || '')
+      c.globalAlpha = 1
+    }
+  }
+  if (s.leaders.length && s.phase === 'live') {
+    plate(c, 566, 55, 148, 21, gold)
+    crown(c, 584, 66, 0.5)
+    text(c, 650, 71, 'TITLE ROUND', gold, 14, 'center', 118)
   }
   for (let i = 0; i < s.feed.length; i++) {
     const a = clamp((245 - (s.t - s.feedAt[i])) / 50, 0, 1)
@@ -152,57 +243,4 @@ export function hud(c: C, s: Match, view: number, labels: boolean, local: boolea
     text(c, 1141, 85 + 26 * i, s.feed[i], cream, 14)
   }
   c.globalAlpha = 1
-}
-// Above each fighter: a coloured marker shape. The full name joins it at the start of a round and near the cursor.
-export function tags(c: C, s: Match, view: number, labels: boolean, local: boolean, cross: number[] | null) {
-  const used: { x: number; y: number; w: number }[] = [],
-    intro = s.phase === 'countdown' || s.t < 200
-  for (const p of s.players) {
-    if (!p.hp) continue
-    const col = colors[p.slot],
-      self = p.id === view || (local && !p.bot),
-      near = !!cross && Math.hypot(cross[0] - p.x, cross[1] - p.y + 28) < 74
-    const name = labels && (intro || near) ? literal(displayName(p.name)) : '',
-      line = prefix(p) + (name ? '  ' + name : '')
-    let y = Math.max(68, p.y - 92)
-    const x = clamp(p.x, 20, 1260)
-    if (look.bars && p.hp < balance.hp && !intro && !near) {
-      // A short bar right above whoever is hurt. The dark frame keeps it readable on snow.
-      c.fillStyle = '#0b1024'
-      c.fillRect(x - 21, y - 21, 42, 8)
-      c.fillStyle = '#47506b'
-      c.fillRect(x - 19, y - 19, 38, 4)
-      c.fillStyle = p.hp < 45 ? '#ff5472' : col
-      c.fillRect(x - 19, y - 19, 38 * clamp(p.hp / balance.hp, 0, 1), 4)
-    }
-    if (!intro && !near) {
-      c.font = '700 17px "Outfit Variable",sans-serif'
-      c.textAlign = 'center'
-      c.lineJoin = 'round'
-      c.lineWidth = 5
-      c.strokeStyle = '#0b1024'
-      stroke(c,marks[p.slot], x, y + 6)
-      c.fillStyle = self ? '#ffffff' : col
-      fill(c,marks[p.slot], x, y + 6)
-      if (self) {
-        c.beginPath()
-        c.moveTo(x - 6, y + 10)
-        c.lineTo(x + 6, y + 10)
-        c.lineTo(x, y + 17)
-        c.closePath()
-        c.lineWidth = 4
-        c.stroke()
-        c.fillStyle = col
-        c.fill()
-      }
-      continue
-    }
-    c.font = '700 14px "Outfit Variable",sans-serif'
-    const w = Math.min(150, Math.ceil(measure(c,line).width) + 16)
-    while (used.some((v) => Math.abs(v.x - x) < (v.w + w) / 2 + 3 && Math.abs(v.y - y) < 21) && y > 60) y -= 21
-    used.push({ x, y, w })
-    const left = clamp(x - w / 2, 4, 1276 - w)
-    plate(c, left, y - 10, w, 19, self ? cream : col)
-    text(c, left + w / 2, y + 4, line, col, 14, 'center', w - 6)
-  }
 }

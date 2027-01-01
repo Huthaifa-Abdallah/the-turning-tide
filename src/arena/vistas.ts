@@ -1,5 +1,6 @@
 // The four stages that draw their own world. Each far view is painted once at full size and then only copied, so a
 // detailed backdrop costs one drawImage a frame. What moves (dust, leaves, snow, gears, sparks) is drawn on top, small.
+import { backdrop, stir } from './backdrops.ts'
 type C = CanvasRenderingContext2D
 const TAU = Math.PI * 2
 const dice = (seed: number) => () => {
@@ -383,6 +384,7 @@ function executioner(c: C) {
   }
 }
 export function vista(c: C, map: number) {
+  if (map > 9) return backdrop(c, map)
   ;[bastion, abyss, glacier, executioner][map - 6](c)
 }
 type Flake = { x: number; y: number; z: number; w: number }
@@ -394,7 +396,7 @@ const flakes: Flake[] = Array.from({ length: 130 }, (_, i) => {
 const loop = (v: number, n: number) => ((v % n) + n) % n
 // How much of the weather is shown follows the particle setting. front: the few pieces that pass before the fight.
 export function weather(c: C, map: number, t: number, amount: number, wind = 0, front = false) {
-  if (!t || !amount) return
+  if (!t || !amount || map > 9) return
   const from = front ? 0 : 14,
     to = front ? 14 : flakes.length
   c.save()
@@ -438,7 +440,8 @@ export function weather(c: C, map: number, t: number, amount: number, wind = 0, 
   c.restore()
 }
 // Large slow things behind the stage.
-export function machinery(c: C, map: number, t: number, wind: number) {
+export function machinery(c: C, map: number, t: number, wind: number, amount = 1) {
+  if (map > 9) return stir(c, map, t, amount)
   if (map === 9) {
     cog(c, 158, 250, 92, t * 0.12, '#1c2231', '#3d3529')
     cog(c, 268, 356, 44, -t * 0.25 + 0.2, '#191f2d', '#352f27', 10)
