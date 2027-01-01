@@ -3,6 +3,7 @@ import { effect, type Match, type Player } from './model.ts'
 import { solid, stages, type Block } from './maps.ts'
 import { clamp } from './shape.ts'
 import type { Hit } from './combat.ts'
+import { seen } from './interact.ts'
 
 // Crates that fall, turn, stack and topple, and platforms that hang from chains. One tick is the unit of time.
 //
@@ -190,7 +191,7 @@ export function physics(s: Match, blocks: Block[]) {
     crates.push(boxOf(b.x, b.y, b.a, p.w / 2, p.h / 2, b, b.i))
   }
   blocks.forEach((b, i) => {
-    if (b.w && !stage.blocks[i]?.free && b.kind !== 'ice') walls.push(boxOf(b.x + b.w / 2, b.y + b.h / 2, b.a || 0, b.w / 2, b.h / 2, null, i))
+    if (b.w && !stage.blocks[i]?.free && (b.kind !== 'ice' || b.firm)) walls.push(boxOf(b.x + b.w / 2, b.y + b.h / 2, b.a || 0, b.w / 2, b.h / 2, null, i))
   })
   for (let i = 0; i < crates.length; i++) {
     const a = crates[i],
@@ -351,7 +352,7 @@ export function gust(s: Match, t: number) {
 export function crush(s: Match, hits: Hit[]) {
   for (const b of s.bodies) {
     if (b.hot || !awake(b) || Math.abs(b.vx) + Math.abs(b.vy) < 5 || hung(s, b)) continue
-    for (const p of [...s.players, ...s.monsters]) {
+    for (const p of [...seen(s), ...s.monsters]) {
       if (!p.hp || ('warn' in p && p.warn)) continue
       const dx = p.x - b.x,
         dy = p.y - 22 - b.y

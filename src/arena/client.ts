@@ -1,28 +1,34 @@
 import { putText } from '../i18n/dom.ts'
 import { gift } from './balance.ts'
-import { duck, sfx, tension, type Song } from '../audio.ts'
+import { duck, ready, sfx, tension, type Song } from '../audio.ts'
 import { shotOf, LASER } from './laser.ts'
-import { themes } from './palette.ts'
+import { themes, view as look } from './palette.ts'
 import { profile } from '../maps.ts'
-import { fighter, match, overtime, type Event, type Match, type Intent, type Player } from './model.ts'
+import { fighter, limit, match, overtime, type Event, type Match, type Intent, type Player } from './model.ts'
 import { begin, step, reset } from './sim.ts'
 import { predict, rehearse } from './predict.ts'
-import { ICE } from './power.ts'
+import { FROST, HOLE } from './balance.ts'
+import { disguise } from './interact.ts'
+import { assist, bench, practiceRules, tally, rate } from './practice.ts'
+import { measure, resetAuto } from './quality.ts'
 import { stages } from './maps.ts'
-import { weapons } from './weapons.ts'
+import { BALL, weapons } from './weapons.ts'
 import { unpack } from './wire.ts'
 import { paint, toWorld, type Fx } from './draw.ts'
 import { controls } from './controls.ts'
 import { control, recruit } from './bot.ts'
 import type { Body } from './rigid.ts'
-import { lobby, results, guide, el, key, type UI } from './lobby.ts'
+import { scores } from '../tracks.ts'
+import { lobby, results, guide, range, signs, el, key, type UI } from './lobby.ts'
 
 type Command = Intent & { n: number }
 const playing = (s: Match) => s.phase !== 'lobby' && s.phase !== 'final'
 const live = (p: Player) => p.hp > 0
 const get = (s: Match, id: number) => s.players.find((p) => p.id === id)
 // What the local fighter does can be shown before the server confirms it. The confirmation is then skipped once.
-const own = new Set<Event['type']>(['fire', 'warning', 'throw', 'ability', 'slam'])
+const own = new Set<Event['type']>(['fire', 'warning', 'throw', 'ability', 'slam', 'beam'])
+// A predicted beam can end a pixel away from the real one, so it is known by its leg instead of its length.
+const name = (e: Event) => e.type + (e.type === 'beam' ? '/' + e.target : e.value)
 const storage = 'tide-arena'
 function ticket(id: string) {
   try {
@@ -46,10 +52,25 @@ function save(value: string) {
   } catch {}
 }
 
+// How tense a round is: -1 before it, 0 normal, up to 1 for the last two, 2 in overtime. Every elimination in between adds
+// a little, so a round of five builds up in steps.
+export function warmth(s: Match) {
+  if (s.phase !== 'live') return -1
+  if (overtime(s) >= 0) return 2
+  const all = s.leaders.length || s.players.length,
+    left = s.players.filter((p) => p.hp).length
+  if (left <= 2) return all > 2 ? 1 : 0.4
+  return Math.min(0.8, ((all - left) / Math.max(1, all - 2)) * 0.9)
+}
 export function setupArena(ui: UI) {
   let active = false,
     local = false,
     solo = false, // Local play with one person. The rest are bots.
+    training = false, // The practice range. Always local.
+    bank = bench(),
+    waits = new Map<number, number>(),
+    sums = tally(),
+    back = 0, // The own ability's cooldown a moment ago.
     lastBodies: Body[] = [],
     drift = new Map<number, number[]>(),
     me = 1,
@@ -116,6 +137,7 @@ export function setupArena(ui: UI) {
     ui.home(reason)
   }
   const exit = () => leave()
+  ui.leave = exit
   function command(type: string, data: any = {}) {
     if (!local) {
       send(type, data)
@@ -126,6 +148,7 @@ export function setupArena(ui: UI) {
     if (type === 'hero') {
       const p = get(s, data.id)!
       p.skin = data.skin
+      p.kit = data.kit
       p.name = profile(+(p.skin >= 3), { name: data.name, skin: p.skin % 3 }).name
     }
     if (type === 'bot') {
@@ -156,7 +179,13 @@ export function setupArena(ui: UI) {
       ui.music()
       firing = ''
       if (s.phase === 'final') sfx('win')
-      if (s.phase === 'live') sfx('bell')
+      if (s.phase === 'live') {
+        sfx('bell')
+        // What can come after this round: another stage, the deciding round, or the results.
+        if (s.round >= s.rules.rounds) ready(s.leaders.length ? 'triumph' : 'showdown')
+        else if (s.rules.map < 0) ready(scores[(s.map + 1) % stages.length])
+      }
+      if (s.phase === 'result' && s.round >= s.rules.rounds) ready('triumph')
     }
     if (s.phase === 'lobby') {
       lobby(ui, s, me, code, command, exit, solo)
@@ -176,8 +205,10 @@ export function setupArena(ui: UI) {
         themes[s.map].file ? 'url(/' + themes[s.map].file + '.png)' : `linear-gradient(${themes[s.map].deep}, ${themes[s.map].deep})`,
       )
       el('title').textContent = stages[s.map].name
-      el('chapter').textContent = s.leaders.length
-        ? 'ARENA  /  TIEBREAK'
+      el('chapter').textContent = training
+        ? 'ARENA  /  PRACTICE'
+        : s.leaders.length
+        ? 'ARENA  /  TITLE ROUND'
         : 'ARENA  /  ROUND ' + s.round + ' OF ' + s.rules.rounds
     }
   }
@@ -211,7 +242,7 @@ export function setupArena(ui: UI) {
       case 'power':
         return sfx(gift(v).sound)
       case 'danger':
-        return sfx((['snarl', 'dive', 'rumble'] as const)[v])
+        return v > 10 ? sfx(v > 11 ? 'lock' : 'rumble', 1, 0.7) : sfx((['snarl', 'dive', 'rumble'] as const)[v])
       case 'falling':
         return sfx('bell')
       case 'impact':
@@ -227,12 +258,43 @@ export function setupArena(ui: UI) {
       case 'throw':
         return sfx('whoosh', 0.8, 1.2)
       case 'ability':
-        return sfx((['dash', 'thrust', 'cast', 'ward', 'hook', 'gate'] as const)[v])
+        return sfx((['ward', 'orb', 'vanish', 'gate', 'freeze', 'surge', 'prismup', 'dash', 'thrust', 'ward', 'hook'] as const)[v])
       case 'slam':
       case 'blast':
         sfx('blast', 0.75)
         sfx('thump')
         return duck(240)
+      case 'boom':
+        sfx('boom', 1.25 - v / 420)
+        return duck(260)
+      case 'bounce':
+        return e.target === BALL ? sfx('bounce') : sfx('clink', 1.1 - Math.min(0.3, v / 40), Math.min(1, 0.3 + v / 14))
+      case 'beam':
+        return e.target ? sfx('ping', 1 + e.target * 0.12, 0.8) : undefined
+      case 'poof':
+        return sfx('poof', v === 1 ? 1.25 : 1)
+      case 'collapse':
+        sfx('collapse')
+        return sfx('thump', 0.8)
+      case 'box':
+        return v ? sfx('unbox', v < 0 ? 1.2 : 1) : undefined
+      case 'bite':
+        return sfx(v === 2 ? 'bite' : 'hiss', 1, v === 2 ? 1 : 0.6)
+      case 'absorb':
+        return sfx('deflect')
+      case 'supply':
+        return sfx(v === -5 ? 'mystery' : 'supply')
+      case 'landed':
+        return sfx('landed', v === -5 ? 0.8 : 1)
+      case 'melt':
+        return sfx(e.target ? 'shatter' : 'ice', 1.1, 0.7)
+      case 'geyser':
+        sfx('erupt')
+        return duck(200)
+      case 'lane':
+        return sfx('zap')
+      case 'chill':
+        return e.target === me ? sfx('ice', 0.8, 0.6) : undefined
       case 'crate':
         sfx('wood')
         return sfx('heavy', 1.4, 0.4)
@@ -269,7 +331,7 @@ export function setupArena(ui: UI) {
       if (e.id <= serial) continue
       serial = e.id
       if (!local && e.owner === me && own.has(e.type)) {
-        const k = foretold.findIndex((f) => f.type === e.type + e.value)
+        const k = foretold.findIndex((f) => f.type === name(e))
         if (k >= 0) {
           foretold.splice(k, 1)
           continue
@@ -339,7 +401,7 @@ export function setupArena(ui: UI) {
     const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/arena')
     ws = socket
     socket.onopen = () => {
-      if (socket === ws) send(type, { id: code, token, v: 4 })
+      if (socket === ws) send(type, { id: code, token, v: 5 })
     }
     socket.onmessage = (e) => {
       if (socket !== ws) return
@@ -404,7 +466,14 @@ export function setupArena(ui: UI) {
   function start(kind: string, id = '', ticket = '') {
     active = true
     solo = kind === 'solo'
+    training = kind === 'practice'
+    solo ||= training
     local = kind === 'local' || solo
+    bank = bench()
+    waits.clear()
+    sums = tally()
+    back = 0
+    resetAuto()
     drift.clear()
     lastBodies = []
     current = match(crypto.getRandomValues(new Uint32Array(1))[0])
@@ -417,7 +486,12 @@ export function setupArena(ui: UI) {
     token = ticket
     if (local) {
       current.players = [fighter(1, 0, 'Cinder', 0)]
-      if (solo) recruit(current, 2, 2)
+      if (training) {
+        current.rules = { ...current.rules, ...practiceRules, map: 0 }
+        recruit(current, 2, 5)
+        begin(current)
+        current.frames = 1
+      } else if (solo) recruit(current, 2, 2)
       else current.players.push(fighter(2, 1, 'Ripple', 3))
       display()
     } else {
@@ -460,10 +534,13 @@ export function setupArena(ui: UI) {
     }
     ui.modal(
       'arena-choose',
-      `<small>ARENA &nbsp; / &nbsp; ${kind === 'local' ? 'SAME SCREEN' : 'ONLINE'}</small><h2>Choose a format</h2><button class="action gold" id="ar-create">Last player standing</button><p>${kind === 'local' ? 'Two players · One mouse plus a keyboard or pad' : '2–5 players · Private room'}<br>Eight weapons, ten maps, bots and optional monsters.</p>${kind === 'local' ? '<button class="action gold" id="ar-solo">Play alone with bots</button><p>One to four computer fighters · Four skill levels and a training dummy</p>' : ''}<button class="action" id="ar-classic">Classic arena · 2 players</button><p>Laser Duel · Crown Control · Shard Rush</p><button id="ar-cancel">Back</button>`,
+      `<small>ARENA &nbsp; / &nbsp; ${kind === 'local' ? 'SAME SCREEN' : 'ONLINE'}</small><h2>Choose a format</h2><button class="action gold" id="ar-create">Last player standing</button><p>${kind === 'local' ? 'Two players · One mouse plus a keyboard or pad' : '2–5 players · Private room'}<br>Twelve weapons, fifteen maps, eleven abilities and bots.</p>${kind === 'local' ? '<button class="action gold" id="ar-solo">Play alone with bots</button><p>One to four computer fighters · Four skill levels and a training dummy</p><button class="action" id="ar-range">Practice range</button><p>Any weapon, any ability, any map · No rounds and no cooldowns</p>' : ''}<button class="action" id="ar-classic">Classic arena · 2 players</button><p>Laser Duel · Crown Control · Shard Rush</p><button id="ar-cancel">Back</button>`,
     )
     el('ar-create').onclick = () => start(kind)
-    if (kind === 'local') el('ar-solo').onclick = () => start('solo')
+    if (kind === 'local') {
+      el('ar-solo').onclick = () => start('solo')
+      el('ar-range').onclick = () => start('practice')
+    }
     el('ar-classic').onclick = () => ui.classic(kind)
     el('ar-cancel').onclick = () => ui.home()
   }
@@ -485,7 +562,24 @@ export function setupArena(ui: UI) {
         guide(local && !solo) +
         '<p>Tab, click or RB to follow a survivor. Online matches continue during menus.</p><button id="ok" class="action gold">Got it</button>',
     )
+    signs(el('panel'))
     el('ok').onclick = ui.close
+  }
+  // What the practice range offers. Changing the map or a fighter starts the range again, the rest applies at once.
+  function setup() {
+    if (!active || !training) return
+    input.clear()
+    range(ui, current, me, bank, (again: boolean) => {
+      if (!again) return
+      const t = bank
+      reset(current)
+      begin(current)
+      current.frames = 1
+      waits.clear()
+      sums = tally()
+      bank = t
+      serial = current.serial
+    })
   }
   function quit() {
     input.clear()
@@ -498,6 +592,7 @@ export function setupArena(ui: UI) {
   }
   function sample(now: number) {
     const s = current
+    if (training && (el('panel') as HTMLDialogElement).open) return
     if (local) {
       const moves = new Map<number, Intent>()
       if (s.phase === 'live') for (const p of s.players) if (p.hp && !p.bot) moves.set(p.id, input.read(s, p, !solo))
@@ -511,6 +606,7 @@ export function setupArena(ui: UI) {
         bodies: s.bodies.map((b) => ({ ...b })),
       }
       step(s, moves)
+      if (training && s.phase !== 'countdown') assist(s, me, bank, waits, sums, before)
       if (s.epoch !== before) {
         previous = s
         display()
@@ -527,16 +623,17 @@ export function setupArena(ui: UI) {
       predict(prediction, cmd, world, t)
       for (const e of world.events) {
         if (!own.has(e.type)) continue
-        foretold.push({ type: e.type + e.value, until: now + 700 })
+        foretold.push({ type: name(e), until: now + 700 })
         show(e, now, 0)
       }
       world.events.length = 0
-      send('input', { frames: [[cmd.n, cmd.bits, cmd.angle]] })
+      send('input', { frames: [[cmd.n, cmd.bits, cmd.angle, cmd.far]] })
     }
     input.consume()
   }
   function frame(now: number, delta: number) {
     if (!active || !playing(current)) return
+    const began = performance.now()
     if ((el('panel') as HTMLDialogElement).open) input.clear()
     if (!local && now - pingAt > 1500) {
       send('ping', { at: now })
@@ -606,7 +703,8 @@ export function setupArena(ui: UI) {
     }
     adjustX *= ease
     adjustY *= ease
-    const shown = {
+    const mine = (p: { id: number }) => p.id === me
+    let shown: Match = {
       ...s,
       players: s.players.map((p) => {
         if (p.id === me && prediction) {
@@ -627,9 +725,21 @@ export function setupArena(ui: UI) {
       zones: [
         ...to.zones.map((z) => blend(z, from.zones)),
         ...(world && prediction
-          ? world.zones.filter((z) => z.kind === ICE && !to.zones.some((v) => v.kind === ICE && v.owner === z.owner))
+          ? world.zones.filter((z) => (z.kind === FROST || z.kind === HOLE) && z.owner === me && !to.zones.some((v) => v.kind === z.kind && v.owner === me))
           : []),
       ],
+      // The own double stands there from the press on.
+      clones: [
+        ...to.clones.map((c) => blend(c, from.clones)),
+        ...(world && prediction?.spell ? world.clones.filter((c) => mine(c) && !to.clones.some(mine)) : []),
+      ],
+    }
+    // The server leaves hidden fighters out. A local game has to do that itself.
+    if (local) shown = disguise(shown, ...s.players.filter((p) => !p.bot).map((p) => p.id))
+    const self = prediction ?? get(s, me)
+    if (self) {
+      if (back && !self.cool && self.hp && look.ready && s.phase === 'live' && !(local && !solo)) sfx('ready')
+      back = self.cool
     }
     if (!get(s, view)?.hp) view = s.players.find(live)?.id || me
     const shared = local && !solo,
@@ -649,7 +759,9 @@ export function setupArena(ui: UI) {
           '   Collect    ·    R   Reload'
     const padMode = input.controllerActive()
     const away = s.players.find((p) => !p.online)
-    const message = away
+    const message = training
+      ? 'P  Practice settings    ·    ' + next
+      : away
       ? 'P' + (away.slot + 1) + ' reconnecting · ' + away.away + 's left'
       : watching
         ? next + (solo ? ' · Fast forward' : ' · Play next eligible round')
@@ -657,9 +769,10 @@ export function setupArena(ui: UI) {
           ? 'Right stick  Aim   ·   RT  Fire   ·   X  Collect   ·   Y  Reload   ·   RB  Ability   ·   LT  Throw'
           : next
     putText(el('keys'), message)
-    const left = Math.ceil(Math.abs(s.rules.seconds - s.t / 60))
-    const label =
-      (s.t > s.rules.seconds * 60 ? 'OT  ' : '') +
+    const left = Math.ceil(Math.abs(limit(s) - s.t / 60))
+    const label = training
+      ? 'Last hit ' + sums.last + '   ·   Per second ' + rate(sums) + '   ·   Total ' + sums.sum
+      : (overtime(s) > 0 ? 'OT  ' : '') +
       Math.floor(left / 60) +
       ':' +
       String(left % 60).padStart(2, '0') +
@@ -668,8 +781,8 @@ export function setupArena(ui: UI) {
     fx = fx.filter((e) => now - e.at < 500)
     for (const cue of cues) if (cue.at <= now) cue.play()
     cues = cues.filter((cue) => cue.at > now)
-    if (s.phase === 'live') {
-      const heat = overtime(s) >= 0 ? 2 : s.players.length > 2 && s.players.filter(live).length === 2 ? 1 : 0
+    if (s.phase === 'live' || s.phase === 'countdown') {
+      const heat = warmth(s)
       tension(heat)
       // The cannon follows the clock and sends no events, so its sounds do too.
       if (s.map === LASER) {
@@ -683,8 +796,8 @@ export function setupArena(ui: UI) {
           if (v.phase === 'cool') sfx('steam')
         }
       }
-      if (heat && now > beat) {
-        beat = now + (heat > 1 ? 620 : 960)
+      if (heat >= 1 && s.phase === 'live' && now > beat) {
+        beat = now + (heat > 1.5 ? 620 : 960)
         sfx('beat')
       }
     }
@@ -695,7 +808,7 @@ export function setupArena(ui: UI) {
       view,
       watching ? null : input.cursor(),
       fx,
-      ui.prefs.motion && (slow < 25 || ceiling > 1),
+      ui.prefs.motion,
       ui.prefs.contrast,
       ui.prefs.labels,
       !shared && padMode ? 'X' : key(0, 'attack'),
@@ -703,9 +816,17 @@ export function setupArena(ui: UI) {
       ui.prefs.shake,
       ui.prefs.reduced,
       shared ? [padMode ? 'C' : 'RMB', padMode ? 'RB' : 'I'] : [padMode ? 'RB' : 'RMB'],
+      training && bank.shapes,
     )
+    measure(delta, performance.now() - began)
   }
-  // The lobby keeps the common track. A stage with its own piece takes over when its round is announced.
-  const tune = (): Song => (active && current.phase !== 'lobby' ? (([, , , , , , 'bastion', 'abyss', 'glacier', 'executioner'] as const)[current.map] ?? 'race') : 'race')
+  // The lobby keeps the common track. The piece of a stage takes over when its round is announced, and stays from round
+  // to round when the stage does.
+  const tune = (): Song => (active && current.phase !== 'lobby' && current.phase !== 'final' ? (current.leaders.length ? 'showdown' : scores[current.map] ?? 'race') : active && current.phase === 'final' ? 'triumph' : 'race')
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyP' || e.repeat || !training || !active || (el('panel') as HTMLDialogElement).open) return
+    e.preventDefault()
+    setup()
+  })
   return { tune, open, frame, resume, quit, help, exit, active: () => active, clear: input.clear }
 }

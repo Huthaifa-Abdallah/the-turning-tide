@@ -1,16 +1,15 @@
 import {Howl,Howler} from 'howler'
 import {ZZFX} from 'zzfx'
-import {Score} from './score.ts'
-import {pieces,type Piece} from './compose.ts'
+import {Score,prepare} from './score.ts'
+import {pieces,pieceNames,type Piece} from './tracks.ts'
 
 // Three buses under one master: music (Howler, cross-faded), effects (ZzFX, built from code) and interface (Kenney clips).
 // Sliders are 0..100. Gains stay linear so the balance matches the mix the game shipped with.
 export type Mix={master:number,music:number,effects:number,muted:boolean}
 export type Song='cistern'|'forge'|'race'|'sprint'|Piece
-export const songNames:Record<Song,string>={forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line',
- bastion:'Sand and Timber',abyss:'Leaves over the Drop',glacier:'Thin Ice',executioner:'The Engine Wakes'}
+export const songNames:Record<Song,string>={forge:'The Brass Engine',cistern:'Lantern Waltz',race:'Rooftop Rally',sprint:'Starting Line',...pieceNames}
 const mix:Mix={master:70,music:35,effects:75,muted:false}
-const FADE=700,trim:Record<Song,number>={cistern:1,forge:.66,race:1,sprint:.8,bastion:.85,abyss:.95,glacier:.9,executioner:.75}
+const FADE=700,trim:Partial<Record<Song,number>>={forge:.66,sprint:.8}
 const songs:Partial<Record<Song,Howl|Score>>={}
 let current:Song|''='',bus:GainNode|null=null,fadeUntil=0
 
@@ -19,7 +18,7 @@ void ZZFX.audioContext.close().catch(()=>{})
 const level=()=>mix.muted?0:mix.master/100
 // The Arena raises the music as a round gets tense and dips it under a heavy blow.
 let lift=1,dip=1,dipTimer=0,rate=1,heat=0
-const musicLevel=(s:Song)=>Math.min(1,level()*mix.music/100*trim[s]*(songs[s] instanceof Score?1:lift)*dip)
+const musicLevel=(s:Song)=>Math.min(1,level()*mix.music/100*(trim[s]??(songs[s] instanceof Score?.85:1))*(songs[s] instanceof Score?1:lift)*dip)
 const effectsLevel=()=>level()*mix.effects/100
 function effectsBus(){
  Howler.volume(1)
@@ -38,11 +37,11 @@ export function setMix(next:Partial<Mix>){
 }
 export const playing=()=>current
 const settle=()=>{if(current&&Date.now()>=fadeUntil)songs[current]!.volume(musicLevel(current))}
-// -1 is before and after a round, 0 an ordinary moment, 1 the last two fighters, 2 overtime.
+// -1 is before and after a round, 0 an ordinary moment, 1 the last two fighters, 2 overtime, and anything between.
 // A layered piece answers by adding layers. The recorded tracks can only speed up a little.
 export function tension(n:number){
  if(n===heat)return
- heat=n;rate=[1,1,1.04,1.09][n+1];lift=[1,1,1.18,1.32][n+1]
+ heat=n;const k=Math.max(0,n);rate=1+(k>1?.09:k*.04);lift=1+(k>1?.32:k*.18)
  const s=current&&songs[current]
  if(s instanceof Score)s.heat(n)
  else if(s)s.rate(rate)
@@ -52,6 +51,8 @@ export function duck(ms=180){
  dip=.45;settle();clearTimeout(dipTimer)
  dipTimer=window.setTimeout(()=>{dip=1;settle()},ms)
 }
+// Renders a piece ahead of time. Nothing happens when there is no music to hear.
+export function ready(next:Song){if(pieces.includes(next as Piece)&&Howler.usingWebAudio&&!mix.muted&&mix.music)prepare(next as Piece)}
 // Start a track, or cross-fade to it from the one that is playing.
 export function song(next:Song){
  const own=pieces.includes(next as Piece)
@@ -125,6 +126,34 @@ const recipes={
  lock:[.34,0,880,.004,.07,.05,1,1.4,,,,,.075,,,,,.7,.02],
  beam:[.62,0,74,.02,1.1,.3,2,1.7,,,,,,1.1,9,.18,.04,.8,.1],
  steam:[.3,0,1400,.05,.2,.55,4,.3,-1.4,,,,,2.6,,,,.4,.1],
+ // Arena 4: the new weapons, then abilities, supplies, explosions and the hazards of the new stages.
+ rocket:[.6,0,118,.01,.09,.3,4,1.2,3.2,,,,,1.5,,.12,.03,.55,.06],
+ bow:[.42,0,290,.002,.02,.13,2,1.9,-9,,120,.02,,.35,,,,.5,.03],
+ snow:[.4,0,360,.004,.02,.09,0,1.8,-11,,,,,1.1,,,,.5,.02],
+ launch:[.58,0,150,.004,.03,.14,1,1.8,-7,,-60,.04,,.6,,,,.6,.03],
+ mini:[.2,0,480,,.008,.04,3,1.5,-38,,,,,.7,,.1,,.4,.01],
+ prism:[.46,0,1480,.004,.06,.34,2,1.4,-16,,440,.05,.04,.06,4,.04,.05,.5,.05],
+ orb:[.5,0,560,.01,.05,.2,1,1.3,6,,180,.05,,.05,,,.06,.6,.03],
+ boom:[.95,0,58,.003,.12,.5,4,1.3,-.5,,,,,1.8,,.35,.05,.7,.13],
+ bounce:[.34,0,760,.002,.02,.1,1,1.7,9,,260,.03,,.05,,,,.6,.02],
+ clink:[.26,0,940,,.012,.06,2,2.4,-4,,,,,.25,,,,.5,.01],
+ ping:[.3,0,1900,,.02,.2,1,2,-3,,500,.02,,,,,.04,.5,.02],
+ vanish:[.42,0,880,.02,.06,.28,0,1.2,-9,,-220,.08,,.4,,,.08,.5,.05],
+ poof:[.38,0,260,.01,.03,.17,4,.7,-5,,,,,1.4,,,.03,.5,.03],
+ freeze:[.46,0,1240,.02,.06,.3,2,2,4,,360,.05,.03,.35,,.03,.06,.5,.05],
+ surge:[.58,0,180,.02,.14,.28,2,1.3,9,.2,140,.07,,.2,,.05,.05,.7,.05],
+ prismup:[.42,0,660,.02,.12,.3,1,1.5,5,,330,.08,.06,,,,.08,.7,.04],
+ collapse:[.7,0,210,.01,.1,.42,2,1.4,-7,.1,,,,.7,2,.1,.05,.6,.08],
+ ready:[.3,0,880,.005,.05,.16,1,1.5,,,440,.07,,,,,.05,.6,.03],
+ supply:[.26,0,1180,.05,.16,.24,0,1.3,-4,,,,,.03,,,.06,.6,.05],
+ mystery:[.36,0,659,.02,.14,.3,1,1.4,,,262,.09,.09,,,,.1,.7,.05],
+ landed:[.42,0,124,.002,.02,.13,3,1.6,-3,,,,,.9,,.1,,.6,.03],
+ unbox:[.5,0,523,.01,.1,.35,1,1.4,,,262,.06,.06,,,,.09,.7,.05],
+ hiss:[.3,0,3200,.02,.06,.16,4,.5,-6,,,,,2.2,,,,.4,.03],
+ bite:[.42,0,340,.002,.02,.08,3,2.2,-12,,,,,.8,,.15,,.5,.01],
+ deflect:[.34,0,720,.002,.03,.14,1,1.6,-6,,240,.02,,.1,,,.03,.6,.02],
+ erupt:[.8,0,72,.03,.22,.5,4,1.1,1.4,,,,,2,,.2,.04,.7,.1],
+ zap:[.48,0,980,.002,.16,.14,2,1.5,-5,,,,.03,.35,8,.08,,.6,.02],
  fall:[.8,0,220,.04,.3,.6,1,1.5,-2,,-80,.15,,,,,.2,.7,.2],
 } satisfies Record<string,(number|undefined)[]>
 export type Sfx=keyof typeof recipes|'win'
@@ -144,8 +173,13 @@ function voice(name:keyof typeof recipes,rate=1,after=0,gain=1){
  else{const g=ctx.createGain();g.gain.value=gain;source.connect(g);g.connect(out)}
  source.start(ctx.currentTime+after)
 }
-// A repeated cue shifts pitch a little each time so it does not sound stamped.
+// A repeated cue shifts pitch a little each time so it does not sound stamped. The same cue twice within 32 ms would only
+// be louder, so the second one is left out: five miniguns stay as loud as one and a half.
+const lately:Partial<Record<Sfx,number>>={}
 export function sfx(name:Sfx,rate=1,gain=1){
+ const now=performance.now()
+ if(now-(lately[name]??-99)<32)return
+ lately[name]=now
  if(name==='win'){[1,1.26,1.5,2].forEach((rate,k)=>voice('note',rate,k*.1));return}
  voice(name,rate*(.96+Math.random()*.08),0,gain)
 }

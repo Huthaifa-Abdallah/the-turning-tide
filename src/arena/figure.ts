@@ -409,7 +409,7 @@ const fist = (b: Body, at: [number, number]) => oval(at[0], at[1], 3.9, 3.7, sui
 export function hands(b: Body, gun: number, stretch: number, reload: number) {
   const g = b.gun,
     tool = grips[gun],
-    a = g.a - b.kick.x * (gun === 2 || gun === 3 ? 0.028 : 0.018),
+    a = g.a - b.kick.x * (heavy.includes(gun) ? 0.028 : 0.018),
     c = Math.cos(a),
     s = Math.sin(a),
     x = g.x - c * b.kick.x,
@@ -432,6 +432,7 @@ export function hands(b: Body, gun: number, stretch: number, reload: number) {
   else far = [farShoulder[0] + b.pose[FX], farShoulder[1] + b.pose[FY]]
   return { x, y, a, near: at(tool.near, stretch), far, nearShoulder, farShoulder, loose: !tool.far, muzzle: at([tool.muzzle, -2]) }
 }
+const heavy = [2, 3, 8, 11, 13]
 export type Look = { gun: number; reload: number; empty?: boolean }
 export const muzzle = (b: Body, gun: number): [number, number] => {
   const m = hands(b, gun, 1, 0).muzzle
@@ -466,7 +467,7 @@ function figure(b: Body, look: Look) {
     c.save()
     c.translate(h.x, h.y)
     c.rotate(h.a)
-    arm(look.gun, b.gun.stretch)
+    arm(look.gun, b.gun.stretch, b.gun.u)
     c.restore()
   }
   const high = b.gun.a < -0.95 && !b.gun.swinging

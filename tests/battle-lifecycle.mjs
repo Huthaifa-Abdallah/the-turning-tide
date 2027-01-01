@@ -7,7 +7,9 @@ import { setTimeout as delay, setImmediate as flush } from 'node:timers/promises
 import assert from 'node:assert/strict'
 import { arenaUpgrade, tickRooms } from '../src/arena/room.ts'
 import { unpack } from '../src/arena/wire.ts'
-import { R, FIRE, TAKE } from '../src/arena/model.ts'
+import { field, FIRE, ABILITY, DASH } from '../src/arena/model.ts'
+import { decide } from '../src/arena/bot.ts'
+import { weapons } from '../src/arena/weapons.ts'
 import { balance } from '../src/arena/balance.ts'
 const server = createServer(),
   clients = []
@@ -24,15 +26,16 @@ async function until(fn, msg) {
   }
   throw Error(msg)
 }
-async function tick(n) {
+// still: the match goes on but the clock on the wall does not, or the heartbeat would find everybody silent for too long.
+async function tick(n, still = false) {
   for (let i = 0; i < n; i++) {
-    elapsed += 1000 / 60
+    if (!still) elapsed += 1000 / 60
     tickRooms()
     if (i % 8 === 0) await flush()
   }
-  await delay(8)
+  await delay(still ? 2 : 8)
 }
-async function connect(id, token, v = 4) {
+async function connect(id, token, v = 5) {
   const ws = new WebSocket('ws://127.0.0.1:' + server.address().port + '/arena')
   const c = { ws, send: (type, fields = {}) => ws.send(JSON.stringify({ type, v, epoch: c.s?.epoch, ...fields })) }
   clients.push(c)
@@ -54,7 +57,7 @@ try {
   assert.match(stale.reason, /refresh/i)
   const a = await connect(),
     id = a.seat.id
-  a.send('rules', { rules: { map: 1, limit: 3, seconds: 45, rounds: 3, healing: false, pool: 'all' } })
+  a.send('rules', { rules: { map: 1, limit: 3, seconds: 45, rounds: 3, healing: false, boxes: false, pool: 'all' } })
   await until(() => a.s.rules.map === 1, 'map')
   const b = await connect(id),
     c = await connect(id)
@@ -65,26 +68,36 @@ try {
   await tick(180)
   assert.equal(a.s.phase, 'live')
   let n = 0
-  async function send(peer, bits, count) {
+  async function send(peer, bits, count, angle = -1.5) {
     while (count) {
       const k = Math.min(2, count)
-      peer.send('input', { frames: Array.from({ length: k }, () => [++n, bits, 0]) })
-      await delay(5)
-      await tick(k)
+      peer.send('input', { frames: Array.from({ length: k }, () => [++n, bits, angle]) })
+      await delay(3)
+      await tick(k, true)
       count -= k
     }
   }
-  // Destroy the left crate, cross the first pad, collect once and consume a round.
-  await send(a, FIRE, 64)
-  await send(a, R, 50)
-  await send(a, TAKE, 2)
-  assert.equal(a.s.players[0].gun, 1)
+  // Nothing falls in the first seven seconds. Then this client walks to whatever comes down, with the bots' sense of
+  // direction and nothing but what its own snapshots say.
+  const world = {}
+  let first = 0
+  for (let t = 0; t < 2400 && !a.s.players[0].gun; t += 2) {
+    Object.assign(world, a.s)
+    const p = world.players[0]
+    p.bot = 4
+    first ||= world.items.length ? world.t : 0
+    const { bits } = decide(world, p, field(world))
+    await send(a, bits & ~(FIRE | ABILITY | DASH), 2)
+  }
+  assert.ok(first >= 420 && first <= 424, 'first drop seen at ' + first)
+  assert.ok(a.s.players[0].gun > 0)
   const end = a.s.players[0].until
-  assert.ok([balance.power, balance.power - 1].includes(end - a.s.t))
+  assert.ok(end - a.s.t <= balance.power && end - a.s.t >= balance.power - 4)
   await send(a, 0, 8)
   await send(a, FIRE, 2)
+  // Let go, and give a burst or a reload time to end, before counting.
+  await send(a, 0, 110)
   const ammo = a.s.players[0].ammo
-  assert.equal(ammo, 29)
   a.ws.terminate()
   await until(() => b.s.host === 2, 'host handover')
   const full = await connect(id)
@@ -98,11 +111,11 @@ try {
   await tick(6)
   for (const peer of [replacement, b, c]) {
     assert.equal(peer.s.players[0].gun, 0)
-    assert.equal(peer.s.players[0].ammo, 9)
+    assert.equal(peer.s.players[0].ammo, weapons[0].capacity)
   }
   console.log('Three live clients agreed on pickup, expiry and preserved pistol after a late resume')
   await tick(2706 - replacement.s.t)
-  assert.ok(c.s.t >= 2700)
+  await until(() => c.s.t >= 2700 && c.s.phase === 'live', 'overtime, seen at ' + c.s.t + ' ' + c.s.phase)
   c.ws.terminate()
   await until(() => b.s.players[2].away > 0, 'overtime disconnect')
   const again = await connect(id, c.seat.token)

@@ -1,7 +1,8 @@
 import { FEATHER, SPARK, balance } from './balance.ts'
 import { solid, type Block } from './maps.ts'
 import { L, R, JUMP, DASH, DROP, type Intent, type Player } from './model.ts'
-import { carry, clamp, overlap, reachX, rise, slope } from './shape.ts'
+import { carry, clamp, inward, overlap, reachX, rise, slope } from './shape.ts'
+import { haste, pace } from './interact.ts'
 export { clamp, trace } from './shape.ts'
 // Something a fighter did to a block this tick: landed on it, pushed off it, or leaned into it.
 export type Touch = { i: number; x: number; y: number; vx: number; vy: number; how: 'land' | 'jump' | 'lean' | 'dash' | 'head' }
@@ -20,12 +21,13 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[], to
   const { bits, angle } = input,
     pressed = bits & ~p.last
   p.last = bits
-  if (!p.active && (!p.wind || (p.gun === 3 && p.wind > 4))) p.angle = angle
+  if (!p.active && (!p.wind || ((p.gun === 3 || p.gun === 13) && p.wind > 4))) p.angle = angle
   if (p.flair) p.flair--
   const dir = Number(!!(bits & R)) - Number(!!(bits & L))
   if (p.rest) p.rest--
   if (p.land) p.land--
   if (p.fall) p.fall--
+  if (p.fling) p.fling--
   if (p.buffer) p.buffer--
   if (pressed & JUMP) p.buffer = feel.buffer
   const base = blocks[p.ground]
@@ -37,12 +39,19 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[], to
     const x = p.x,
       y = p.y
     ;[p.x, p.y] = carry(old[p.ground], base, x, y)
+    if (p.y < y && base.kind === 'ice' && !free(p, p.x, p.y, blocks, base)) {
+      // Ice that rises against a ceiling goes on without its rider.
+      p.y = y
+      p.ground = -1
+      p.fall = 24
+    }
     vx = base.a === undefined ? 0 : clamp(p.x - x, -5, 5)
     vy = base.a === undefined ? 0 : clamp(p.y - y, -3, 0)
     const lean = slope(base)
     if (Math.abs(lean) > 0.1 && base.kind !== 'swing') glide = Math.sin(lean) * 13
     slick = !!base.slick
-    if (pressed & DROP && !solid(base)) {
+    // Not where stone begins right under the ledge: two pixels down would already be inside it.
+    if (pressed & DROP && !solid(base) && free(p, p.x, p.y + 2, blocks)) {
       p.fall = 10
       p.ground = -1
       p.grace = 0
@@ -82,12 +91,14 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[], to
     p.dash--
     p.dy = 0
   } else {
-    const want = dir * feel.run + glide,
+    const quick = pace(p),
+      want = dir * feel.run * quick + glide + p.tugX * 7.6,
       turning = dir && p.dx * dir < 0
     let accel
-    if (p.ground >= 0) accel = slick ? (turning ? 0.42 : dir ? 0.5 : 0.14) : turning ? 2.3 : 1.55
+    if (p.fling && p.ground < 0) accel = 0.16
+    else if (p.ground >= 0) accel = slick ? (turning ? 0.42 : dir ? 0.5 : 0.14) : turning ? 2.3 : 1.55
     // Speed from a dash, a blast or a recoil fades slowly in the air while the fighter keeps going the same way.
-    else accel = turning ? 1.25 : Math.abs(p.dx) > feel.run && dir * p.dx >= 0 ? 0.3 : 0.83
+    else accel = turning ? 1.25 : Math.abs(p.dx) > feel.run * quick && dir * p.dx >= 0 ? 0.3 : 0.83
     p.dx += clamp(want - p.dx, -accel, accel)
     const held = bits & JUMP
     p.dy = Math.min(
@@ -103,11 +114,14 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[], to
               ? feel.cut
               : bits & DROP && !p.fall
                 ? 1.05
-                : feel.fall),
+                : feel.fall) *
+          (p.fling ? 0.72 : 1) +
+        p.tugY * 1.2,
     )
+    if (p.tugY && p.dy < -12.4) p.dy = -12.4
   }
   const x = p.x
-  const step = p.gun === 6 && p.wind === 1 && !p.dash ? Math.round(Math.cos(p.angle) * balance.pickStep) : 0
+  const step = p.gun === 6 && p.wind > 0 && p.wind <= haste(p) && !p.dash ? Math.round(Math.cos(p.angle) * balance.pickStep) : 0
   p.x = clamp(x + p.dx + step, 15, 1265)
   let turnedOnes = false
   for (const b of blocks) {
@@ -163,7 +177,54 @@ export function move(p: Player, input: Intent, blocks: Block[], old: Block[], to
       p.dy = 0
     }
   }
-  if (turnedOnes) lean(p, blocks, old, x, y, prev, drop, touched)
+  for (const b of blocks) if (b.firm && b.w) squeeze(p, b, blocks)
+  if (!turnedOnes) return
+  lean(p, blocks, old, x, y, prev, drop, touched)
+  for (let i = 0; i < blocks.length; i++) if (steep(blocks[i])) incline(p, blocks, i, x, y, prev, drop)
+}
+// Ice that went up in the same tick somebody ran there moves them out to the nearer side.
+function squeeze(p: Player, b: Block, blocks: Block[]) {
+  const left = p.x + 14 - b.x,
+    right = b.x + b.w - (p.x - 14)
+  if (left <= 0 || right <= 0 || p.y <= b.y || p.y - 43 >= b.y + b.h) return
+  for (const d of left < right ? [-left, right] : [right, -left]) {
+    const x = p.x + clamp(d, -8, 8)
+    if (x < 15 || x > 1265 || !free(p, x, p.y, blocks, b)) continue
+    p.x = x
+    if (p.dx * d < 0) p.dx = p.dash = 0
+    return
+  }
+}
+// Masonry that leans. It never moves, so which side of it a fighter is on can only change by going round it. Knowing
+// the side makes the answer exact at any speed: a dash into the corner under it cannot press anybody through.
+const steep = (b: Block) => b.kind === 'wall' && b.w > 0 && b.a !== undefined && Math.abs(b.a) > 0.15
+function incline(p: Player, blocks: Block[], i: number, x: number, y: number, prev: number, drop: number) {
+  const b = blocks[i],
+    above = inward(b, x, y - 21)[1] < b.h / 2
+  if (above) {
+    const [top] = rise(b, p.x - 11, p.x + 11)
+    // Walking down keeps the feet on it.
+    if (top === Infinity || p.y < top - (prev === i && p.dy >= 0 ? 10 : 0) || (p.ground >= 0 && p.y <= top)) return
+    if (drop > 5) p.land = drop > 13 ? 8 : 5
+    p.y = top
+    if (p.dy < 0) return
+    p.dy = 0
+    p.ground = i
+    p.air = true
+    p.grace = feel.grace
+    return
+  }
+  const [, bottom] = rise(b, p.x - 13, p.x + 13)
+  if (bottom === -Infinity || p.y - 43 >= bottom) return
+  if (p.dy < 0) p.dy = 0
+  if (p.ground < 0 && free(p, p.x, bottom + 43, blocks)) {
+    p.y = bottom + 43
+    return
+  }
+  // No room to go down: back out of the corner, to where the ceiling is high enough.
+  const side = b.a! > 0 ? -1 : 1
+  p.x = clamp(p.x + ((bottom + 43 - p.y) / Math.abs(Math.tan(b.a!))) * side, 15, 1265)
+  if (p.dx * side < 0) p.dx = p.dash = 0
 }
 // Nothing solid and unturned where the fighter would stand.
 const free = (p: Player, x: number, y: number, blocks: Block[], except?: Block) =>
@@ -186,7 +247,7 @@ function lean(p: Player, blocks: Block[], old: Block[], x: number, y: number, pr
     on = -1
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i]
-    if (b.a === undefined || !b.w || p.dy < 0) continue
+    if (b.a === undefined || !b.w || p.dy < 0 || steep(b)) continue
     const [top] = rise(b, p.x - 11, p.x + 11)
     if (top === Infinity) continue
     const [was] = prev === i ? [Infinity] : rise(old[i], x - 11, x + 11),
@@ -209,7 +270,7 @@ function lean(p: Player, blocks: Block[], old: Block[], x: number, y: number, pr
   }
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i]
-    if (b.a === undefined || !b.w || i === p.ground) continue
+    if (b.a === undefined || !b.w || i === p.ground || steep(b)) continue
     const [top, bottom] = rise(b, p.x - 13, p.x + 13)
     if (top >= p.y - 1 || bottom <= p.y - 43) continue
     const [, low] = rise(old[i], x - 13, x + 13)

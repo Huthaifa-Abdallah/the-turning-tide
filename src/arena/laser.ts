@@ -1,8 +1,9 @@
 import { balance } from './balance.ts'
-import type { Match } from './model.ts'
+import { limit, type Match } from './model.ts'
 import type { Block } from './maps.ts'
 import { ray, contact } from './strike.ts'
 import type { Hit } from './combat.ts'
+import { seen } from './interact.ts'
 
 // The Solar Executioner. The whole attack is a function of the clock, so every screen shows the same beam and a fighter
 // can read it from the first glow. Nothing here is random after the round has started.
@@ -56,7 +57,7 @@ export function shotAt(t: number, round: number, limit: number): Shot {
   at -= beat.fire
   return { ...base, phase: 'cool', u: at / beat.cool, angle: to * (1 - at / beat.cool) }
 }
-export const shotOf = (s: Match, t = s.t) => shotAt(t, s.round, s.rules.seconds)
+export const shotOf = (s: Match, t = s.t) => shotAt(t, s.round, limit(s))
 // Measured from straight down. Positive angles lean left, so 0.3 lands left of the middle.
 export function beam(angle: number, blocks: Block[]) {
   const a = Math.PI / 2 + angle,
@@ -70,7 +71,7 @@ export function scorch(s: Match, blocks: Block[], hits: Hit[]) {
   const v = shotOf(s)
   if (v.phase !== 'fire' || !v.live) return
   const path = beam(v.angle, blocks)
-  for (const p of [...s.players, ...s.monsters]) {
+  for (const p of [...seen(s), ...s.monsters]) {
     // Each fighter keeps an own count, so damage is the same whichever tick the beam first touches them.
     if (!p.hp || !contact(path, p)) continue
     const key = p.id

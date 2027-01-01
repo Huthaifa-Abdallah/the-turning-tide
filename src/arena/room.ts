@@ -4,7 +4,10 @@ import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { profile } from '../maps.ts'
 import { fighter, match, rules, type Match, type Intent } from './model.ts'
-import { begin, reset, step } from './sim.ts'
+import { begin, finalists, reset, step } from './sim.ts'
+import { ghost } from './interact.ts'
+import { abilities } from './power.ts'
+import { signature } from './balance.ts'
 import { pack } from './wire.ts'
 import { control, recruit, DUMMY } from './bot.ts'
 
@@ -45,8 +48,11 @@ function fail(ws: WebSocket, reason: string) {
 function broadcast(r: Room) {
   const acks: Record<number, number> = {}
   for (const a of r.seats) acks[a.id] = a.ack
-  const msg = JSON.stringify(pack(r.s, acks))
-  for (const a of r.seats) if (a.ws?.readyState === 1 && a.ws.bufferedAmount < 32768) a.ws.send(msg)
+  // One copy for everybody, unless somebody is hidden. Then each seat gets its own.
+  const secret = r.s.players.some((p) => p.hp && ghost(p)),
+    msg = secret ? '' : JSON.stringify(pack(r.s, acks))
+  for (const a of r.seats)
+    if (a.ws?.readyState === 1 && a.ws.bufferedAmount < 32768) a.ws.send(msg || JSON.stringify(pack(r.s, acks, a.id)))
 }
 function clear(a: Seat) {
   a.queue.length = 0
@@ -70,6 +76,7 @@ function remove(r: Room, a: Seat) {
   if (r.s.phase === 'lobby') unready(r.s)
 }
 const unready = (s: Match) => s.players.forEach((p) => (p.ready = !!p.bot))
+const kitOf = (kit: unknown, skin: number) => (typeof kit === 'number' && Number.isInteger(kit) && kit >= 0 && kit < abilities.length ? kit : signature[skin])
 const people = (s: Match) => s.players.filter((p) => !p.bot).length
 wss.on('connection', (ws, req) => {
   req.socket.setNoDelay(true)
@@ -112,7 +119,7 @@ wss.on('connection', (ws, req) => {
     }
     if (!msg || typeof msg.type !== 'string') return fail(ws, 'Invalid message.')
     if (!room || !me) {
-      if (msg.v !== 4) return fail(ws, 'Refresh to update your game.')
+      if (msg.v !== 5) return fail(ws, 'Refresh to update your game.')
       if (msg.type === 'create') {
         if (rooms.size >= cap) return fail(ws, 'Arena is busy. Try again soon.')
         let id = randomBytes(4).toString('hex').toUpperCase()
@@ -153,7 +160,9 @@ wss.on('connection', (ws, req) => {
         me = seat(room.next++)
         const slot = [0, 1, 2, 3, 4].find((i) => !s.players.some((p) => p.slot === i))!
         const skin = Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6 ? msg.skin : slot
-        s.players.push(fighter(me.id, slot, profile(+(skin >= 3), { name: msg.name, skin: skin % 3 }).name, skin))
+        const p = fighter(me.id, slot, profile(+(skin >= 3), { name: msg.name, skin: skin % 3 }).name, skin)
+        p.kit = kitOf(msg.kit, skin)
+        s.players.push(p)
         room.seats.push(me)
       } else return fail(ws, 'Unknown request.')
       me.ws = ws
@@ -180,7 +189,7 @@ wss.on('connection', (ws, req) => {
       if (s.phase !== 'live' || !p.hp || !Array.isArray(msg.frames) || msg.frames.length > 6) return
       for (const f of msg.frames) {
         if (!Array.isArray(f)) continue
-        const [n, bits, angle] = f
+        const [n, bits, angle, far] = f
         if (
           !Number.isSafeInteger(n) ||
           n <= a.seq ||
@@ -196,7 +205,7 @@ wss.on('connection', (ws, req) => {
           a.queue.length = 0
           p.queued = 0
         }
-        a.queue.push({ n, bits, angle })
+        a.queue.push({ n, bits, angle, ...(Number.isFinite(far) && far >= 0 && far <= 2000 ? { far } : {}) })
         a.seq = n
       }
       // Keep short taps but discard redundant held samples when a network burst arrives.
@@ -227,6 +236,7 @@ wss.on('connection', (ws, req) => {
       } else if (msg.type === 'hero' && Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6) {
         p.skin = msg.skin
         p.name = profile(+(p.skin >= 3), { name: msg.name, skin: p.skin % 3 }).name
+        p.kit = kitOf(msg.kit, p.skin)
         p.ready = false
       } else if (msg.type === 'bot' && host) {
         const bot = s.players.find((p) => p.bot && p.id === msg.id),
@@ -283,6 +293,9 @@ export function tickRooms() {
     }
     // Active timers keep running. Delay the next round until a reserved seat returns or expires when nobody else is left
     // to play it. Bots do not count: they never play on without a person.
+    // A finalist whose seat is still reserved is waited for as well: a short loss of connection never decides the title.
+    const title = s.phase === 'result' && s.frames === 1 ? finalists(s) : []
+    if (title.length > 1 && !title.some((p) => p.crown) && title.some((p) => !p.online)) continue
     if (
       s.phase === 'result' &&
       s.frames === 1 &&

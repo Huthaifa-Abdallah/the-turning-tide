@@ -1,5 +1,6 @@
 import { pools } from './weapons.ts'
 import { balance, SPARK, TONIC } from './balance.ts'
+import { roll } from './drops.ts'
 import { stages, type Block } from './maps.ts'
 import { bodyOf } from './rigid.ts'
 import { effect, overtime, random, type Match } from './model.ts'
@@ -62,7 +63,7 @@ export function occupied(s: Match, b: Block) {
   )
 }
 export function timeline(s: Match) {
-  if (!s.rules.moments) return
+  if (!s.rules.moments || s.map > 9) return
   if (!s.moment && s.t >= s.nextMoment && overtime(s) < -balance.eventWarning - balance.eventLife) {
     if (s.monsters.some((m) => m.attack || m.wind)) {
       s.nextMoment += 90
@@ -89,13 +90,12 @@ export function timeline(s: Match) {
     if (s.map === 4) {
       const x = side ? 1202 : 78,
         y = 430
-      const pool = pools[s.rules.pool]
-      const gun = pool.length ? (pool.find((g) => g !== s.lastDrop) ?? pool[0]) : s.rules.bonuses ? SPARK : TONIC
+      const gun = roll(s) || (s.rules.bonuses ? SPARK : TONIC)
       if (
         ![...s.players, ...s.monsters].some((p) => p.hp && Math.hypot(p.x - x, p.y - y) < 76) &&
         !s.items.some((a) => a.gun && Math.hypot(a.x - x, a.y - y) < 100)
       ) {
-        s.items.push({ x, y, wait: 0, gun, delivery: true })
+        s.items.push({ id: ++s.serial, x, y, gun, vx: 0, vy: 0, on: -1, born: s.t, until: 0, goal: y, delivery: true })
       }
     }
     if (

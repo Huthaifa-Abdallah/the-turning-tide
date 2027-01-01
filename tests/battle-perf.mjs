@@ -16,7 +16,6 @@ function scene() {
   s.phase = 'live'
   s.t = 960
   s.moment = { start: 876, side: 0 }
-  for (const a of s.items) a.wait = 0
   s.monsters = [0, 1].map((i) => ({
     id: -1 - i,
     kind: i * 2,

@@ -1,4 +1,5 @@
-import { aim, aimColors, aims, keep, looks, view, type Aim, type View } from './palette.ts'
+import { aim, aimColors, aims, keep, looks, standard, switches, view, type Aim } from './palette.ts'
+import { qualities, resetAuto } from './quality.ts'
 import { crosshair } from './crosshair.ts'
 import { el } from './lobby.ts'
 
@@ -16,8 +17,10 @@ export function arenaOptions(modal: Modal, back: () => void) {
  <div class="ao-grid">${slider('size', 'Size', 3, 40, aim.size)}${slider('gap', 'Gap', 0, 24, aim.gap)}${slider('line', 'Outline thickness', 1, 6, aim.line)}${slider('alpha', 'Opacity', 30, 100, aim.alpha, '%')}</div>
  <div class="ao-colors" role="group" aria-label="Crosshair colour">${aimColors.map((v, i) => `<button id="ao-color${i}" title="${swatches[i]}" aria-label="${swatches[i]}" aria-pressed="${aim.color === i}" style="--swatch:${v}"></button>`).join('')}</div>
  <div class="ao-grid">${check('dot', 'Centre dot', aim.dot)}${check('hits', 'Hit marker', aim.hits)}${check('adapt', 'Adaptive contrast', aim.adapt)}</div>
- <h3>Visibility</h3><div class="ao-grid">${slider('particles', 'Particle density', 0, 100, view.particles, '%')}${slider('outline', 'Fighter outlines', 0, 200, view.outline, '%')}
- ${check('bars', 'Health above fighters', view.bars)}${check('vision', 'Colour-blind safe colours', view.vision)}${check('flashes', 'Flashes and light', view.flashes)}</div>
+ <h3>Effects quality</h3><div class="ao-looks">${qualities.map((v, i) => `<button id="ao-quality${i}" aria-pressed="${view.quality === i}">${v}</button>`).join('')}</div>
+ <div class="ao-grid">${slider('particles', 'Particle density', 0, 100, view.particles, '%')}${slider('outline', 'Fighter outlines', 0, 200, view.outline, '%')}</div>
+ <h3>Visibility</h3><div class="ao-grid">${check('bars', 'Health above fighters', view.bars)}${check('values', 'Health as a number', view.values)}${check('vision', 'Colour-blind safe colours', view.vision)}${check('flashes', 'Flashes and light', view.flashes)}</div>
+ <h3>Combat feedback</h3><div class="ao-grid">${check('vignette', 'Warm edge when hit', view.vignette)}${check('numbers', 'Damage numbers', view.numbers)}${check('tinted', 'Impacts in fighter colours', view.tinted)}${check('deaths', 'Elimination effects', view.deaths)}${check('ready', 'Ability ready sound', view.ready)}</div>
  <button id="ao-reset">Reset</button><button id="ao-done" class="action gold">Done</button>`,
     'arena-look',
   )
@@ -36,6 +39,7 @@ export function arenaOptions(modal: Modal, back: () => void) {
   const pressed = () => {
     looks.forEach((_, i) => el('ao-look' + i).setAttribute('aria-pressed', String(aim.look === i)))
     aimColors.forEach((_, i) => el('ao-color' + i).setAttribute('aria-pressed', String(aim.color === i)))
+    qualities.forEach((_, i) => el('ao-quality' + i).setAttribute('aria-pressed', String(view.quality === i)))
   }
   const change = () => {
     keep()
@@ -58,7 +62,15 @@ export function arenaOptions(modal: Modal, back: () => void) {
       mark = k === 'hits' && aim.hits ? 0 : -1
       change()
     }
-  for (const k of ['bars', 'vision', 'flashes'] as const)
+  qualities.forEach(
+    (_, i) =>
+      (el('ao-quality' + i).onclick = () => {
+        view.quality = i
+        resetAuto()
+        change()
+      }),
+  )
+  for (const k of switches)
     el('ao-' + k).onchange = () => {
       view[k] = (el('ao-' + k) as HTMLInputElement).checked
       change()
@@ -81,7 +93,8 @@ export function arenaOptions(modal: Modal, back: () => void) {
   )
   el('ao-reset').onclick = () => {
     Object.assign(aim, aims[0], { look: 0 })
-    Object.assign(view, { particles: 80, outline: 100, flashes: true, vision: false, bars: true } satisfies View)
+    Object.assign(view, standard)
+    resetAuto()
     keep()
     arenaOptions(modal, back)
   }

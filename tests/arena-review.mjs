@@ -122,7 +122,7 @@ try {
       JSON.stringify({
         type: 'join',
         id: p.url().split('-').at(-1),
-        v: baseline ? 1 : 4,
+        v: baseline ? 1 : 5,
         name: ['مغامرالأعماق', 'MarinerPrime', 'MarinerPrime', 'Cinder'][j],
         skin: j % 2,
       }),

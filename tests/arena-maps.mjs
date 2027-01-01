@@ -8,7 +8,7 @@ import { extname, join } from 'node:path'
 import assert from 'node:assert/strict'
 const out = process.env.SHOTS || '../review/maps'
 mkdirSync(out, { recursive: true })
-const maps = (process.env.MAPS || '0,1,2,3,4,5,6,7,8,9').split(',').map(Number),
+const maps = (process.env.MAPS || '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14').split(',').map(Number),
   at = (process.env.AT || '330,700').split(',').map(Number)
 const { outputFiles } = await build({
   stdin: {

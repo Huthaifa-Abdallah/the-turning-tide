@@ -99,12 +99,14 @@ export function controls(
   })
   const down = (k: string) => !owner(k) && (held.has(k) || taps.has(k))
   function read(s: Match, p: Player, local: boolean) {
-    if (!open()) return { angle: p.angle, bits: cancel ? 512 : 0 }
+    if (!open()) return { angle: p.angle, bits: cancel ? 512 : 0, far: 300 }
     const second = local && p.slot === 1
     const pad = pads()[0],
       controller = (!local || second) && pad
     let bits = mask(second ? 1 : 0),
-      angle = p.angle
+      angle = p.angle,
+      // How far away the crosshair is. A stick pushed half way aims half as far.
+      far = 300
     if (second) {
       bits =
         (bits & 55) |
@@ -134,6 +136,7 @@ export function controls(
           (controller.buttons[5]?.pressed ? ABILITY : 0)
       if (x || y) {
         angle = Math.atan2(y, x)
+        far = 430 * Math.min(1, Math.hypot(x, y))
         manual = true
         if (!second) {
           cursor = null
@@ -144,6 +147,7 @@ export function controls(
     if (!second && cursor) {
       const [x, y] = world(cursor)
       angle = Math.atan2(y - p.y + 22, x - p.x)
+      far = Math.round(Math.hypot(y - p.y + 22, x - p.x))
       manual = true
     }
     if (!manual) {
@@ -151,11 +155,14 @@ export function controls(
       angle = sign < 0 ? Math.PI : 0
       if (second) {
         const target = s.players.find((a) => a.hp && a.id !== p.id && (a.x - p.x) * sign >= 0)
-        if (target) angle = Math.atan2(target.y - p.y, target.x - p.x)
+        if (target) {
+          angle = Math.atan2(target.y - p.y, target.x - p.x)
+          far = Math.round(Math.hypot(target.y - p.y, target.x - p.x))
+        }
       }
     }
     if (cancel) bits |= 512
-    return { bits, angle }
+    return { bits, angle, far: Math.min(2000, far) }
   }
   return {
     read,

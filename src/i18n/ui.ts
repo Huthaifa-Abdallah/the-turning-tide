@@ -518,7 +518,7 @@ export const ui = {
   PARRY: 'صدّ',
   FIGHT: 'قاتلوا!',
   'LAST TWO': 'بقي اثنان',
-  'One more to go': 'بقي واحد',
+  'One more to go': 'إقصاء واحد يحسم الجولة',
   'Move left': 'تحرّك يسارًا',
   'Move right': 'تحرّك يمينًا',
   'Trade / use': 'تجارة أو تفاعل',

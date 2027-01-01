@@ -29,7 +29,7 @@ async function until(fn, msg, ms = 6000) {
 }
 async function connect(id) {
   const ws = new WebSocket('ws://127.0.0.1:' + server.address().port + '/arena')
-  const c = { ws, frames: new Map(), bytes: [], send: (type, f = {}) => ws.send(JSON.stringify({ type, v: 4, epoch: c.s?.epoch, ...f })) }
+  const c = { ws, frames: new Map(), bytes: [], send: (type, f = {}) => ws.send(JSON.stringify({ type, v: 5, epoch: c.s?.epoch, ...f })) }
   all.push(c)
   ws.on('message', (buf) => {
     const m = JSON.parse(buf)

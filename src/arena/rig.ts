@@ -3,6 +3,9 @@ import type { Block } from './maps.ts'
 import { weapons } from './weapons.ts'
 import { blade } from './strike.ts'
 import { grips } from './gear.ts'
+import { HOOK, SLAM } from './balance.ts'
+import { charged } from './interact.ts'
+import { MINI } from './weapons.ts'
 
 // The jointed couriers, without any drawing. Everything here is worked out in the browser from the player state that is
 // already on the wire, so nothing in this file can change a match. Coordinates have the feet at 0,0 and face +x.
@@ -352,8 +355,8 @@ export function animate(b: Body, p: Player, dt: number, scene: Scene) {
   if (scene.limp) next = 'flail'
   else if (scene.won && !air) next = 'win'
   else if (p.hurt > 2 || p.stun) next = 'hurt'
-  else if (p.cast && p.skin === 1) next = 'slam'
-  else if (p.cast && p.skin === 4) next = 'hook'
+  else if (p.cast && p.kit === SLAM) next = 'slam'
+  else if (p.cast && p.kit === HOOK) next = 'hook'
   else if (p.dash) next = 'dash'
   else if (air) next = p.dy < -3.2 ? 'rise' : p.dy < 3.2 ? 'apex' : 'fall'
   else if (landed) next = 'land'
@@ -397,15 +400,15 @@ export function animate(b: Body, p: Player, dt: number, scene: Scene) {
   b.blink -= dt
   if (b.blink < -0.11) b.blink = 1.4 + ((b.t * 7.3) % 2.6)
   b.mood = scene.limp ? 'dizzy' : p.stun ? 'dizzy' : p.hurt ? 'hurt' : scene.won ? 'happy' : p.wind || p.active || p.flash || b.gun.swinging || p.cast ? 'fierce' : p.hp < 45 ? 'worried' : 'open'
-  if (p.dash || (p.cast && p.skin !== 5)) {
+  if (p.dash || p.cast || charged(p)) {
     b.trail.push({ x: b.x, y: b.y })
-    if (b.trail.length > 5) b.trail.shift()
+    if (b.trail.length > (charged(p) ? 7 : 5)) b.trail.shift()
   } else if (b.trail.length) b.trail.shift()
 }
 // Weapon kick, called once for every shot.
 export function recoil(b: Body, gun: number) {
-  b.kick.v += [170, 120, 360, 400, 0, 180][gun] ?? 0
-  b.tilt.v -= [0.9, 0.5, 3.6, 4, 0, 1.1][gun] ?? 0
+  b.kick.v += [170, 120, 360, 400, 0, 180, 0, 0, 430, 150, 190, 330, 70, 420][gun] ?? 0
+  b.tilt.v -= [0.9, 0.5, 3.6, 4, 0, 1.1, 0, 0, 4.4, 0.8, 1, 3.2, 0.22, 4.2][gun] ?? 0
 }
 const out = (u: number) => 1 - (1 - u) ** 3
 function aim(b: Body, p: Player, dt: number, scene: Scene) {
@@ -432,6 +435,8 @@ function aim(b: Body, p: Player, dt: number, scene: Scene) {
     x = 3 + Math.cos(a) * tool.hold + up * 10
     y = -23 + Math.sin(a) * tool.hold + (b.pose[HY] + builds[b.skin].leg) * 0.5 + reload * 3
     rate = 0.012
+    // The barrels turn with the heat and run out slowly.
+    g.u = p.gun === MINI ? (g.u + dt * Math.min(1, p.heat / 15) * 21) % 3 : 0
   } else {
     const spear = p.gun === 7,
       rest = spear ? a * 0.7 - 0.12 : a * 0.4 - 1.02

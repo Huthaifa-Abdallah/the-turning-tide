@@ -4,7 +4,7 @@ import type { Player } from './model.ts'
 type C = CanvasRenderingContext2D
 // Drawn last, above every effect, and always the same size on the screen: unit is how many canvas units one screen
 // pixel covers. Every stroke gets a dark line under a bright one, so it reads on snow and in the dark alike.
-export type Mark = { at: number; kill: boolean }
+export type Mark = { at: number; kill: boolean; power?: number; ward?: boolean }
 export function crosshair(c: C, x: number, y: number, unit: number, a: Aim = aim, p?: Player, mark?: Mark | null, now = 0, bright = false) {
   const light = a.adapt && bright ? palette.ink : aimColors[a.color],
     dark = a.adapt && bright ? '#ffffff' : palette.ink,
@@ -79,13 +79,14 @@ export function crosshair(c: C, x: number, y: number, unit: number, a: Aim = aim
     }
   }
   if (mark && a.hits) {
-    const u = (now - mark.at) / (mark.kill ? 420 : 200)
+    const u = (now - mark.at) / (mark.kill ? 420 : 200 + (mark.power ?? 0) * 110)
     if (u >= 0 && u < 1) {
-      const d = 7 + (mark.kill ? 5 * u : 0)
+      const d = 7 + (mark.kill ? 5 * u : 0),
+        long = 7 + (mark.power ?? 0) * 4
       c.globalAlpha *= 1 - u * u
       for (const [col, wide] of [
         [dark, 5.5],
-        [mark.kill ? palette.danger : '#ffffff', 2.6],
+        [mark.kill ? palette.danger : mark.ward ? '#6fc8ff' : '#ffffff', mark.kill ? 3.4 : 2.6],
       ] as const) {
         c.beginPath()
         for (const [dx, dy] of [
@@ -95,8 +96,10 @@ export function crosshair(c: C, x: number, y: number, unit: number, a: Aim = aim
           [1, -1],
         ]) {
           c.moveTo(dx * d, dy * d)
-          c.lineTo(dx * (d + 7), dy * (d + 7))
+          c.lineTo(dx * (d + long), dy * (d + long))
         }
+        // Caught by a shield: a closed square instead of a cross alone.
+        if (mark.ward) c.rect(-d - 1, -d - 1, d * 2 + 2, d * 2 + 2)
         c.strokeStyle = col
         c.lineWidth = wide
         c.stroke()

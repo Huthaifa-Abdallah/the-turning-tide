@@ -2,8 +2,10 @@ import {fill} from '../i18n/canvas.ts'
 import { stages, phaseOf, type Block } from './maps.ts'
 import { type Match } from './model.ts'
 import { age, titles } from './moments.ts'
-import { balance } from './balance.ts'
+import { balance, FROST } from './balance.ts'
+import { iceBlock } from './magic.ts'
 import { themes, view } from './palette.ts'
+import { density } from './quality.ts'
 import { machinery, vista, weather } from './vistas.ts'
 import { crate, frost, ground, hanging, type Scar } from './props.ts'
 import { gust } from './rigid.ts'
@@ -377,12 +379,12 @@ export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = 
     c.save()
     c.imageSmoothingEnabled = true
     place(c, sky, v, 0.2)
-    machinery(c, s.map, t, wind)
+    machinery(c, s.map, t, wind, density())
     if (contrast) {
       c.fillStyle = '#050a1f8c'
       c.fillRect(0, 0, 1280, 720)
     }
-    weather(c, s.map, t, view.particles / 100, wind)
+    weather(c, s.map, t, Math.min(1, density()), wind)
     c.restore()
     return
   }
@@ -411,7 +413,7 @@ export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = 
   place(c, front, v, 0.75)
   if (t) {
     const tint = stages[s.map].tint
-    for (let i = 0; i < 24 * (view.particles / 100); i++) {
+    for (let i = 0; i < 24 * Math.min(1.5, density()); i++) {
       const x = (i * 146 + Math.sin(i + t) * 12 + 20) % 1280,
         y = 648 - ((i * 58 + t * 16) % 616)
       rect(c, x, y, 2 + (i % 2), 2 + (i % 2), i % 2 ? tint + '40' : sun + '44')
@@ -420,12 +422,13 @@ export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = 
   c.restore()
 }
 // Quiet bodies with one bright edge. The edge says what a surface does: aqua lets shots through, brass and pale stone stop them.
-export function terrain(c: C, b: Block, i: number, s: Match, scars?: Map<number, Scar[]>) {
+export function terrain(c: C, b: Block, i: number, s: Match, scars?: Map<number, Scar[]>, t = 0) {
   if (!b.w) return
   if (b.kind === 'crate') return crate(c, b, i, s)
   if (b.kind === 'frost') return frost(c, b, i, s, scars?.get(i))
   if (b.kind === 'swing') return hanging(c, b, i, s)
-  if (s.map > 5 && b.kind !== 'ice') return ground(c, b, i, s)
+  if (b.kind === 'ice') return iceBlock(c, b, s.zones.find((z) => z.kind === FROST && z.slot === i - stages[s.map].blocks.length), s, t)
+  if (s.map > 5) return ground(c, b, i, s)
   const { w, h, kind } = b,
     theme = stages[s.map].tint
   c.save()
@@ -436,14 +439,7 @@ export function terrain(c: C, b: Block, i: number, s: Match, scars?: Map<number,
     c.fillStyle = col
     c.fill()
   }
-  if (kind === 'ice') {
-    slab(-3, -3, w + 6, h + 6, 7, ink)
-    for (let k = 0; k < 6; k++) polygon(c, k % 2 ? '#8fdcff' : '#c4f1ff', 6 + k * 19, h - 2, 24 + k * 19, h - 2, 14 + k * 19, h + 9 + (k % 3) * 5)
-    slab(0, 0, w, h, 5, '#a5e6ff')
-    slab(0, 0, w, 5, 3, '#ffffff')
-    slab(12, 8, 26, 2, 1, '#ffffffb0')
-    slab(70, 9, 34, 2, 1, '#ffffff90')
-  } else {
+  {
     const warn = kind === 'bridge' && s.rules.hazards && phaseOf(s.t, i) >= 422,
       { tone, deep } = themes[s.map],
       stone = kind === 'wall',

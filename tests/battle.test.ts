@@ -19,16 +19,21 @@ import {
   FALLBACK,
   type Match,
 } from '../src/arena/model.ts'
-import { begin, step } from '../src/arena/sim.ts'
-import { weapons } from '../src/arena/weapons.ts'
+import { begin, DRAWS, step } from '../src/arena/sim.ts'
+import { arsenal, bursts, weapons } from '../src/arena/weapons.ts'
 import { move } from '../src/arena/move.ts'
 import { pickups, projectiles, weaponStep, type Hit } from '../src/arena/combat.ts'
 import { encounters } from '../src/arena/encounters.ts'
 import { stages } from '../src/arena/maps.ts'
 import { pack, unpack } from '../src/arena/wire.ts'
 
+// A floor, and a wall behind the target so that a grenade stays near it.
+const ground = [
+  { x: 0, y: 650, w: 1280, h: 70, kind: 'wall' as const, dx: 0, dy: 0 },
+  { x: 150, y: 400, w: 30, h: 250, kind: 'wall' as const, dx: 0, dy: 0 },
+]
 test('Ideal point-blank time to defeat a stationary target stays above one second', (t) => {
-  for (const [i, w] of weapons.entries()) {
+  for (const [i, w] of weapons.slice(0, arsenal).entries()) {
     const s = game()
     const [a, b] = s.players
     equip(a, i)
@@ -36,9 +41,10 @@ test('Ideal point-blank time to defeat a stationary target stays above one secon
     let ticks = 0
     while (b.hp > 0 && ticks < 360) {
       const hits: Hit[] = []
-      weaponStep(s, a, FIRE, [], hits)
-      projectiles(s, [], [], hits)
-      for (const hit of hits) b.hp -= hit.amount
+      s.t++
+      weaponStep(s, a, FIRE, ground, hits)
+      projectiles(s, ground, ground, hits)
+      for (const hit of hits) if (hit.target === b) b.hp -= hit.amount
       ticks++
     }
     assert.ok(ticks > 60 && ticks < 360, w.name)
@@ -76,7 +82,7 @@ test('Simultaneous elimination scores no point, overtime forces an end', () => {
   const s = game()
   advance(s, 180)
   s.players.forEach((p) => {
-    p.hp = 14
+    p.hp = weapons[0].damage
     p.y = 200
     p.x = p.id === 1 ? 500 : 540
   })
@@ -102,26 +108,32 @@ for (const n of [2, 3, 4])
     s.phase = 'result'
     s.frames = 1
     s.players.slice(0, n).forEach((p) => (p.wins = 1))
-    advance(s, 181)
-    assert.equal(s.players.filter((p) => p.hp).length, n)
+    advance(s, 271)
+    assert.equal(s.phase, 'live')
+    assert.deepEqual(s.players.filter((p) => p.hp).map((p) => p.id), [1, 2, 3, 4].slice(0, n))
     s.players.slice(1).forEach((p) => (p.hp = 0))
     advance(s, 211)
     assert.equal(s.phase, 'final')
     assert.equal(s.winner, 1)
+    // The title is not another round victory.
+    assert.deepEqual([s.players[0].wins, s.players[0].crown], [1, 1])
   })
-test('Triple tiebreak draw breaks on damage, then kills, then shared result', () => {
+test('A deciding round is played again after a draw, and the match never ends without a champion', () => {
   const s = game()
   s.round = 8
   s.phase = 'result'
   s.frames = 1
   s.leaders = [1, 2]
-  s.draws = 3
+  s.draws = DRAWS - 1
+  const again = structuredClone(s)
+  advance(again, 1)
+  assert.equal(again.phase, 'countdown')
+  s.draws = DRAWS
   const b = structuredClone(s)
   b.players[1].damage = 10
   advance(s, 1)
   advance(b, 1)
-  assert.equal(s.winner, 0)
-  assert.equal(b.winner, 2)
+  assert.deepEqual([s.phase, s.winner, b.winner], ['final', 1, 2])
 })
 test('Double jump, air dash, cooldown and ledge drop', () => {
   const s = game(),
@@ -209,21 +221,25 @@ test('Lift support follows vertical movement and a melee swing cannot pierce cov
   for (let i = 0; i < 52; i++) weaponStep(s, a, FIRE, [{ ...b[0], x: a.x + 20, y: a.y - 50, w: 8 }], hits)
   assert.equal(hits.length, 0)
 })
-for (const [i, w] of weapons.entries())
+for (const [i, w] of weapons.slice(0, arsenal).entries())
   test(w.name + ' deals one attack with the listed damage', () => {
     const s = game(),
       [a, b] = s.players
     equip(a, i)
     b.x = a.x + 36
     const hits: Hit[] = []
-    for (let t = 0; t < Math.floor(w.interval); t++) {
-      weaponStep(s, a, FIRE, [], hits)
-      projectiles(s, [], [], hits)
+    for (let t = 0; t < 130; t++) {
+      s.t++
+      weaponStep(s, a, a.shots < w.burst ? FIRE : 0, ground, hits)
+      projectiles(s, ground, ground, hits)
     }
-    assert.equal(
-      hits.reduce((n, h) => n + h.amount, 0),
-      w.damage * w.pellets * w.burst,
-    )
+    const dealt = hits.filter((h) => h.target === b).reduce((n, h) => n + h.amount, 0)
+    // An explosion gives its full damage only in its very middle, and a grenade rolls on before it goes off.
+    if (w.mode === 'grenade') assert.ok(dealt > w.damage * 0.5 && dealt <= w.damage, String(dealt))
+    else if (w.mode === 'rocket') assert.ok(dealt > w.damage * 0.9 && dealt <= w.damage && w.damage === bursts.rocket.core, String(dealt))
+    // A snake that hit stays at the feet and bites again.
+    else if (w.mode === 'snake') assert.ok(dealt >= w.damage && dealt % w.damage === 0)
+    else assert.equal(dealt, w.damage * w.pellets * w.burst)
     assert.ok(w.damage * w.pellets * w.burst < balance.hp)
   })
 test('Moving brass and thin cover stop a sniper round even inside the muzzle', () => {
@@ -238,12 +254,10 @@ test('Moving brass and thin cover stop a sniper round even inside the muzzle', (
     assert.equal(hits.length + s.bullets.length, 0)
   }
 })
-test('A contested tonic has one owner, caps health and goes on cooldown', () => {
-  const s = game(),
-    tonic = s.items[0]
-  tonic.gun = TONIC
-  tonic.wait = 0
-  for (const p of s.players) Object.assign(p, { x: tonic.x, y: tonic.y, hp: 139 })
+test('A contested tonic has one owner, caps health and is gone', () => {
+  const s = game()
+  s.items = [{ id: 99, x: 640, y: 650, gun: TONIC, vx: 0, vy: 0, on: 0, born: 0, until: 900, goal: 650 }]
+  for (const p of s.players) Object.assign(p, { x: 640, y: 650, hp: 139 })
   pickups(
     s,
     new Map([
@@ -255,7 +269,7 @@ test('A contested tonic has one owner, caps health and goes on cooldown', () => 
     s.players.map((p) => p.hp).sort((a, b) => a - b),
     [139, 150],
   )
-  assert.equal(tonic.wait, 660)
+  assert.equal(s.items.length, 0)
 })
 test('Portals warn first, lock targets, cap population and stop at overtime', () => {
   const s = game(5)
