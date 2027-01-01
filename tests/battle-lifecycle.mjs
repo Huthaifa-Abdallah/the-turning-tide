@@ -102,7 +102,7 @@ try {
   await until(() => b.s.host === 2, 'host handover')
   const full = await connect(id)
   assert.match(full.reason, /reserved/i)
-  await tick(end - b.s.t - 4)
+  await tick(end - b.s.t - 4, true)
   const replacement = await connect(id, a.seat.token)
   assert.equal(replacement.s.players[0].until, end)
   assert.equal(replacement.s.players[0].ammo, ammo)
@@ -114,7 +114,7 @@ try {
     assert.equal(peer.s.players[0].ammo, weapons[0].capacity)
   }
   console.log('Three live clients agreed on pickup, expiry and preserved pistol after a late resume')
-  await tick(2706 - replacement.s.t)
+  await tick(2706 - replacement.s.t, true)
   await until(() => c.s.t >= 2700 && c.s.phase === 'live', 'overtime, seen at ' + c.s.t + ' ' + c.s.phase)
   c.ws.terminate()
   await until(() => b.s.players[2].away > 0, 'overtime disconnect')
