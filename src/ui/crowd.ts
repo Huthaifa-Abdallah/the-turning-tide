@@ -62,6 +62,9 @@ function scenery(w:number,h:number,dpr:number){
  backdrop(c,'garden',Math.min(top,foot)-2,0,w-Math.min(top,foot)+2,h,[.7,.45,1]);c.restore()
  // Night over both, deepest in the middle where the menu sits and along the bottom.
  c.fillStyle='#06070d73';c.fillRect(0,0,w,h)
+ const {unit,ground}=layout(w,h),tall=w/h<1.2,ly=ground-unit*46
+ glow(c,tall?w*.25:w*.16,ly,unit*(tall?46:78),EMBER+'66')
+ glow(c,tall?w*.75:w*.84,ly,unit*(tall?46:78),TIDE+'55')
  const mid=c.createLinearGradient(0,0,w,0)
  mid.addColorStop(0,'#06070d00');mid.addColorStop(.3,'#06070d00');mid.addColorStop(.5,'#06070dc4');mid.addColorStop(.7,'#06070d00');mid.addColorStop(1,'#06070d00')
  c.fillStyle=mid;c.fillRect(0,0,w,h)
@@ -79,7 +82,7 @@ export function paintCrowd(t:number,moving:boolean){
  cv??=document.querySelector<HTMLCanvasElement>('#crowd')
  if(!cv)return
  if(!ready){void loadArt().then(()=>{ready=true;sized=''});ready=true}
- const box=cv.getBoundingClientRect(),w=Math.round(box.width),h=Math.round(box.height),dpr=Math.min(2,devicePixelRatio||1)
+ const box=cv.getBoundingClientRect(),w=Math.round(box.width),h=Math.round(box.height),dpr=Math.min(2,devicePixelRatio||1,1920/Math.max(w,h,1))
  if(!w||!h)return
  const key=w+'x'+h+'@'+dpr
  if(key!==sized){sized=key;cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);scenery(w,h,dpr);drawn=false}
@@ -88,8 +91,7 @@ export function paintCrowd(t:number,moving:boolean){
  const c=cv.getContext('2d')!,{spots,ground,unit}=layout(w,h),tall=w/h<1.2
  c.setTransform(1,0,0,1,0,0);c.drawImage(back!,0,0);c.setTransform(dpr,0,0,dpr,0,0)
  // Light behind each court: a furnace glow and a cold one.
- const fx=tall?w*.25:w*.16,wx=tall?w*.75:w*.84,ly=ground-unit*46
- glow(c,fx,ly,unit*(tall?46:78),EMBER+'66');glow(c,wx,ly,unit*(tall?46:78),TIDE+'55')
+ const fx=tall?w*.25:w*.16,wx=tall?w*.75:w*.84
  // Sparks rise behind the fire court, drops and bubbles drift behind the water court.
  for(let k=0;k<(tall?18:34);k++){
   const fire=k%2===0,f=(t*(.09+rnd(k)*.08)+rnd(k+40))%1,side=fire?fx:wx,span=unit*(tall?40:62)
@@ -102,7 +104,8 @@ export function paintCrowd(t:number,moving:boolean){
  // The champions, back row first. Each is drawn on its own sheet so the ones further back can be dimmed whole.
  const order=spots.map((_,k)=>k).sort((a,b)=>spots[b].depth-spots[a].depth)
  for(const k of order){
-  const p=spots[k],s=Math.max(1,Math.round(p.s*dpr*2)/2),bw=Math.ceil(120*s),bh=Math.ceil(126*s)
+  // Keep the sprite sheet small and scale the pixel art on the final blit.
+  const p=spots[k],s=3,bw=120*s,bh=126*s
   const o=bufs[k]??=document.createElement('canvas')
   if(o.width!==bw||o.height!==bh){o.width=bw;o.height=bh}
   const oc=o.getContext('2d')!
@@ -114,7 +117,7 @@ export function paintCrowd(t:number,moving:boolean){
   // A soft dark shape behind the body lifts each champion off whoever stands behind.
   glow(c,p.x,p.y-p.s*30+lift,p.s*46,'#06070d8c')
   c.imageSmoothingEnabled=false
-  c.drawImage(o,p.x-bw/dpr/2,p.y+lift-(bh-Math.round(22*s))/dpr,bw/dpr,bh/dpr)
+  c.drawImage(o,p.x-60*p.s,p.y+lift-104*p.s,120*p.s,126*p.s)
  }
  // Mist at their feet, so the pile sinks into the dark instead of ending on a line.
  const mist=c.createLinearGradient(0,ground-unit*9,0,ground+unit*3);mist.addColorStop(0,'#06070d00');mist.addColorStop(1,'#06070de6')

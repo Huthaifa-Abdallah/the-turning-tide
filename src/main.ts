@@ -284,12 +284,18 @@ const gameModes={
  arena:{description:'Last player standing for 2–5 friends, or a classic duel.',host:'Create arena'}
 }
 let storyTab=false
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 function mode(value:keyof typeof gameModes){
  const selected=gameModes[value]
  storyTab=value==='story'
  modeName=value==='story'?'coop':value
  document.body.dataset.mode=value
- $('modeInfo').textContent=selected.description
+ const info=$('modeInfo')
+ info.textContent=selected.description
+ if(prefs.motion&&!reducedMotion.matches){
+  info.getAnimations().forEach(animation=>animation.cancel())
+  info.animate([{opacity:.4,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:190,easing:'ease-out'})
+ }
  $('solo').hidden=modeName!=='coop'
  $('join').innerHTML=icon('key')+(storyTab?'Join party':'Join room')
  for(const id of Object.keys(gameModes))$(id).setAttribute('aria-pressed',String(id===value))
@@ -893,17 +899,13 @@ function steer(now:number){
   ui('move')
  }
 }
-let lastCrowd=-Infinity
 let lastTime=performance.now(),acc=0,frameStart=0,frames=0,fps=0
 function animate(now:number){
  const delta=Math.max(0,now-lastTime)
  acc=Math.min(100,acc+delta);lastTime=now
  if(live&&panel.open)live(prefs.motion?now/1000:1.3,delta)
  paintLineup(now)
- if(!$('home').hidden && now-lastCrowd>=33){
-  paintCrowd(now/1000,prefs.motion&&!panel.open)
-  lastCrowd=now
- }
+ if(!$('home').hidden)paintCrowd(now/1000,prefs.motion&&!panel.open&&!reducedMotion.matches)
  steer(now)
  if(prefs.stats){
   frames++
