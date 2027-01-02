@@ -11,7 +11,7 @@ import { box, disc, ring, shine, TAU, tool } from './light.ts'
 import { auraOver, auraUnder, beams, blasts, previews, round, zoneOver, zoneUnder } from './magic.ts'
 import { perilsBack, perilsFront } from './perils.ts'
 import { ghost, seen } from './interact.ts'
-import { fine } from './quality.ts'
+import { fine, level } from './quality.ts'
 import { BOX, gift, balance, FEATHER, HOOK, SLAM, SPARK, TONIC, weight } from './balance.ts'
 import { ray } from './strike.ts'
 import { shock, trapBeat, warnings } from './encounters.ts'
@@ -45,6 +45,41 @@ function vignette(c: Ctx) {
     g.fillRect(0, 0, 320, 320)
   }
   c.drawImage(edges, 0, 0, 1280, 720)
+}
+// Only decorative scenery is time-sliced. Hazard tells, the camera transform
+// for the arena, fighters and the reticle still update on every presentation.
+const backdrops = new WeakMap<HTMLCanvasElement, {
+  c: Ctx; map: number; at: number; contrast: boolean; moving: boolean; loaded: boolean
+}>()
+function backdrop(c: Ctx, s: Match, h: Show, contrast: boolean, calm: boolean) {
+  const detail = level(), t = calm ? 0 : h.drive, energy = calm ? 0 : h.energy
+  if (detail >= 2) {
+    scenery(c, s, t, contrast, h.cam, energy)
+    vignette(c)
+    return
+  }
+  let layer = backdrops.get(c.canvas)
+  const width = detail === 0 ? 640 : 960
+  if (!layer || layer.c.canvas.width !== width) {
+    const im = document.createElement('canvas')
+    im.width = width
+    im.height = width * 9 / 16
+    const g = im.getContext('2d', {alpha:false})!
+    g.scale(width / 1280, width / 1280)
+    layer = {c:g, map:-1, at:0, contrast, moving:!calm, loaded:false}
+    backdrops.set(c.canvas, layer)
+  }
+  if (layer.map !== s.map || layer.contrast !== contrast || layer.moving !== !calm ||
+      !layer.loaded || h.now < layer.at || h.now - layer.at >= (detail ? 32 : 48)) {
+    scenery(layer.c, s, t, contrast, h.cam, energy)
+    vignette(layer.c)
+    layer.map = s.map
+    layer.contrast = contrast
+    layer.moving = !calm
+    layer.at = h.now
+    layer.loaded = painted(s.map)
+  }
+  c.drawImage(layer.c.canvas, 0, 0, 1280, 720)
 }
 function crest(c: Ctx, x: number, y: number, size: number, t: number) {
   c.save()
@@ -816,9 +851,7 @@ export function paint(
     cam = h.cam
   c.save()
   c.setTransform(k, 0, 0, k, 0, 0)
-  scenery(c, s, calm ? 0 : h.drive, contrast, cam, calm ? 0 : h.energy)
-  // Darkens the corners of the background only. Fighters keep their full colour everywhere.
-  vignette(c)
+  backdrop(c, s, h, contrast, calm)
   c.save()
   c.translate(640 + h.sx, 360 + h.sy)
   c.scale(cam.z, cam.z)

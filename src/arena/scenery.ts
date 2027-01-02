@@ -421,7 +421,10 @@ export function scenery(c: C, s: Match, t: number, contrast: boolean, v: View = 
   }
   c.restore()
 }
-// Quiet bodies with one bright edge. The edge says what a surface does: aqua lets shots through, brass and pale stone stop them.
+// Classic platforms translate but only change paint when a bridge warns.
+// Retain just the active map so visits to other arenas don't grow the cache.
+const platforms = new Map<string, HTMLCanvasElement>()
+let platformMap = -1
 export function terrain(c: C, b: Block, i: number, s: Match, scars?: Map<number, Scar[]>, t = 0) {
   if (!b.w) return
   if (b.kind === 'crate') return crate(c, b, i, s)
@@ -429,10 +432,29 @@ export function terrain(c: C, b: Block, i: number, s: Match, scars?: Map<number,
   if (b.kind === 'swing') return hanging(c, b, i, s)
   if (b.kind === 'ice') return iceBlock(c, b, s.zones.find((z) => z.kind === FROST && z.slot === i - stages[s.map].blocks.length), s, t)
   if (s.map > 5) return ground(c, b, i, s)
+  if (platformMap !== s.map) {
+    platforms.clear()
+    platformMap = s.map
+  }
+  const warn = b.kind === 'bridge' && s.rules.hazards && phaseOf(s.t, i) >= 422
+  const key = [b.kind, b.w, b.h, Number(warn)].join(':')
+  let im = platforms.get(key)
+  if (!im) {
+    im = document.createElement('canvas')
+    im.width = Math.ceil(b.w + 8) * 2
+    im.height = Math.ceil(b.h + 8) * 2
+    const g = im.getContext('2d')!
+    g.scale(2, 2)
+    g.translate(4, 4)
+    paintPlatform(g, b, s, warn)
+    platforms.set(key, im)
+  }
+  c.drawImage(im, b.x - 4, b.y - 4, im.width / 2, im.height / 2)
+}
+function paintPlatform(c: C, b: Block, s: Match, warn: boolean) {
   const { w, h, kind } = b,
     theme = stages[s.map].tint
   c.save()
-  c.translate(b.x, b.y)
   const slab = (x: number, y: number, w: number, h: number, r: number | number[], col: string) => {
     c.beginPath()
     c.roundRect(x, y, w, h, r)
@@ -440,8 +462,7 @@ export function terrain(c: C, b: Block, i: number, s: Match, scars?: Map<number,
     c.fill()
   }
   {
-    const warn = kind === 'bridge' && s.rules.hazards && phaseOf(s.t, i) >= 422,
-      { tone, deep } = themes[s.map],
+    const { tone, deep } = themes[s.map],
       stone = kind === 'wall',
       edge = warn ? '#ff5675' : kind === 'lift' ? sun : stone ? themes[s.map].edge : '#7fd6e2'
     if (stone) {

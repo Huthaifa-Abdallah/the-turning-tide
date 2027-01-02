@@ -1,5 +1,5 @@
 import {fill,measure} from '../i18n/canvas.ts'
-import {displayName,literal} from '../i18n/index.ts'
+import {arabic,displayName,literal} from '../i18n/index.ts'
 import { balance, gift } from './balance.ts'
 import { colors, type Player, type Match } from './model.ts'
 import { weapons } from './weapons.ts'
@@ -200,6 +200,33 @@ function meter(c: C, h: Show | undefined, p: Player, s: Match, x: number, label:
     )
   }
 }
+// Keep one nameplate per seat. Health and the trailing damage animation
+// are drawn live on top, without shaping every name on every frame.
+const plates = new Map<number, { key: string; image: HTMLCanvasElement }>()
+function nameplate(c: C, p: Player, x: number, width: number, rim: string, narrow: boolean, labels: boolean, out: boolean) {
+  const name = labels ? p.name : '', col = colors[p.slot]
+  const status = p.online ? (p.hp ? String(p.hp) : out ? 'WATCHING' : 'OUT') : p.away + 's'
+  const key = [arabic, document.fonts.status, width, rim, narrow, col, p.wins, status, name].join('|')
+  let entry = plates.get(p.slot)
+  if (!entry || entry.key !== key) {
+    const image = entry?.image ?? document.createElement('canvas')
+    if (image.width !== width * 2) {
+      image.width = width * 2
+      image.height = 100
+    }
+    const g = image.getContext('2d')!
+    g.setTransform(2, 0, 0, 2, 0, -8)
+    g.clearRect(0, 4, width, 50)
+    plate(g, 3, 7, width - 6, 44, rim)
+    text(g, 12, 26, prefix(p), col, 15, 'left')
+    text(g, 57, 26, labels ? literal(displayName(name)) : '', cream, narrow ? 18 : 16, 'left', width - 110)
+    text(g, width - 13, 26, '✦ ' + p.wins, gold, 15, 'right')
+    text(g, width - 13, 44, status, cream, 14, 'right', 46)
+    entry = { key, image }
+    plates.set(p.slot, entry)
+  }
+  c.drawImage(entry.image, x, 4, width, 50)
+}
 export function hud(c: C, h: Show, s: Match, view: number, labels: boolean, local: boolean, keys: string[]) {
   const crowded = s.players.length >= 4
   const bounds = c.canvas.getBoundingClientRect()
@@ -207,19 +234,14 @@ export function hud(c: C, h: Show, s: Match, view: number, labels: boolean, loca
   const width = crowded ? 204 : 211
   for (let i = 0; i < s.players.length; i++) {
     const p = s.players[i],
-      x = 640 - (s.players.length * width) / 2 + i * width,
-      col = colors[p.slot]
+      x = 640 - (s.players.length * width) / 2 + i * width
     const out = s.leaders.length > 0 && !s.leaders.includes(p.id)
     c.globalAlpha = out ? 0.55 : 1
-    plate(c, x + 3, 7, width - 6, 44, p.id === view ? cream : s.leaders.length && !out ? gold : '#486083')
-    text(c, x + 12, 26, prefix(p), col, 15, 'left')
-    text(c, x + 57, 26, labels ? literal(displayName(p.name)) : '', cream, narrow ? 18 : 16, 'left', width - 110)
-    text(c, x + width - 13, 26, '✦ ' + p.wins, gold, 15, 'right')
+    nameplate(c, p, x, width, p.id === view ? cream : s.leaders.length && !out ? gold : '#486083', narrow, labels, out)
     const g = h.gauges.get(p.id)
     bar(c, x + 13, 34, width - 70, 7, (g?.trail ?? p.hp) / balance.hp, '#ffe3d2')
     bar(c, x + 13, 34, width - 70, 7, p.hp / balance.hp, tone(p.hp / balance.hp), false)
     if (p.shield) bar(c, x + 13, 42, width - 70, 3, p.shield / balance.shield, '#aeffff')
-    text(c, x + width - 13, 44, p.online ? (p.hp ? String(p.hp) : out ? 'WATCHING' : 'OUT') : p.away + 's', cream, 14, 'right', 46)
     c.globalAlpha = 1
     if (p.hp && !(local && p.bot) && (local || p.id === view)) {
       const left = local ? 80 + 674 * p.slot : 417

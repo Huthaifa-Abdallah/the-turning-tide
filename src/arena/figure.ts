@@ -234,9 +234,40 @@ function star(x: number, y: number, r: number, fill: string, turn = 0) {
   }
   shape(p, fill)
 }
+// Cache rigid parts in their own coordinate system. Transforms, cloth,
+// expressions and weapon animation still follow the current pose.
+const parts = new Map<string, HTMLCanvasElement>()
+function part(id: string, x: number, y: number, w: number, h: number, draw: () => void) {
+  const c = pen.c, mode = pen.mode
+  const key = mode === HALO ? id + ':' + pen.color + ':' + pen.halo : id
+  let im = parts.get(key)
+  if (!im) {
+    im = document.createElement('canvas')
+    im.width = w * 2
+    im.height = h * 2
+    const g = im.getContext('2d')!
+    g.setTransform(2, 0, 0, 2, -2*x, -2*y)
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+    pen.c = g
+    try {
+      if (mode === FILL) {
+        pen.mode = OUTLINE
+        draw()
+        pen.mode = FILL
+      }
+      draw()
+    } finally {
+      pen.c = c
+      pen.mode = mode
+    }
+    if (parts.size >= 128) parts.delete(parts.keys().next().value!)
+    parts.set(key, im)
+  }
+  c.drawImage(im, x, y, w, h)
+}
 function head(b: Body) {
-  const s = suits[b.skin],
-    c = pen.c,
+  const c = pen.c,
     k = builds[b.skin],
     sway = Math.max(-0.5, Math.min(0.5, -b.nod.x * 1.4 - b.squash.x * 1.6 - b.pose[2] * 0.25))
   c.save()
@@ -244,6 +275,23 @@ function head(b: Body) {
   c.rotate(b.pose[2] + b.tilt.x)
   c.translate(b.pose[9], -k.chest - k.head + 3 + b.pose[10])
   c.rotate(headTurn(b) - (b.pose[2] + b.tilt.x))
+  // Sol and Ripple have cloth-driven hats. Their tips must never be baked in.
+  if (b.skin === 2 || b.skin === 3 || pen.mode === SOLID) {
+    if (pen.mode === FILL) {
+      pen.mode = OUTLINE
+      face(b, sway)
+      pen.mode = FILL
+    }
+    face(b, sway)
+  } else {
+    const pose = b.skin === 0 || b.skin === 4 ? Math.round(sway * 16) : 0
+    const expression = pen.mode === FILL ? b.mood + Math.sign(b.blink) : ''
+    part('face'+b.skin+':'+pose+':'+expression, -34, -43, 68, 66, () => face(b, pose / 16))
+  }
+  c.restore()
+}
+function face(b: Body, sway: number) {
+  const s = suits[b.skin], c = pen.c
   switch (b.skin) {
     case 0: {
       for (const [x, y, d] of [
@@ -386,7 +434,6 @@ function head(b: Body) {
       break
     }
   }
-  c.restore()
 }
 // The hat and hood tips are cloth in the world. This brings the last point into head space.
 function tipOf(b: Body): [number, number] {
@@ -467,7 +514,9 @@ function figure(b: Body, look: Look) {
     c.save()
     c.translate(h.x, h.y)
     c.rotate(h.a)
-    arm(look.gun, b.gun.stretch, b.gun.u)
+    const draw = () => arm(look.gun, b.gun.stretch, b.gun.u)
+    if (pen.mode === SOLID || [4,6,7,12].includes(look.gun)) group(draw)
+    else part('gun'+look.gun, -40, -36, 112, 72, draw)
     c.restore()
   }
   const high = b.gun.a < -0.95 && !b.gun.swinging
@@ -476,12 +525,12 @@ function figure(b: Body, look: Look) {
     sleeve(b, h.farShoulder, h.far, true)
     if (h.loose || b.gesture > 0) fist(b, h.far)
   })
-  if (high && !look.empty) group(held)
+  if (high && !look.empty) held()
   group(() => inner(() => leg(b, 3, BX, true)))
   group(() => inner(() => leg(b, -2, AX, false)))
   group(() => inner(() => torso(b)))
-  group(() => inner(() => head(b)))
-  if (!high && !look.empty) group(held)
+  inner(() => head(b))
+  if (!high && !look.empty) held()
   group(() => {
     if (!h.loose && b.gesture <= 0) fist(b, h.far)
     sleeve(b, h.nearShoulder, h.near, false)

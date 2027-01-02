@@ -10,7 +10,7 @@ import { predict, rehearse } from './predict.ts'
 import { FROST, HOLE } from './balance.ts'
 import { disguise } from './interact.ts'
 import { assist, bench, practiceRules, tally, rate } from './practice.ts'
-import { measure, resetAuto } from './quality.ts'
+import { AUTO, measure, resetAuto } from './quality.ts'
 import { stages } from './maps.ts'
 import { BALL, weapons } from './weapons.ts'
 import { unpack } from './wire.ts'
@@ -90,7 +90,10 @@ export function setupArena(ui: UI) {
     view = 0,
     latency = 0,
     pingAt = 0,
-    slow = 0
+    slow = 0,
+    stable = 0
+  let reconcileAck: number | undefined
+  const outgoing: number[][] = []
   let foretold: { type: string; until: number }[] = [],
     cues: { at: number; play: () => void }[] = [],
     beat = 0,
@@ -167,6 +170,7 @@ export function setupArena(ui: UI) {
       displayed = identity
       input.clear()
       pending = []
+      reconcileAck = undefined
       prediction = undefined
       seq = 0
       view = me
@@ -359,13 +363,18 @@ export function setupArena(ui: UI) {
     history.push({ s, at: now })
     if (history.length > 8) history.shift()
     feedback(s, now)
+    // Keep every event and interpolation sample. If packets arrive in a burst,
+    // replay unacknowledged movement only against the newest snapshot this frame.
+    reconcileAck = msg.acks[me] ?? 0
+  }
+  function reconcile(s: Match, ack: number) {
     const p = get(s, me)
     if (!p?.hp || s.phase !== 'live') {
       prediction = undefined
       pending = []
       return
     }
-    pending = pending.filter((f) => f.n > msg.acks[me])
+    pending = pending.filter((f) => f.n > ack)
     const next = { ...p, struck: [...p.struck] }
     const shownBodies = world?.bodies ?? []
     world = rehearse(s, next)
@@ -469,6 +478,9 @@ export function setupArena(ui: UI) {
     sums = tally()
     back = 0
     resetAuto()
+    slow = stable = sized = 0
+    ceiling = 1.75
+    reconcileAck = undefined
     drift.clear()
     lastBodies = []
     current = match(crypto.getRandomValues(new Uint32Array(1))[0])
@@ -622,22 +634,40 @@ export function setupArena(ui: UI) {
         show(e, now, 0)
       }
       world.events.length = 0
-      send('input', { frames: [[cmd.n, cmd.bits, cmd.angle, cmd.far]] })
+      outgoing.push([cmd.n, cmd.bits, cmd.angle, cmd.far])
     }
     input.consume()
   }
   function frame(now: number, delta: number) {
     if (!active || !playing(current)) return
     const began = performance.now()
+    if (!local && reconcileAck !== undefined) {
+      reconcile(current, reconcileAck)
+      reconcileAck = undefined
+    }
     if ((el('panel') as HTMLDialogElement).open) input.clear()
     if (!local && now - pingAt > 1500) {
       send('ping', { at: now })
       pingAt = now
     }
-    // Match the screen's own pixels. If the computer cannot keep up, settle on fewer for the rest of the visit.
+    // Sustained pressure can come from rasterization even when JS is cheap.
+    // Keep logical coordinates and simulation ticks independent of pixel density.
+    if (delta > 0 && delta < 250) {
+      slow = Math.max(0, Math.min(900, slow + (delta > 21 ? delta : -delta * 0.7)))
+      stable = delta < 18 ? stable + delta : Math.max(0, stable - delta * 8)
+    }
     if (now - sized > 700) {
       sized = now
-      if (slow > 18 && ceiling > 1) ceiling = Math.max(1, ceiling - 0.375)
+      const floor = look.quality === AUTO || look.quality === 0 ? 0.75 : 1
+      if (slow > 320) {
+        const actual = Math.min(ceiling, ui.canvas.width / 1280)
+        ceiling = Math.max(floor, actual - (actual > 1 ? 0.375 : 0.125))
+        stable = slow = 0
+      } else if (stable > 8000 && ceiling < 1.75) {
+        ceiling += 0.125
+        stable = 0
+      }
+      ceiling = Math.max(floor, ceiling)
       const box = ui.canvas.getBoundingClientRect(),
         wide = Math.min(box.width, (box.height * 16) / 9) * (devicePixelRatio || 1),
         k = Math.min(ceiling, Math.max(1, Math.round((wide / 1280) * 8) / 8))
@@ -646,13 +676,17 @@ export function setupArena(ui: UI) {
         ui.canvas.height = 720 * k
       }
     }
-    slow = delta > 24 ? Math.min(40, slow + 3) : Math.max(0, slow - 1)
     // With nobody left to wait for, the bots finish their round quickly.
     const idle = solo && current.phase === 'live' && !get(current, me)?.hp
     acc = Math.min(100, acc + delta * (idle ? 2.5 : 1))
     while (acc >= dt && playing(current)) {
       sample(now)
       acc -= dt
+    }
+    // At most six 60 Hz steps fit the 100 ms catch-up cap.
+    if (outgoing.length) {
+      send('input', { frames: outgoing })
+      outgoing.length = 0
     }
     const s = current
     if (!playing(s)) return

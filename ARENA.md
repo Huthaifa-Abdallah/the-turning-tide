@@ -171,6 +171,8 @@ Every one of the 500 matches ended with one champion. Tie-breakers are this comm
 
 **Settings → Arena view** holds the crosshair, particle density, effects quality (Low, Medium, High, Ultra, Automatic), outlines, health bars and numbers, colour-blind safe colours and flashes. Automatic lowers the effects after one second of slow frames and raises them after ten fast ones. Quality never touches warnings, hit areas or anything a fighter stands on. Settings also holds reduced effects, shake, contrast, and the volume of music and effects.
 
+Automatic and Low can also reduce the internal canvas to 960×540 during sustained frame drops. Medium, High and Ultra retain at least 1280×720. The canvas still fills the viewport. After eight seconds of stable pacing the renderer can try a higher resolution again. Low and Medium reuse a composite of the scenery between updates. This never includes bullets, fighters, hazard warnings or the reticle.
+
 ## Changing things
 
 Simulation files must not use `Math.random`, the wall clock or the screen. The server and the browser run the same code and have to agree. Use `s.t` and the match's own dice.
@@ -227,6 +229,7 @@ node --experimental-strip-types tests/battle-match.mjs         # A whole online 
 node --experimental-strip-types tests/battle-lifecycle.mjs     # Seats, host change, expiry
 node --experimental-strip-types tests/arena-bots.mjs           # Two people and three bots in one room
 node --experimental-strip-types tests/battle-perf.mjs          # The old benchmark, to compare versions
+node tests/arena-online-perf.mjs                              # Foreground Chrome player plus WebSocket peers
 node --experimental-strip-types tests/arena-jump.mjs           # How the jump key feels
 node tests/arena-review.mjs
 node tests/arena-replay.mjs
@@ -238,6 +241,38 @@ node tests/story.mjs
 TEST_URL is the server, by default port 4173. SHOTS is a folder for pictures. The lifecycle and bot tests start their own server.
 
 **Profiling.** `node --cpu-prof --experimental-strip-types tests/arena-sim.mjs` writes a profile that Chrome's developer tools open. In the game, Settings shows the frame rate.
+
+### Online frame pacing
+
+Start a production build locally and point TEST_URL at it. Run the same command against both builds with the same window size and browser settings. Keep other demanding programs closed. For example, in PowerShell:
+
+~~~powershell
+$env:TEST_URL = 'http://127.0.0.1:4173'
+$env:SOFTWARE = '1'
+$env:DELAY = '100'
+node tests/arena-online-perf.mjs
+~~~
+
+One Arabic Chrome client holds fire. Other seats are scripted WebSocket clients jumping, firing and using abilities. All Party match options are checked, particles are set to 100 and quality is Automatic. The default cases are two and five players in Brassworks and five in The Crumbling Bastion. Each sample lasts ten seconds after warmup. Random match events and machine load can vary, so repeat the runs.
+
+SOFTWARE disables GPU acceleration in the test browser. Unset it for normal Chrome. DELAY adds milliseconds to incoming game messages after kickoff. The snapshot count measures arrivals before the artificial delay. CPU sets a Chrome slowdown factor. CASES accepts pairs such as `5:1,5:6`. WIDTH defaults to 1920. MS sets sample duration.
+
+FPS measures animation callbacks. p95 and p99 are frame intervals in milliseconds, over25 counts intervals longer than 25 ms, pixels gives the final internal width, and Chrome task and script times are milliseconds per frame. These tests do not measure monitor presentations or the latency of a public deployment.
+
+#### Online comparison against fc019cf
+
+Local server and headless Chrome, Arabic UI, 1920×1080 viewport, ten seconds per case. Values are individual runs except the CPU row, which averages two runs per version in old/new/new/old order. Treat these as measurements on one machine. Chrome's default and GPU-disabled runs had different frame-rate ceilings.
+
+| Players and map | Chrome configuration | FPS before → after | p95 interval in ms before → after |
+| --- | --- | ---: | ---: |
+| 2 Brassworks | GPU disabled, +100 ms | 37.5 → 60.0 | 33.4 → 16.8 |
+| 5 Brassworks | GPU disabled, +100 ms | 30.9 → 59.0 | 50.0 → 16.8 |
+| 5 Crumbling Bastion | GPU disabled, +100 ms | 54.5 → 58.0 | 33.3 → 16.8 |
+| 5 Brassworks | GPU disabled | 23.8 → 59.3 | 66.7 → 16.8 |
+| 5 Brassworks | Default | 96.5 → 100.0 | 10.1 → 10.1 |
+| 5 Brassworks | 6× CPU slowdown, +100 ms | 23.0 → 28.1 | 60.1 → 50.1 |
+
+The five-player software-rendered Brassworks run with added delay ended at 1120×630 internally, down from 1280×720. Frames over 25 ms fell from 273 of 310 to 9 of 591. Both versions received about 30 snapshots per second. The CPU stress case still misses the 16.7 ms frame budget.
 
 ### Measurements
 

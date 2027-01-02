@@ -131,6 +131,49 @@ function gauge(c: C, x: number, y: number, g: Gauge, p: Player | undefined, mine
     }
   }
 }
+// Most bars spend several seconds unchanged. Reuse the complete label only
+// while idle. Animated damage, shields, low-health pulses etc. stay live.
+const labelsBySlot = new Map<number, { key: string; image: HTMLCanvasElement }>()
+function indicator(c: C, x: number, y: number, g: Gauge, p: Player, mine: boolean, now: number, calm: boolean) {
+  const col = colors[p.slot]
+  const draw = (ctx: C, x: number, y: number) => {
+    if (look.bars) gauge(ctx, x, y, g, p, mine, now, calm)
+    ctx.textAlign = 'center'
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = INK
+    ctx.font = look.bars ? '700 14px "Outfit Variable",sans-serif' : '700 17px "Outfit Variable",sans-serif'
+    ctx.lineWidth = 4.5
+    const sx = look.bars ? x - W / 2 - 11 : x, sy = y + (look.bars ? 5 : 4)
+    strokeText(ctx, marks[p.slot], sx, sy)
+    ctx.fillStyle = col
+    fillText(ctx, marks[p.slot], sx, sy)
+    if (look.bars && look.values) {
+      ctx.font = '700 13px "Outfit Variable",sans-serif'
+      ctx.lineWidth = 4
+      strokeText(ctx, String(p.hp), x, y - 9)
+      ctx.fillStyle = '#ffffff'
+      fillText(ctx, String(p.hp), x, y - 9)
+    }
+  }
+  if (g.big || g.heal || g.trail > g.hp || g.hp <= balance.hp / 4 || p.chill || p.spell || p.shield || shielded(p))
+    return draw(c, x, y)
+  const key = [p.hp, mine, col, look.vision, look.bars, look.values, document.fonts.status].join(':')
+  let cached = labelsBySlot.get(p.slot)
+  if (!cached || cached.key !== key) {
+    const image = cached?.image ?? document.createElement('canvas')
+    if (!cached) {
+      image.width = 200
+      image.height = 80
+    }
+    const ctx = image.getContext('2d')!
+    ctx.setTransform(2, 0, 0, 2, 0, 0)
+    ctx.clearRect(0, 0, 100, 40)
+    draw(ctx, 58, 25)
+    cached = { key, image }
+    labelsBySlot.set(p.slot, cached)
+  }
+  c.drawImage(cached.image, x - 58, y - 25, 100, 40)
+}
 export function bars(c: C, h: Show, s: Match, players: Player[], view: number, labels: boolean, local: boolean, cross: number[] | null, calm: boolean) {
   const { cam } = h,
     l = cam.x - 640 / cam.z,
@@ -179,24 +222,7 @@ export function bars(c: C, h: Show, s: Match, players: Player[], view: number, l
     c.textAlign = 'center'
     c.lineJoin = 'round'
     c.strokeStyle = INK
-    const sign = (x: number, y: number, size: number) => {
-      c.font = '700 ' + size + 'px "Outfit Variable",sans-serif'
-      c.lineWidth = 4.5
-      strokeText(c, marks[p.slot], x, y)
-      c.fillStyle = col
-      fillText(c, marks[p.slot], x, y)
-    }
-    if (look.bars) {
-      gauge(c, x, y, g, p, mine, h.now, calm)
-      sign(x - W / 2 - 11, y + 5, 14)
-      if (look.values) {
-        c.font = '700 13px "Outfit Variable",sans-serif'
-        c.lineWidth = 4
-        strokeText(c, String(p.hp), x, y - 9)
-        c.fillStyle = '#ffffff'
-        fillText(c, String(p.hp), x, y - 9)
-      }
-    } else sign(x, y + 4, 17)
+    indicator(c, x, y, g, p, mine, h.now, calm)
     if (mine) {
       // Nobody else has this arrow.
       const q = y + (p.spell ? 14 : 10)
