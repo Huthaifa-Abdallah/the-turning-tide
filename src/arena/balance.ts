@@ -1,3 +1,4 @@
+import { LOOKS } from '../cast.ts'
 /** All simulation durations are at 60 ticks/second. Distances use the 1280 x 720 play plane. */
 export const balance = {
   hp: 150,
@@ -53,8 +54,10 @@ export const SHIELD = 0,
   SLAM = 8,
   BUBBLE = 9,
   HOOK = 10
-// What each courier brings along: Cinder, Vulcan, Sol, Ripple, Marina, Glacier. The lobby lets anyone pick another.
-export const signature = [OVER, SHIELD, PRISM, HOLE, PHANTOM, FROST]
+// What each courier brings along, by look: Cinder, Vulcan, Sol, Ripple, Marina, Glacier, Pyra, Koi, and the same for
+// every outfit. The lobby lets anyone pick another.
+const own = [OVER, SHIELD, PRISM, HOLE, PHANTOM, FROST, EMBER, HOOK]
+export const signature = Array.from({ length: LOOKS }, (_, i) => own[i % own.length])
 export const spell = {
   cool: 15 * 60,
   shield: { life: 7 * 60, keep: 0.5, deal: 0.8 }, // Half of every blow is taken away. What its owner hits for is 20% weaker.

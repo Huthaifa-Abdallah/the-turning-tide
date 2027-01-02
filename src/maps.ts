@@ -1,3 +1,4 @@
+import {OUTFITS} from './cast.ts'
 import {item,room,rock,lava,rain,lever,thorn,gate,seal,cart,plate,lift,crab,swap,mirror,timer,spring,saw,beam,shard,wind,type Point,type Obj,type Level,type Puzzle,type Arena} from './levels/builders.ts'
 import {campaign} from './levels/campaign.ts'
 import {originalRaces,additionalRaces} from './levels/races.ts'
@@ -10,12 +11,14 @@ export {W,H} from './levels/builders.ts'
 
 export const zones=['Sunken Gardens','Brass Foundry','Moonspire','The Rift','Speed trials','The Archives','Eclipse arena']
 export const tools=['Boots','Gale sash','Sky greaves','Prism ward']
-export const heroNames=[['Cinder','Vulcan','Sol'],['Ripple','Marina','Glacier']]
+// A courier's number is their place on the side + 4 × outfit, see cast.ts.
+export const heroNames=[['Cinder','Vulcan','Sol','Pyra'],['Ripple','Marina','Glacier','Koi']]
+export const heroName=(side:number,skin:number)=>heroNames[side][skin%4]
 export type Profile={name:string,skin:number}
 export function profile(i:number,v?:Partial<Profile>):Profile{
- const skin=[0,1,2].includes(v?.skin??-1)?v!.skin!:0
+ const n=v?.skin??-1,skin=Number.isInteger(n)&&n>=0&&n<4*OUTFITS?n:0
  const name=typeof v?.name==='string'?Array.from(v.name.replace(/[^\p{L}\p{N}\p{M}_ -]/gu,'').trim()).slice(0,12).join(''):''
- return {skin,name:name||heroNames[i][skin]}
+ return {skin,name:name||heroName(i,skin)}
 }
 // Keep this order stable because saves and network messages use numeric map IDs.
 export const maps=[...campaign,...originalRaces,...additionalRaces,...expeditions,...arenas,belfry]

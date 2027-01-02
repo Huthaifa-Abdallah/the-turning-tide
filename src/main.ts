@@ -1,20 +1,24 @@
-import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
+import {portrait,chips,dressed,picked,editor} from './ui/characters.ts'
 import './style.css'
 import './menu.css'
 import './home.css'
 import {paintFaces,paintCrowd} from './ui/crowd.ts'
 import './i18n/arabic.css'
+import './ui/window.css'
 import './ui/touch.css'
 import {arabic,translate,canonicalName,displayName,graphemes,nameTag} from './i18n/index.ts'
 import {initLanguage,languageSetting,wireLanguage,putText} from './i18n/dom.ts'
 import {wordmark} from './ui/wordmark.ts'
 import {decode,predictCopy} from './wire.ts'
-import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
+import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroName,heroNames,clock} from './maps.ts'
 import {JUMP,USE,DASH,WARD,DROP,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
 import {draw,type Ping} from './draw.ts'
 import {champions,champion,chapters,pages,courts,cheers,type Panel,type Say,type Who} from './lore.ts'
 import {loadArt,stage,showcase,type Stage} from './comic.ts'
-import {hero as sprite} from './heroes.ts'
+import {emblem,type Emblem} from './arena/emblems.ts'
+import {codeOf} from './cast.ts'
+import {look,paintLooks} from './ui/looks.ts'
+import {back,frame,joining,notice,section,tile} from './ui/window.ts'
 import * as quest from './quest/client.ts'
 import {setupArena} from './arena/client.ts'
 import {arenaOptions} from './arena/options.ts'
@@ -25,26 +29,10 @@ import {showTouch,hideTouch,offer,peek,type Key,type Kit} from './ui/touch.ts'
 import {enter,turnIn,pop,burst} from './ui/motion.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
-function paintLineup(now:number){
- if(!panel.open)return
- for(const canvas of panel.querySelectorAll<HTMLCanvasElement>('.lineup-sprite')){
-  if(!prefs.motion&&canvas.dataset.drawn)continue
-  const c=canvas.getContext('2d')!
-  const i=Number(canvas.dataset.side),j=Number(canvas.dataset.skin)
-  c.setTransform(1,0,0,1,0,0)
-  c.clearRect(0,0,canvas.width,canvas.height)
-  c.translate(canvas.width/2,canvas.height-10)
-  c.scale(i?-2.4:2.4,2.4)
-  sprite(c,i,j,i,prefs.motion?now/1000+j:1.3)
-  canvas.dataset.drawn='true'
- }
-}
 $('wordmark').innerHTML=wordmark
 paintFaces()
 initLanguage()
 const icons:Record<string,string>={
- compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
- flag:'M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0',
  swords:'M3 3l5 1 12 15-1 1L4 8ZM21 3l-5 1-3 4m-5 5-5 6 2 2 6-6m5-4 4-4ZM3 15l6 6m6 0 6-6',
  person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2Z',
  settings:'M3 6h4m5 0h9M3 12h11m5 0h2M3 18h5m5 0h8M12 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M19 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M13 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
@@ -64,6 +52,7 @@ const icons:Record<string,string>={
  copy:'M9 9h12v12H9zM5 15H3V3h12v2'
 }
 const icon=(name:string)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[name]+'"/></svg>'
+for(const [id,art] of [['coop','adventure'],['race','race'],['story','story'],['arena','arena']] as const)$(id).insertAdjacentHTML('afterbegin',emblem(art))
 document.querySelectorAll<HTMLElement>('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon!)))
 for(let j=0;j<42;j++){
  const spark=document.createElement('i')
@@ -114,23 +103,28 @@ restore(read('binds'))
 const pad=(n:number)=>String(n).padStart(2,'0')
 // A dialog may register one painter that the frame loop calls while it is open.
 let live:((t:number,dt:number)=>void)|null=null
-function modal(type:string,html:string,cls=''){
- const fresh=!panel.open||dialogType!==type
+function modal(type:string,html:string,cls='win small'){
+ const fresh=!panel.open||dialogType!==type,body=()=>panel.querySelector<HTMLElement>('.w-body')
+ const old=body(),at=old?.scrollTop||0,page=old?.dataset.page
  release();dialogType=type;live=null;panel.className=cls;panel.innerHTML=html
  if(!panel.open)panel.showModal()
- if(fresh)panel.scrollTop=0
- if(fresh){opened=performance.now();cue('open');if(prefs.motion&&!cls)enter([...panel.children])}
+ // A question starts on its safe answer, so a button pressed once too often does not leave the game.
+ if(fresh)panel.querySelector<HTMLElement>('.w-acts .gold:enabled')?.focus()
+ // The same page painted again stays where it was scrolled to.
+ const now=body()
+ if(now&&!fresh&&now.dataset.page===page)now.scrollTop=at
+ paintLooks(panel,performance.now(),prefs.motion)
+ if(fresh){opened=performance.now();cue('open');if(prefs.motion&&cls!=='book')enter(now?[...now.children]:[...panel.children])}
 }
 function close(){panel.close();dialogType='';live=null;release()}
 let hush=0,opened=0
 function cue(name:Parameters<typeof ui>[0]){hush=performance.now();ui(name)}
 document.addEventListener('click',e=>{
- const el=(e.target as Element).closest?.('button,label.hero,label.check,select')
+ const el=(e.target as Element).closest?.('button,label.hero,label.w-tile,select')
  if(!el||el.closest('#touch')||performance.now()-hush<80)return
- ui(el.matches('#cancel,#quit,#exit,#end,#rclose,#stay')?'back':el.matches('.gold,#pick,#go,#host')?'confirm':el.matches('.modes button,#story,label,.rtab,#sound,.face')?'toggle':'press')
+ ui(el.matches('#cancel,#quit,#exit,#end,#rclose,#stay,.w-back')?'back':el.matches('.gold,#pick,#go,#host')?'confirm':el.matches('.modes button,#story,label,.rtab,#sound,.face')?'toggle':'press')
 })
 const btn=(id:string,label:string,cls='action gold')=>'<button class="'+cls+'" id="'+id+'">'+label+'</button>'
-const cancel=btn('cancel','Back','local')
 function remember(str:string){try{if(str)sessionStorage.setItem('tide-room',str);else sessionStorage.removeItem('tide-room')}catch{}}
 function home(message=''){
  solo=false;online=false;phase='home';token=id='';seat=0;remember('')
@@ -162,14 +156,16 @@ function music(){
  song(phase==='play'||phase==='won'?level.race||level.arena?'race':level.zone%2?'forge':'cistern':modeName==='race'?'sprint':modeName==='arena'?arena?.tune()??'race':'cistern')
 }
 function options(){
- const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider">'+title+' <input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
- const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake'|'reduced',title:string)=>'<label class="check">'+title+'<input type="checkbox" id="'+key+'" '+(prefs[key]?'checked':'')+'></label>'
- modal('settings','<small>Preferences</small><h2>Settings</h2>'+languageSetting+slider('master','Master')+slider('music','Music')+slider('effects','Effects')+check('labels','Show codenames')+check('contrast','High contrast')+check('motion','Ambient motion')+check('reduced','Reduced Arena effects')+check('shake','Arena hit shake')+check('stats','Show FPS counter')+'<p>Now playing · '+songNames[playing()||'cistern']+'</p>'+btn('arenaview','Arena view…','action')+btn('binds','Controls…','action')+btn('ok','Done'))
- const screenOption=document.createElement('button')
- screenOption.id='screenOption';screenOption.className='action'
- screenOption.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen'
- screenOption.onclick=toggleScreen
- $('arenaview').before(screenOption)
+ const slider=(key:'master'|'music'|'effects',title:string)=>'<label class="slider"><b>'+title+'</b><input id="'+key+'" type="range" min="0" max="100" value="'+prefs[key]+'"><output id="'+key+'V">'+prefs[key]+'%</output></label>'
+ const check=(key:'labels'|'motion'|'contrast'|'stats'|'shake'|'reduced',title:string,tip:string,art:Emblem)=>tile(key,title,tip,art,prefs[key])
+ modal('settings',frame({title:'Settings',art:'gear',sub:'Saved on this device',back:back('ok'),tabs:settingsTabs(0),
+  body:'<div class="s-page">'+
+   section('Sound',slider('master','Master')+slider('music','Music')+slider('effects','Effects')+'<p class="s-song">Now playing · '+songNames[playing()||'cistern']+'</p>')+
+   section('Language and screen','<div class="s-screen">'+languageSetting+'<button id="screenOption" class="action">'+(document.fullscreenElement?'Exit fullscreen':'Fullscreen')+'</button></div>')+
+   section('Picture','<div class="r-tiles">'+check('labels','Show codenames','Names above the couriers','solo')+check('contrast','High contrast','Brighter edges and text','view')+check('motion','Ambient motion','Moving pictures in the menus','moments')+check('stats','Show FPS counter','Frames drawn each second','time')+'</div>')+
+   section('Arena','<div class="r-tiles">'+check('shake','Arena hit shake','The picture jolts on a hard blow','slam')+check('reduced','Reduced Arena effects','Fewer sparks and flashes','healing')+'</div>')+'</div>'}),'win')
+ $('screenOption').onclick=toggleScreen
+ settingsLinks()
  wireLanguage()
  for(const key of ['master','music','effects'] as const){
   $(key).oninput=()=>{prefs[key]=Number(($(key) as HTMLInputElement).value);$(key+'V').textContent=prefs[key]+'%';save(key,String(prefs[key]));muted=false;save('mute','false');soundUI();music()}
@@ -177,9 +173,14 @@ function options(){
  for(const key of ['labels','contrast','motion','stats','shake','reduced'] as const){
   $(key).onchange=()=>{prefs[key]=($(key) as HTMLInputElement).checked;save(key,String(prefs[key]));volume()}
  }
- $('binds').onclick=()=>rebinds(options)
- $('arenaview').onclick=()=>arenaOptions(modal,options)
  $('ok').onclick=close
+}
+// The three pages of the settings share one row of tabs.
+const settingsTabs=(at:number)=>'<nav class="w-tabs">'+([['general','General','sound'],['arenaview','Arena view','view'],['binds','Controls','controls']] as const).map(([id,label,art],i)=>'<button id="'+id+'" aria-pressed="'+(i===at)+'">'+emblem(art)+'<span>'+label+'</span></button>').join('')+'</nav>'
+function settingsLinks(){
+ $('general').onclick=options
+ $('binds').onclick=()=>rebinds(options)
+ $('arenaview').onclick=()=>{arenaOptions(modal,options,settingsTabs(1),settingsLinks)}
 }
 $('settings').onclick=options
 loadArenaView()
@@ -189,10 +190,14 @@ const also:Partial<Record<Action,string>>={attack:'Use or shoot',roll:'Dash',spe
 let listening:{p:number,a:Action,s:number}|null=null,bindsBack=()=>{},eat=-1,eatUntil=0,pointerKind='mouse'
 const slotName=(p:number,a:Action)=>actionNames[a]+' (Player '+(p+1)+')'
 const say=(text:string)=>{$('bsay').textContent=text}
-function rebinds(back:()=>void){
+function rebinds(back_:()=>void){
  const row=(a:Action)=>'<tr><th scope="row">'+actionNames[a]+(also[a]?'<i>'+also[a]+'</i>':'')+'</th>'+[0,1].map(p=>'<td><div class="bcell">'+[0,1].map(n=>'<button class="bkey" data-p="'+p+'" data-a="'+a+'" data-s="'+n+'"></button>').join('')+'</div></td>').join('')+'</tr>'
- bindsBack=back;listening=null
- modal('controls','<small>Settings</small><h2>Controls</h2><div class="bscroll"><p class="bnote">Choose a key below, then press the key or mouse button you want in its place. Alone or online, both sets work for the one player. Mouse buttons work while the pointer is on the game. Controllers and touch keep their own layout.</p><table class="btable"><thead><tr><th scope="col">Action</th><th scope="col">Player 1</th><th scope="col">Player 2 <i>(same keyboard)</i></th></tr></thead><tbody>'+actions.map(row).join('')+'</tbody></table></div><div class="bbar"><p class="bsay" id="bsay" role="status" aria-live="polite"></p><div class="bfoot" id="bfoot"></div></div>','binds')
+ bindsBack=back_;listening=null
+ modal('controls',frame({title:'Controls',art:'controls',sub:'Settings',back:back('bback'),tabs:back_===options?settingsTabs(2):'',
+  body:'<p class="bnote">Choose a key below, then press the key or mouse button you want in its place. Alone or online, both sets work for the one player. Mouse buttons work while the pointer is on the game. Controllers and touch keep their own layout.</p><table class="btable"><thead><tr><th scope="col">Action</th><th scope="col">Player 1</th><th scope="col">Player 2 <i>(same keyboard)</i></th></tr></thead><tbody>'+actions.map(row).join('')+'</tbody></table>',
+  foot:'<p class="bsay" id="bsay" role="status" aria-live="polite"></p><div class="bfoot" id="bfoot"></div>'}),'win keys')
+ if(back_===options)settingsLinks()
+ $('bback').onclick=()=>bindsBack()
  panel.querySelectorAll<HTMLButtonElement>('.bkey').forEach(b=>b.onclick=()=>{
   const p=Number(b.dataset.p),a=b.dataset.a as Action
   listening={p,a,s:Math.min(Number(b.dataset.s),bindings[p][a].length)};bindsFoot(false)
@@ -203,15 +208,15 @@ function rebinds(back:()=>void){
 }
 // The two buttons under the table. Reset asks once more before it changes anything.
 function bindsFoot(asking:boolean){
- $('bfoot').innerHTML=asking?btn('byes','Yes, reset','action')+btn('bno','Keep my keys'):btn('breset','Reset to defaults','action')+btn('bback','Back')
+ $('bfoot').innerHTML=asking?btn('byes','Yes, reset','action')+btn('bno','Keep my keys'):btn('breset','Reset to defaults','action')+btn('bdone','Done')
  if(asking){
   say('Put every key and mouse button back to its default?')
-  $('byes').onclick=()=>{resetBindings();bindsSaved();bindsFoot(false);say('Every key is back to its default.');$('bback').focus()}
+  $('byes').onclick=()=>{resetBindings();bindsSaved();bindsFoot(false);say('Every key is back to its default.');$('bdone').focus()}
   $('bno').onclick=()=>{bindsFoot(false);say('Nothing changed.');$('breset').focus()}
   $('bno').focus()
  }else{
   $('breset').onclick=()=>{listening=null;bindsFoot(true)}
-  $('bback').onclick=()=>bindsBack()
+  $('bdone').onclick=()=>bindsBack()
  }
  paintBinds()
 }
@@ -319,6 +324,11 @@ function choose(level:number){
   return '<option value="'+i+'" '+(i===level?'selected':'')+'>'+numberOf(i)+' · '+m.name+(done?' · '+tier(i,done):'')+'</option>'
  }).join('')+'</select>'
 }
+// Every map of the mode as a numbered button, next to the list, with the medal it has earned.
+const strip=(at:number)=>'<div class="lv-strip" role="group" aria-label="Choose map">'+groups[modeOf(at)].map(n=>{
+ const done=best(n)
+ return '<button data-level="'+n+'" title="'+maps[n].name+'" aria-label="'+numberOf(n)+' · '+maps[n].name+'" aria-pressed="'+(n===at)+'" class="'+(done?tier(n,done).toLowerCase():'')+'">'+numberOf(n)+'</button>'
+}).join('')+'</div>'
 function mapDetails(n:number){
  const m=maps[n],time=best(n)
  if(m.arena)return meta(n)
@@ -335,23 +345,15 @@ function meta(n:number){
  return '<div class="mapinfo"><b>'+zones[m.zone]+(m.legs?' · '+m.legs.length+' rooms':m.laps?' · '+m.laps+' laps':'')+'</b> &nbsp; · &nbsp; '+(m.gear?tools[m.gear]+(m.gear>unlocked()&&!m.race?' · Practice kit':''):'Base kit')+
  '<br>Diamond '+clock(m.par*60)+' &nbsp; · &nbsp; Gold '+clock(m.par*96)+(time?'<br>Best '+clock(time)+' · '+tier(n,time):'')+(m.race?'':(m.gear>unlocked()?'<br>Clear map '+pad((unlocked()+1)*3)+' to earn '+tools[unlocked()+1]:'<br>Gear earned · '+unlocked()+' / 3'))+'</div>'
 }
-// Animated champion previews for every open picker.
-function previews(seats:number[]){
- void loadArt()
- live=t=>{
-  for(const i of seats){
-   const cv=$('mini'+i) as HTMLCanvasElement,j=picked(i)
-   if(!prefs.motion&&cv.dataset.done===String(j)+artReady)continue
-   showcase(cv,champion(i,j).id,[i,j],t,2.1);cv.dataset.done=String(j)+artReady
-  }
- }
-}
 function editEvents(i:number,reopen:()=>void){
- document.querySelectorAll<HTMLInputElement>('input[name=skin'+i+']').forEach(input=>input.onchange=()=>{
-  const name=$('nickname'+i) as HTMLInputElement
-  $('chosen'+i).innerHTML=selected(i,Number(input.value))
-  if(heroNames[i].includes(canonicalName(name.value))||!name.value)name.value=displayName(heroNames[i][Number(input.value)])
- })
+ $('stage'+i).closest('fieldset')!.onchange=e=>{
+  const input=e.target as HTMLInputElement,name=$('nickname'+i) as HTMLInputElement
+  if(input.type!=='radio')return
+  const other=input.name==='skin'+i
+  dressed(i,other)
+  // Somebody who never chose a codename carries the champion's.
+  if(other&&(heroNames[i].includes(canonicalName(name.value))||!name.value))name.value=displayName(heroName(i,picked(i)))
+ }
  $('story'+i).onclick=()=>{
   const j=picked(i)
   document.querySelectorAll<HTMLInputElement>('.name').forEach(n=>saveHero(Number(n.id.slice(-1))))
@@ -524,8 +526,31 @@ document.querySelectorAll<HTMLButtonElement>('#cast .face').forEach((button,i)=>
 if(prefs.motion)enter([...document.querySelectorAll('#chronicle,.modes,.network>*')],.05)
 function help(){
  if(phase==='battle')return arena.help()
- if(using[0]==='touch')modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Move</b> · Put your left thumb anywhere on the left side and slide. <b>Jump</b> · Hold it for height.</p><p><b>Adventure</b> · Use pulls levers and turns shrines. Alone, Switch changes courier: park one, then move the other. Hold Use at both shrines to swap powers.</p><p><b>Same screen</b> · Each player has the arrows and buttons of one side.</p><p><b>Story</b> · Attack, Roll through danger, and press Ability when it is full. Use and Spell appear when you need them.</p><p><b>Arena</b> · Slide the right thumb to aim and fire, or tap to fire at the nearest opponent.</p><p>The button in the corner opens the menu. Turn the phone sideways for the largest picture.</p></div>'+btn('ok','Got it')),$('ok').onclick=close
- else modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold '+kbd(0,'attack')+' to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p>'+[0,1].map(i=>'<b>'+(i?'Local Water':'Online or Fire')+'</b> &nbsp; '+kbd(i,'left')+' '+kbd(i,'right')+' move · '+kbd(i,'jump')+' jump · '+kbd(i,'attack')+' use').join('<br>')+'<br>Alone or online both sets are yours. Change any key or mouse button in Settings, under Controls.</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · '+both('roll')+' to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · '+both('spell')+' to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with '+both('act',' or ')+'.</p><p>'+(owner('Mouse0')?'':'Click to ping · ')+'<kbd>R</kbd> restart · <kbd>Esc</kbd> leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier, or the ability in Story mode'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. '+both('attack')+' attacks, '+both('roll')+' rolls through danger, '+both('spell')+' casts the spell you bought, and '+both('act')+' (LB on a controller) trades with Pim and pulls levers. Every champion has an ability of their own that takes time to come back: '+both('ability')+', or RB. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('binds','Change controls…','action')+btn('ok','Got it'))
+ const card=(title:string,text:string,wide=false)=>section(title,'<div class="rules-tip">'+text+'</div>','',wide?'':'g-half')
+ const page=(body:string,foot='')=>modal('help',frame({title:'Field guide',art:'guide',body:'<div class="g-page">'+body+'</div>',foot:foot+btn('ok','Got it')}),'win')
+ if(using[0]==='touch')page(
+  card('Move and jump','<p>Put your left thumb anywhere on the left side and slide. Hold Jump for height.</p>')+
+  card('Adventure','<p>Use pulls levers and turns shrines. Alone, Switch changes courier: park one, then move the other. Hold Use at both shrines to swap powers.</p>')+
+  card('Same screen','<p>Each player has the arrows and buttons of one side.</p>')+
+  card('Story','<p>Attack, Roll through danger, and press Ability when it is full. Use and Spell appear when you need them.</p>')+
+  card('Arena','<p>Slide the right thumb to aim and fire, or tap to fire at the nearest opponent.</p>')+
+  card('Menu','<p>The button in the corner opens the menu. Turn the phone sideways for the largest picture.</p>'))
+ else{
+  const keys=(list:[string,string][])=>'<div class="g-keys">'+list.map(([k,v])=>'<div class="g-key"><span>'+k+'</span><b>'+v+'</b></div>').join('')+'</div>'
+  const f=families[0],pads=([['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier, or the ability in Story mode'],['back','Restart'],['start','Leave or resume']] as const).map(([k,v])=>[glyph((f+'_'+k) as Glyph,spoken((f+'_'+k) as Glyph)),v] as [string,string])
+  page(
+   [0,1].map(i=>card(i?'Local Water':'Online or Fire',keys([[kbd(i,'left')+' '+kbd(i,'right'),'Move'],[kbd(i,'jump'),'Jump'],[kbd(i,'attack'),'Use'],[kbd(i,'roll'),'Dash'],[kbd(i,'spell'),'Ward'],[kbd(i,'ability'),'Ability']]))).join('')+
+   card('Alone','<p>Tab switches couriers. Park one at a shrine or drum, move the other into position and hold '+kbd(0,'attack')+' to activate both.</p><p>Alone or online both sets are yours. Change any key or mouse button in Settings, under Controls.</p>')+
+   card('Puzzles','<p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p>')+
+   card('Gear',keys([[both('roll'),'Gale sash · Dash'],[kbd(0,'jump')+' '+kbd(0,'jump'),'Sky greaves · Jump again in midair'],[both('spell'),'Prism ward · Repel red hazards']]))+
+   card('Archives','<p>Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p>')+
+   card('Story mode','<p>Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase.</p><p>Every champion has an ability of their own that takes time to come back. Five hearts each. Coins are shared. Each camp is a checkpoint.</p>'+keys([[both('attack'),'Attack'],[both('roll'),'Roll through danger'],[both('spell'),'Cast the spell you bought'],[both('act'),'Trade with Pim and pull levers'],[both('ability'),'Ability']]))+
+   card('Classic arena','<p>Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with '+both('act',' or ')+'.</p><p>'+(owner('Mouse0')?'':'Click to ping · ')+'<kbd>R</kbd> restart · <kbd>Esc</kbd> leave</p><p>Online matches continue during menus.</p>')+
+   card('Controller','<p>On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p>'+keys(pads)+'<p>In menus the stick or d-pad moves, '+glyph(`${f}_a`,spoken(`${f}_a`))+' confirms and '+glyph(`${f}_b`,spoken(`${f}_b`))+' goes back.</p>',true)+
+   card('Touch','<p>On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p>')+
+   card('Chronicle','<p>Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p>'),
+   btn('binds','Change controls…','action'))
+ }
  if($('binds'))$('binds').onclick=()=>rebinds(help)
  $('ok').onclick=close
 }
@@ -536,23 +561,17 @@ $('solo').onclick=()=>storyTab?quest.openLocal(1):localSetup(true)
 function localSetup(single:boolean,level=-1){
  const last=Number(read('last2')),n=groups[modeName].includes(level)?level:groups[modeName].includes(last)?last:groups[modeName][0]
  const start=modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber'
- modal('local',`<div class="setup-shell">
-   <div class="setup-top"><button id="cancel">${icon('back')}Back</button>
-    <h2>Choose your couriers</h2><span>${icon(single?'person':'pad')}${single?'Single player':using[0]==='touch'?'Same screen':'Same keyboard'}</span></div>
-   <div class="map-strip">
-    <div class="map-select"><button id="prevMap" aria-label="Previous map">${icon('back')}</button>
-     <label><small>${modeTitles[modeName]}</small>${choose(n)}</label>
-     <button id="nextMap" aria-label="Next map">${icon('back')}</button></div>
-    <div id="meta" aria-live="polite">${mapDetails(n)}</div>
-   </div>
-   <div class="duo">${editor(0,hero(0))}${editor(1,hero(1))}</div>
-   <div class="setup-bottom"><span>${single?'<kbd>Tab</kbd> Switch couriers during play':[0,1].map(i=>kbd(i,'left')+' '+kbd(i,'right')+' '+names[i]).join(' &nbsp; ')}</span>
-    <button id="go">${start}${icon('back')}</button></div>
-  </div>`,'setup')
+ modal('local',frame({title:'Choose your couriers',art:modeName==='race'?'race':modeName==='arena'?'classic':'adventure',sub:single?'Single player':using[0]==='touch'?'Same screen':'Same keyboard',back:back('cancel'),
+  body:'<div class="l-page"><section class="lv"><div class="map-select"><button id="prevMap" aria-label="Previous map">'+icon('back')+'</button><label><small>'+modeTitles[modeName]+'</small>'+choose(n)+'</label><button id="nextMap" aria-label="Next map">'+icon('back')+'</button></div><div id="meta" aria-live="polite">'+mapDetails(n)+'</div>'+strip(n)+'</section>'+
+   '<div class="duo">'+editor(0,hero(0))+editor(1,hero(1))+'</div></div>',
+  foot:'<div class="w-sum"><span>'+(single?'<kbd>Tab</kbd> Switch couriers during play':using[0]==='touch'?'':[0,1].map(i=>kbd(i,'left')+' '+kbd(i,'right')+' '+names[i]).join(' &nbsp; '))+'</span></div><button id="go" class="action gold">'+start+'</button>'}),'win setup')
  const sel=$('level') as HTMLSelectElement
  for(const i of [0,1])editEvents(i,()=>localSetup(single,Number(sel.value)))
- previews([0,1])
- sel.onchange=()=>$('meta').innerHTML=mapDetails(Number(sel.value))
+ sel.onchange=()=>{
+  $('meta').innerHTML=mapDetails(Number(sel.value))
+  for(const b of panel.querySelectorAll<HTMLElement>('.lv-strip button'))b.setAttribute('aria-pressed',String(b.dataset.level===sel.value))
+ }
+ for(const b of panel.querySelectorAll<HTMLElement>('.lv-strip button'))b.onclick=()=>{sel.value=b.dataset.level!;sel.dispatchEvent(new Event('change'))}
  for(const [id,step] of [['prevMap',-1],['nextMap',1]] as const){
   $(id).onclick=()=>{
    sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length
@@ -606,7 +625,7 @@ $('reset').onclick=reset
 $('quit').onclick=()=>{
  if(phase==='battle'){arena.quit();return}
  if(phase==='quest'){quest.askLeave();return}
- modal('quit','<h2>Leave map?</h2><p>Your best times and gear are saved on this device.</p>'+btn('stay','Keep playing')+btn('exit','Leave game','local'))
+ modal('quit',notice('leave','Leave map?','<p>Your best times and gear are saved on this device.</p>',btn('exit','Leave game','action')+btn('stay','Keep playing')))
  $('stay').onclick=close;$('exit').onclick=()=>home()
 }
 function won(ready:boolean[]=[]){
@@ -630,10 +649,11 @@ function won(ready:boolean[]=[]){
  const speaker=m.race||m.arena?(drawn?-1:state.winner):(n+state.attempt)%2
  const voice=speaker<0?null:champion(speaker,heroes[speaker].skin)
  const quip=voice?'<p class="quip">'+portrait(speaker,heroes[speaker].skin)+'<span>“'+cheers[voice.id][(n+state.attempt+speaker)%2]+'”<b>' +nameTag(heroes[speaker].name)+'</b></span></p>':''
- const body='<small>'+m.name+'</small><h2>'+title+'</h2><div class="rank">'+(m.arena?score(state,0)+'  —  '+score(state,1):rank+' · '+clock(state.t))+'</div><p>'+(m.arena?nameTag(heroes[0].name)+' vs '+nameTag(heroes[1].name)+' · '+clock(state.t):m.race?'Winning time':(m.legs?m.legs.length+' rooms cleared':'Seals '+seals(state)+' / 2')+' &nbsp; · &nbsp; Attempts '+state.attempt)+'</p>'+quip+'<div id="reward">'+unlock+'</div>'+btn('next',message)+(!online||!seat?btn('again',m.arena||m.race?'Rematch':'Replay chamber','action'):'')+btn('end','Leave game','local')
+ const cast=drawn||(!m.race&&!m.arena)?[0,1]:[state.winner]
+ const body='<div class="v-page"><div class="v-cast">'+cast.map(i=>look(codeOf(i,heroes[i].skin),'full')).join('')+'</div><div class="v-text"><p class="v-map">'+m.name+'</p><h2>'+title+'</h2><div class="rank '+(m.arena?'':rank.toLowerCase())+'">'+(m.arena?score(state,0)+'  —  '+score(state,1):rank+' · '+clock(state.t))+'</div><p>'+(m.arena?nameTag(heroes[0].name)+' vs '+nameTag(heroes[1].name)+' · '+clock(state.t):m.race?'Winning time':(m.legs?m.legs.length+' rooms cleared':'Seals '+seals(state)+' / 2')+' &nbsp; · &nbsp; Attempts '+state.attempt)+'</p>'+quip+'<div id="reward">'+unlock+'</div></div></div><div class="w-acts">'+btn('end','Leave game','action')+(!online||!seat?btn('again',m.arena||m.race?'Rematch':'Replay chamber','action'):'')+btn('next',message)+'</div>'
  if(dialogType==='won'&&$('next')?.textContent===translate(message))return
  const reward=$('reward')?.textContent
- modal('won',body)
+ modal('won',body,'win mid')
  if(reward)$('reward').textContent=reward
  if(party&&prefs.motion){
   pop(panel.querySelector<HTMLElement>('.rank')!)
@@ -646,7 +666,8 @@ function won(ready:boolean[]=[]){
 }
 
 function join(value=''){
- modal('join','<small>Online multiplayer</small><h2>Join room</h2><p>Enter the code from your partner.</p><form id="form"><input class="field" id="code" aria-label="Room code" required autocomplete="off" placeholder="Room code" maxlength="12">'+btn('enter','Join room')+'</form>'+cancel)
+ modal('join',joining({title:'Join room',art:'join',back:'cancel',form:'form',who:[0,3],note:'Enter the code from your partner.',go:btn('enter','Join room'),
+  field:'<input class="field" id="code" aria-label="Room code" required autocomplete="off" placeholder="Room code" maxlength="12">'}),'win')
  const field=$('code') as HTMLInputElement;field.value=value;field.focus()
  $('cancel').onclick=()=>home()
  $('form').onsubmit=e=>{e.preventDefault();id=field.value.toUpperCase().replace(/[^A-Z0-9]/g,'');connect('join')}
@@ -658,13 +679,16 @@ function lobby(ready:boolean[]){
  if(dialogType==='hero'||dialogType==='book')return
  const paired=ready.length===2
  const label=ready[seat]?'Ready ✓  ·  Undo':paired?'Ready up':'Waiting for partner…'
- const players=[0,1].map(i=>'<div class="seat" style="color:'+colors[i]+'">'+portrait(i,heroes[i].skin)+nameTag(heroes[i].name)+(i===seat?' · You':'')+'<span>'+heroNames[i][heroes[i].skin]+', '+champion(i,heroes[i].skin).title+'<br>'+(ready[i]?'Ready':i<ready.length?'Connected':'Open seat')+'</span></div>').join('')
+ const players=[0,1].map(i=>'<div class="o-seat '+(ready[i]?'ready':i<ready.length?'':'open')+'" data-side="'+i+'">'+look(codeOf(i,heroes[i].skin),'full')+'<div><b>'+nameTag(heroes[i].name)+(i===seat?' · You':'')+'</b><span>'+heroName(i,heroes[i].skin)+', '+champion(i,heroes[i].skin).title+'</span><em>'+(ready[i]?'Ready':i<ready.length?'Connected':'Open seat')+'</em></div></div>').join('<i class="o-vs" aria-hidden="true"></i>')
  if(dialogType==='lobby'&&panel.dataset.players===players&&$('ready').textContent===translate(label)&&panel.dataset.level===String(state.level))return
  panel.dataset.level=String(state.level);panel.dataset.players=players
- modal('lobby','<small>Online multiplayer</small><h2>'+(maps[state.level].arena?'Private arena':maps[state.level].race?'Private race':'Private room')+'</h2><span class="code">'+id+'</span>'+(!paired?btn('copy',icon('copy')+'Copy invite link','action'):'')+'<div class="row" id="pair">'+players+'</div>'+btn('edit','Change courier','edit')+(seat?'<p>'+numberOf(state.level)+' · '+maps[state.level].name+'</p>':choose(state.level))+meta(state.level)+btn('ready',label)+btn('leave','Leave room','local'))
+ modal('lobby',frame({title:maps[state.level].arena?'Private arena':maps[state.level].race?'Private race':'Private room',art:maps[state.level].arena?'classic':maps[state.level].race?'race':'adventure',sub:'Online multiplayer',back:back('leave','Leave room'),side:'<span class="code">'+id+'</span>'+(!paired?btn('copy','Copy invite link','action'):''),
+  body:'<div class="o-page"><div class="o-pair" id="pair">'+players+'</div><section class="lv"><div class="map-select"><label><small>'+modeTitles[modeOf(state.level)]+'</small>'+(seat?'<strong>'+numberOf(state.level)+' · '+maps[state.level].name+'</strong>':choose(state.level))+'</label></div><div id="meta">'+mapDetails(state.level)+'</div></section></div>',
+  foot:btn('edit','Change courier','action')+btn('ready',label)}),'win')
  const edit=()=>{
-  modal('hero','<h2>Your courier</h2>'+editor(seat,hero(seat))+btn('saveHero','Save courier'))
-  editEvents(seat,edit);previews([seat])
+  modal('hero',frame({title:'Your courier',art:'solo',back:back('keep'),body:'<div class="l-page one">'+editor(seat,hero(seat))+'</div>',foot:btn('saveHero','Save courier')}),'win setup')
+  editEvents(seat,edit)
+  $('keep').onclick=()=>{close();lobby(ready)}
   $('saveHero').onclick=()=>{saveHero(seat);send({type:'hero',hero:heroes[seat]});close();lobby(ready)}
  }
  $('edit').onclick=edit
@@ -685,7 +709,7 @@ function send(data:Record<string,unknown>){
  if(socket?.readyState===1)socket.send(JSON.stringify({...data,epoch:lastEpoch}))
 }
 function waiting(message:string){
- modal('wait','<h2>'+message+'</h2>'+btn('leave','Leave room','local'))
+ modal('wait',notice('online',message,'',btn('leave','Leave room','action')))
  $('leave').onclick=()=>home()
 }
 function connect(type:string){
@@ -933,7 +957,7 @@ function animate(now:number){
  const delta=Math.max(0,now-lastTime)
  acc=Math.min(100,acc+delta);lastTime=now
  if(live&&panel.open)live(prefs.motion?now/1000:1.3,delta)
- paintLineup(now)
+ if(panel.open)paintLooks(panel,now,prefs.motion)
  if(!$('home').hidden)paintCrowd(now/1000,prefs.motion&&!panel.open&&!reducedMotion.matches)
  steer(now)
  if(prefs.stats){

@@ -4,6 +4,7 @@ import { duck, ready, sfx, tension, type Song } from '../audio.ts'
 import { shotOf, LASER } from './laser.ts'
 import { view as look } from './palette.ts'
 import { profile } from '../maps.ts'
+import { placeOf, sideOf } from '../cast.ts'
 import { fighter, limit, match, overtime, type Event, type Match, type Intent, type Player } from './model.ts'
 import { begin, step, reset } from './sim.ts'
 import { predict, rehearse } from './predict.ts'
@@ -12,18 +13,20 @@ import { disguise } from './interact.ts'
 import { assist, bench, practiceRules, tally, rate } from './practice.ts'
 import { AUTO, measure, resetAuto } from './quality.ts'
 import { stages } from './maps.ts'
-import { BALL, weapons } from './weapons.ts'
+import { arsenal, BALL, weapons } from './weapons.ts'
 import { unpack } from './wire.ts'
 import { paint, toWorld, type Fx } from './draw.ts'
 import { controls } from './controls.ts'
 import { control, recruit } from './bot.ts'
 import type { Body } from './rigid.ts'
 import { scores } from '../tracks.ts'
-import { lobby, results, guide, range, signs, el, key, type UI } from './lobby.ts'
+import { lobby, results, guide, range, el, key, type UI } from './lobby.ts'
 import { overlay, undress } from './thumbs.ts'
 import { toScreen } from './show.ts'
 import { using } from '../input.ts'
 import { peek } from '../ui/touch.ts'
+import { back as leaving, choice, frame as layout, joining, notice } from '../ui/window.ts'
+import { look as portrait } from '../ui/looks.ts'
 
 type Command = Intent & { n: number }
 const playing = (s: Match) => s.phase !== 'lobby' && s.phase !== 'final'
@@ -157,7 +160,7 @@ export function setupArena(ui: UI) {
       const p = get(s, data.id)!
       p.skin = data.skin
       p.kit = data.kit
-      p.name = profile(+(p.skin >= 3), { name: data.name, skin: p.skin % 3 }).name
+      p.name = profile(sideOf(p.skin), { name: data.name, skin: placeOf(p.skin) }).name
     }
     if (type === 'bot') {
       if (data.op === 'add' && s.players.length < 5) recruit(s, Math.max(...s.players.map((p) => p.id)) + 1, data.level)
@@ -425,9 +428,8 @@ export function setupArena(ui: UI) {
         token = ''
         ui.modal(
           'arena-connect',
-          '<h2>Seat expired</h2><p>Rejoin this room as a new fighter. A match in progress lets you watch until the next round.</p><button class="action gold" id="ar-fresh">Join ' +
-            code +
-            '</button><button id="ar-back">Back</button>',
+          notice('join', 'Seat expired', '<p>Rejoin this room as a new fighter. A match in progress lets you watch until the next round.</p>', '<button id="ar-back" class="action">Back</button><button class="action gold" id="ar-fresh">Join ' + code + '</button>'),
+          'win small',
         )
         el('ar-fresh').onclick = () => connect('join')
         el('ar-back').onclick = exit
@@ -457,9 +459,8 @@ export function setupArena(ui: UI) {
       input.clear()
       ui.modal(
         'arena-connect',
-        '<h2>Reconnecting…</h2><p>Room ' +
-          code +
-          ' · Your seat is held for 40 seconds after the server detects a disconnect.</p><button id="ar-retry" class="action gold">Reconnect now</button><button id="ar-stop">Back</button>',
+        notice('online', 'Reconnecting…', '<p>Room ' + code + ' · Your seat is held for 40 seconds after the server detects a disconnect.</p>', '<button id="ar-stop" class="action">Back</button><button id="ar-retry" class="action gold">Reconnect now</button>'),
+        'win small',
       )
       el('ar-retry').onclick = () => {
         if (!ws) connect('resume')
@@ -511,7 +512,8 @@ export function setupArena(ui: UI) {
     } else {
       ui.modal(
         'arena-connect',
-        '<small>ARENA</small><h2>Connecting…</h2><button id="ar-cancel" class="action">Cancel</button>',
+        notice('online', 'Connecting…', '<p>Opening your private room.</p>', '<button id="ar-cancel" class="action">Cancel</button>'),
+        'win small',
       )
       el('ar-cancel').onclick = exit
       connect(kind)
@@ -522,7 +524,17 @@ export function setupArena(ui: UI) {
     if (kind === 'join') {
       ui.modal(
         'arena-join',
-        `<small>ARENA &nbsp; / &nbsp; ONLINE</small><h2>Join your friends</h2><form id="ar-form"><input class="field" id="ar-code" aria-label="Room code" placeholder="Room code" required maxlength="10"><button class="action gold" id="ar-enter">Join arena</button></form><p>Eight characters for Last Player Standing. Classic codes have ten.</p><button id="ar-cancel">Back</button>`,
+        joining({
+          title: 'Join your friends',
+          art: 'arena',
+          back: 'ar-cancel',
+          form: 'ar-form',
+          field: '<input class="field" id="ar-code" aria-label="Room code" placeholder="Room code" required maxlength="10" autocomplete="off">',
+          go: '<button class="action gold" id="ar-enter">Join arena</button>',
+          note: 'Eight characters for Last Player Standing. Classic codes have ten.',
+          who: [0, 3],
+        }),
+        'win',
       )
       const field = el('ar-code') as HTMLInputElement
       try {
@@ -546,9 +558,19 @@ export function setupArena(ui: UI) {
       el('ar-cancel').onclick = () => ui.home()
       return
     }
+    const here = kind === 'local'
     ui.modal(
       'arena-choose',
-      `<small>ARENA &nbsp; / &nbsp; ${kind === 'local' ? 'SAME SCREEN' : 'ONLINE'}</small><h2>Choose a format</h2><button class="action gold" id="ar-create">Last player standing</button><p>${kind === 'local' ? (using[0] === 'touch' ? 'Two players · Each one has a side of the screen' : 'Two players · One mouse plus a keyboard or pad') : '2–5 players · Private room'}<br>Twelve weapons, fifteen maps, eleven abilities and bots.</p>${kind === 'local' ? '<button class="action gold" id="ar-solo">Play alone with bots</button><p>One to four computer fighters · Four skill levels and a training dummy</p><button class="action" id="ar-range">Practice range</button><p>Any weapon, any ability, any map · No rounds and no cooldowns</p>' : ''}<button class="action" id="ar-classic">Classic arena · 2 players</button><p>Laser Duel · Crown Control · Shard Rush</p><button id="ar-cancel">Back</button>`,
+      layout({
+        title: 'Choose a format',
+        art: 'arena',
+        sub: here ? 'Same screen' : 'Online',
+        back: leaving('ar-cancel'),
+        body: `<div class="f-page"><button class="f-main" id="ar-create"><i>${portrait(1)}${portrait(0, 'mid')}${portrait(3, 'mid')}${portrait(5)}</i><span><b>Last player standing</b><small>${here ? (using[0] === 'touch' ? 'Two players · Each one has a side of the screen' : 'Two players · One mouse plus a keyboard or pad') : '2–5 players · Private room'}</small></span></button>
+ <div class="f-more">${here ? choice('ar-solo', 'Play alone with bots', 'One to four computer fighters · Four skill levels and a training dummy', 'bots') + choice('ar-range', 'Practice range', 'Any weapon, any ability, any map · No rounds and no cooldowns', 'range') : ''}${choice('ar-classic', 'Classic arena · 2 players', 'Laser Duel · Crown Control · Shard Rush', 'classic')}</div>
+ <ul class="f-facts"><li><b>${arsenal - 1}</b> weapons</li><li><b>${stages.length}</b> battlegrounds</li><li><b>11</b> abilities</li><li><b>8</b> champions</li><li><b>32</b> outfits</li></ul></div>`,
+      }),
+      'win',
     )
     el('ar-create').onclick = () => start(kind)
     if (kind === 'local') {
@@ -572,12 +594,15 @@ export function setupArena(ui: UI) {
     input.clear()
     ui.modal(
       'help',
-      '<small>ARENA</small><h2>Controls</h2>' +
-        guide(local && !solo) +
-        (using[0] === 'touch' ? '<p>Tap the picture to follow another survivor.' : '<p>Tab, click or RB to follow a survivor.') +
-        ' Online matches continue during menus.</p><button id="ok" class="action gold">Got it</button>',
+      layout({
+        title: 'Field guide',
+        art: 'guide',
+        sub: (using[0] === 'touch' ? 'Tap the picture to follow another survivor.' : 'Tab, click or RB to follow a survivor.') + ' Online matches continue during menus.',
+        body: guide(local && !solo),
+        foot: '<button id="ok" class="action gold">Got it</button>',
+      }),
+      'win',
     )
-    signs(el('panel'))
     el('ok').onclick = ui.close
   }
   // What the practice range offers. Changing the map or a fighter starts the range again, the rest applies at once.
@@ -600,7 +625,8 @@ export function setupArena(ui: UI) {
     input.clear()
     ui.modal(
       'quit',
-      '<h2>Leave Arena?</h2><p>Your seat will be released.</p><button id="stay" class="action gold">Keep playing</button><button id="exit" class="action">Leave game</button>',
+      notice('leave', 'Leave Arena?', '<p>Your seat will be released.</p>', '<button id="exit" class="action">Leave game</button><button id="stay" class="action gold">Keep playing</button>'),
+      'win small',
     )
     el('exit').onclick = exit
     el('stay').onclick = ui.close

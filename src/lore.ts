@@ -1,4 +1,4 @@
-// The single home for the game's story: who the six champions are and every word of the Chronicle.
+// The single home for the game's story: who the champions are and every word of the Chronicle.
 // Text stays here as data, never painted into art, so it can be edited or translated in one place.
 import type {Pose} from './heroes.ts'
 export type Who=[seat:number,skin:number]
@@ -34,7 +34,16 @@ export const champions:Champion[][]=[[
   attire:'Gold robes with star paths sewn on the edge. A purple hat so wide it has its own weather. He says the star pinned on it fell just for him. His staff holds a sunbeam.',
   aura:'Three small suns circle him slowly. They spin faster when he is pleased with himself. That is often.',
   keepsake:'A three-word letter. He says he lost it.',
-  bonds:[['Glacier','His pen-friend through the war. They wrote the pact together.'],['Marina','The only captain he trusted with his letters.']]}
+  bonds:[['Glacier','His pen-friend through the war. They wrote the pact together.'],['Marina','The only captain he trusted with his letters.']]},
+ {id:'pyra',name:'Pyra',title:'the Phoenix Dancer',who:[0,3],role:'Lighter of the festival fires',home:'Brass Foundry · the rooftop stage',
+  motto:'If you fall, fall beautifully. Then get up.',
+  line:'She lost the same duel nine times and danced back up every time. The tenth one she won.',
+  nature:'She came to the valley after the war, when people first wanted festivals again. She practises until the lamps go out, then lights them and goes on.',
+  traits:['Graceful','Stubborn','Loud laugh'],
+  attire:'A crest of five tall feathers and a gold mask shaped like a beak. Her skirt is a row of feathers. Three long plumes trail behind her and never touch the ground when she spins.',
+  aura:'Small feathers fall around her and burn out before they land.',
+  keepsake:'Nine broken feathers, one for each duel she lost.',
+  bonds:[['Cinder','Her loudest fan. She claps in the wrong places.'],['Koi','He beat her nine times. Then he taught her why.']]}
 ],[
  {id:'ripple',name:'Ripple',title:'the Tidal Sprite',who:[1,0],role:'Carrier of the spring',home:'Sunken Gardens · the lily pools',
   motto:'I’m not hiding. I’m watching. From behind this.',
@@ -62,9 +71,18 @@ export const champions:Champion[][]=[[
   attire:'A crown of living ice that grows a new point each winter. Long pale hair like a veil. A gown with a frost edge that never melts. The snowflake at her collar was the first to fall on the night she froze the war.',
   aura:'Snow falls slowly around her in any weather. When she thinks, it falls upward.',
   keepsake:'A letter sealed with a gold star, full of terrible sums.',
-  bonds:[['Sol','The enemy who wrote to her. The one thing she did not see coming.'],['Vulcan','The general she stopped. He was the first to thank her.']]}
+  bonds:[['Sol','The enemy who wrote to her. The one thing she did not see coming.'],['Vulcan','The general she stopped. He was the first to thank her.']]},
+ {id:'koi',name:'Koi',title:'the River Angler',who:[1,3],role:'Keeper of the quiet pool',home:'Sunken Gardens · the last bridge',
+  motto:'The river is not slow. You are early.',
+  line:'He has sat by the same pool for forty years. Nothing has ever moved him from it against his will.',
+  nature:'He was fishing when the war started and fishing when it ended. Both armies walked around him. He came to the Turning because someone finally asked him politely.',
+  traits:['Patient','Dry humour','Hard to move'],
+  attire:'A wide straw hat with one patch and a float on its edge. A coat with the spots of a river carp, cut like a tail at the back. A rope belt and an old gourd.',
+  aura:'Two fish made of water swim around him. He says they are on holiday.',
+  keepsake:'The hook he has never used. He only likes sitting there.',
+  bonds:[['Pyra','A student who would not stay down. He likes that.'],['Ripple','The only one who can sit still beside him.']]}
 ]]
-export const champion=(seat:number,skin:number)=>champions[seat][skin]
+export const champion=(seat:number,skin:number)=>champions[seat][skin%4]
 const ids:Record<string,Who>={}
 for(const side of champions)for(const ch of side)ids[ch.id]=ch.who
 export const whoIs=(id:string):Who=>ids[id]
@@ -81,7 +99,9 @@ export const cheers:Record<string,string[]>={
  sol:['Just as I counted. Mostly.','You may clap. I already am.'],
  ripple:['W-we did it? We did it!','That wasn’t scary at all. Much.'],
  marina:['Smooth as a smuggler’s tide.','Not bad, cargo. Not bad at all.'],
- glacier:['I saw this ending. I still love it.','Well walked, both of you.']
+ glacier:['I saw this ending. I still love it.','Well walked, both of you.'],
+ pyra:['And now we bow!','Once more, with more fire!'],
+ koi:['Hm. Good water today.','No hurry. We were always going to arrive.']
 }
 
 // A panel is a small stage: a backdrop, some weather and props, a cast, a caption and speech.
@@ -240,6 +260,31 @@ export const chapters:Chapter[]=[
    cast:[{who:'sol',x:.24,s:2.02},{who:'glacier',x:.78,s:2.02,face:-1}],
    say:[{who:'sol',text:'Did you see this coming?',x:40,y:1,tail:-1},{who:'glacier',text:'I hoped.',x:61,y:36,tail:1}],
    text:'It took almost all the cold she had. She still tires fast. She still smiles like someone who knows the ending. Then the Rens came.'}
+ ]},
+ {id:'pyra',title:'Nine Falls',kicker:'Chapter VII',who:[0,3],panels:[
+  {id:'pyr-1',span:7,bg:'forge',at:[.35,.5,1.3],fx:['embers'],
+   cast:[{who:'pyra',x:.5,s:2.27}],
+   text:'After the war the forges were quiet at night. Pyra climbed on a roof and danced until someone lit a lamp. Soon the whole street was lit.'},
+  {id:'pyr-2',span:5,bg:'garden',at:[.4,.6,1.4],fx:['rain'],
+   cast:[{who:'pyra',x:.28,s:2.02,pose:{lean:-.3}},{who:'koi',x:.74,s:2.02,face:-1}],
+   say:[{who:'koi',text:'Again?',x:66,y:10,tail:1}],
+   text:'She asked an old man by a pool to move, so she could practise there. He said no. They fought for the spot. She lost nine times.'},
+  {id:'pyr-3',span:12,bg:'valley',at:[.62,.22,1.3],
+   cast:[{who:'koi',x:.3,s:2.02},{who:'pyra',x:.64,s:2.1,pose:leap}],
+   say:[{who:'pyra',text:'Ten!',x:72,y:8,tail:-1}],
+   text:'The tenth time she stopped pushing and moved with him, like water. He laughed and gave her half the bridge.'}
+ ]},
+ {id:'koi',title:'The Man Who Did Not Move',kicker:'Chapter VIII',who:[1,3],panels:[
+  {id:'koi-1',span:5,bg:'garden',at:[.3,.6,1.5],
+   cast:[{who:'koi',x:.5,s:2.18}],
+   text:'Koi sat down by the last bridge with a rod and no hook on the line. He liked the quiet. That was forty years ago.'},
+  {id:'koi-2',span:7,bg:'sea',at:[.5,.5,1.25],tint:'#5a0f2470',fx:['armies','clash'],
+   cast:[{who:'koi',x:.5,s:2.1}],
+   text:'The war came past him twice. Both armies shouted at him to move. In the end both of them walked around.'},
+  {id:'koi-3',span:12,bg:'garden',at:[.6,.55,1.3],
+   cast:[{who:'ripple',x:.32,s:1.85},{who:'koi',x:.62,s:2.1,face:-1}],
+   say:[{who:'ripple',text:'P-please come with us?',x:40,y:12,tail:-1}],
+   text:'Then a small sprite asked him, very quietly, to carry the spring. No one had ever said please before. He put the rod away and stood up.'}
  ]},
  {id:'finale',title:'The Climb Begins',kicker:'Epilogue',panels:[
   {id:'fin-1',span:12,bg:'valley',at:[.62,.24,1.15],tint:'#ffd98a1c',fx:['rays'],

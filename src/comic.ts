@@ -1,5 +1,5 @@
 // Paints Chronicle panels and champion showcases from the game's own sprites and backdrops.
-import {hero} from './heroes.ts'
+import {hero,type Pose} from './heroes.ts'
 import {colors} from './sim.ts'
 import {whoIs,painted,type Panel,type Who} from './lore.ts'
 type Ctx=CanvasRenderingContext2D
@@ -257,10 +257,11 @@ export function stage(cv:HTMLCanvasElement,p:Panel):Stage{
 }
 const homes:Record<string,[string,[number,number,number]]>={
  cinder:['forge',[.3,.55,1.5]],vulcan:['forge',[.72,.5,1.4]],sol:['spire',[.74,.35,1.5]],
- ripple:['garden',[.5,.6,1.6]],marina:['sea',[.75,.5,1.5]],glacier:['spire',[.3,.35,1.4]]
+ ripple:['garden',[.5,.6,1.6]],marina:['sea',[.75,.5,1.5]],glacier:['spire',[.3,.35,1.4]],
+ pyra:['forge',[.5,.4,1.3]],koi:['garden',[.25,.6,1.5]]
 }
 // A champion on a pedestal in front of their home, used by profile cards and the courier picker.
-export function showcase(cv:HTMLCanvasElement,id:string,who:Who,t:number,size:number,el=who[0]){
+export function showcase(cv:HTMLCanvasElement,id:string,who:Who,t:number,size:number,el=who[0],pose:Pose={}){
  const c=cv.getContext('2d')!,w=cv.width,h=cv.height,[bg,at]=homes[id]
  c.setTransform(1,0,0,1,0,0);c.imageSmoothingEnabled=false
  backdrop(c,bg,0,0,w,h,at)
@@ -275,7 +276,7 @@ export function showcase(cv:HTMLCanvasElement,id:string,who:Who,t:number,size:nu
  if(im?.naturalWidth){
   const tall=Math.min(h*.8,size*120),wide=tall*im.naturalWidth/im.naturalHeight
   c.imageSmoothingEnabled=true;c.drawImage(im,w/2-wide/2,y+size*3-tall+Math.sin(t*1.6)*size*.8,wide,tall)
- }else{c.save();c.translate(Math.round(w/2),Math.round(y));c.scale(size,size);hero(c,who[0],who[1],el,t,{glory:1});c.restore()}
+ }else{c.save();c.translate(Math.round(w/2),Math.round(y));c.scale(size,size);hero(c,who[0],who[1],el,t,{glory:1,...pose});c.restore()}
  const shade=c.createLinearGradient(0,h*.6,0,h)
  shade.addColorStop(0,'#03061800');shade.addColorStop(1,'#030618aa');c.fillStyle=shade;c.fillRect(0,0,w,h)
 }

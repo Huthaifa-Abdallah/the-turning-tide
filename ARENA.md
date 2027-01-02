@@ -50,7 +50,7 @@ Each player has one life per round and 150 HP. Win the most rounds. When time ru
 
 ## Abilities
 
-Everybody brings one of eleven. Each courier suggests one and the lobby lets you take any other. They share one cooldown of 15 seconds, counted from the moment of use. A press that cannot work costs nothing.
+Everybody brings one of eleven. Each champion has a signature ability and the lobby lets you take any other. They share one cooldown of 15 seconds, counted from the moment of use. A press that cannot work costs nothing.
 
 | Ability | Lasts | What it does | How to beat it |
 | --- | ---: | --- | --- |
@@ -219,13 +219,14 @@ Simulation files must not use `Math.random`, the wall clock or the screen. The s
 | `show.ts`, `impact.ts`, `light.ts`, `calls.ts`, `quality.ts` | Everything that exists only on screen |
 | `draw.ts`, `hud.ts`, `bars.ts`, `magic.ts`, `perils.ts`, `props.ts`, `scenery.ts`, `backdrops.ts`, `vistas.ts`, `figure.ts`, `gear.ts`, `rig.ts` | Drawing |
 | `aim.ts`, `thumbs.ts` | Touch: what a thumb aims at and collects, and the buttons |
+| `suits.ts`, `wear.ts`, `emblems.ts` | Outfit colours, clothes, drawn emblems |
 | `lobby.ts`, `options.ts`, `crosshair.ts`, `palette.ts` | Lobby, guide, results, settings, colours |
 
 A tick runs in this order: moving geometry and hazards, timers and throws, movement and abilities, pickups, attacks and projectiles, zones and traps, monsters, damage, end of round. The last attacker keeps credit for four seconds.
 
 ## Checks
 
-`npm test` runs 256 tests in about a minute. Then `npm run build`, `npm start` and, in a second terminal:
+`npm test` runs 261 tests in about a minute. Then `npm run build`, `npm start` and, in a second terminal:
 
 ~~~sh
 node --experimental-strip-types tests/arena-validate.ts        # Is every stage safe and reachable
@@ -237,6 +238,7 @@ node tests/arena-studio.mjs                                    # A picture of ev
 node tests/arena-screens.mjs                                   # Ten kinds of screen in two languages: PART=1/5
 node --experimental-strip-types tests/arena-maps.mjs           # Bots on all stages: MAPS AT BOTS VISION
 node tests/arena-solo.mjs                                      # Lobby, solo play and settings in two languages
+PART=1/4 node tests/windows.mjs                               # Every window on every kind of screen, a quarter at a time
 node tests/battle-browser.mjs                                  # Two browsers, mouse, controller, fullscreen
 node --experimental-strip-types tests/battle-online.mjs        # Five clients, late inputs, reconnects
 node --experimental-strip-types tests/battle-match.mjs         # A whole online match

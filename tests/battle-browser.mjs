@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
+import { choose } from './lobby.mjs'
 const root = process.env.TEST_URL || 'http://127.0.0.1:4173'
 const br = await chromium.launch({
   channel: 'chrome',
@@ -49,17 +50,16 @@ try {
   await a.click('#arena')
   await a.click('#host')
   await a.click('#ar-create')
-  await a.click('#preset1')
-  await a.waitForSelector('#ar-monsters:checked')
-  await a.selectOption('#ar-map', '1')
+  await choose(a, 'preset', 1)
+  await choose(a, 'map', 1)
   await a.waitForFunction(() => window.frame.rules.map === 1)
-  await a.selectOption('#ar-rounds', '3')
+  await choose(a, 'rounds', 3)
   await a.waitForFunction(() => window.frame.rules.rounds === 3)
   const b = await open(a.url())
   await b.click('#ar-enter')
   await b.click('#skin2-0')
   await b.waitForFunction(() => window.frame.players[1][3] === 0)
-  await a.waitForSelector('.ar-seat:nth-child(3)')
+  await a.waitForSelector('.ar-seat:nth-child(2)')
   await shot(a, 'lobby')
   await b.setViewportSize({ width: 390, height: 844 })
   assert.ok(
@@ -147,7 +147,7 @@ try {
   await a.click('#exit')
   await b.waitForSelector('#ar-lobby')
   await b.click('#ar-lobby')
-  await b.waitForSelector('#ar-map:enabled')
+  await choose(b, 'map', 2)
   await b.click('#ar-leave')
   await b.context().close()
   await a.click('#arena')

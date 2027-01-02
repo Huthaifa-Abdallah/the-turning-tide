@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { profile } from '../maps.ts'
+import { LOOKS, placeOf, sideOf } from '../cast.ts'
 import { fighter, match, rules, type Match, type Intent } from './model.ts'
 import { begin, finalists, reset, step } from './sim.ts'
 import { ghost } from './interact.ts'
@@ -159,8 +160,8 @@ wss.on('connection', (ws, req) => {
         }
         me = seat(room.next++)
         const slot = [0, 1, 2, 3, 4].find((i) => !s.players.some((p) => p.slot === i))!
-        const skin = Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6 ? msg.skin : slot
-        const p = fighter(me.id, slot, profile(+(skin >= 3), { name: msg.name, skin: skin % 3 }).name, skin)
+        const skin = Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < LOOKS ? msg.skin : slot
+        const p = fighter(me.id, slot, profile(sideOf(skin), { name: msg.name, skin: placeOf(skin) }).name, skin)
         p.kit = kitOf(msg.kit, skin)
         s.players.push(p)
         room.seats.push(me)
@@ -233,9 +234,9 @@ wss.on('connection', (ws, req) => {
         s.rules = rules(msg.rules, s.players.length)
         unready(s)
         s.epoch++
-      } else if (msg.type === 'hero' && Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < 6) {
+      } else if (msg.type === 'hero' && Number.isInteger(msg.skin) && msg.skin >= 0 && msg.skin < LOOKS) {
         p.skin = msg.skin
-        p.name = profile(+(p.skin >= 3), { name: msg.name, skin: p.skin % 3 }).name
+        p.name = profile(sideOf(p.skin), { name: msg.name, skin: placeOf(p.skin) }).name
         p.kit = kitOf(msg.kit, p.skin)
         p.ready = false
       } else if (msg.type === 'bot' && host) {

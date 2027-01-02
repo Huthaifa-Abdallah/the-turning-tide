@@ -1,215 +1,3 @@
-#panel.arena-panel {
-  --ice: #81f6e9;
-  width: min(952px, 96vw);
-  max-width: 96vw;
-  max-height: 95dvh;
-  overflow: auto;
-  padding: clamp(14px, 2vw, 30px);
-  text-align: left;
-  line-height: 1.35;
-  border: 1px solid #75cce7;
-  border-radius: 18px;
-  color: #f1f6ff;
-  background: radial-gradient(ellipse at top left, #21386796, transparent 62%),
-    linear-gradient(130deg, #0f1835f7, #070c22fa);
-  box-shadow:
-    inset 0 0 0 5px #0d1633,
-    0 25px 90px #030514b3;
-}
-#panel.arena-panel h2 {
-  font-size: clamp(23px, 3vw, 36px);
-  margin: 3px 0 0;
-}
-#panel.arena-panel small {
-  color: var(--ice);
-  font-size: 12px;
-}
-.ar-top,
-.ar-actions,
-.ar-presets,
-.ar-checks,
-.ar-hero > div,
-.ar-grid h3,
-.ar-hero label,
-.ar-seat {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.ar-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin: 16px 0;
-}
-.ar-grid > div,
-.ar-summary {
-  border: 1px solid #394b70;
-  background: #0c142dd9;
-  padding: 16px;
-  border-radius: 13px;
-  min-width: 0;
-}
-.ar-grid h3 {
-  font:
-    750 20px 'Outfit Variable',
-    sans-serif;
-  color: #ffdf9b;
-  margin: 0 0 12px;
-}
-.ar-grid h3 span,
-.ar-sub {
-  color: #bccded;
-  font-size: 14px;
-}
-.ar-seat {
-  padding: 4px 0;
-  color: var(--marker);
-  font-size: 16px;
-}
-.ar-seat .portrait {
-  width: 38px;
-  border: 1px solid;
-  border-radius: 8px;
-}
-.ar-seat strong {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.ar-seat span {
-  font-size: 14px;
-  color: #fff;
-}
-.ar-hero {
-  margin-top: 10px;
-}
-.ar-hero > div {
-  gap: 6px;
-  margin-top: 8px;
-}
-.ar-hero label {
-  font-weight: 750;
-}
-.ar-hero button {
-  flex: 1;
-  min-width: 0;
-  padding: 2px;
-  border: 2px solid transparent;
-  border-radius: 9px;
-  background: #263958;
-  overflow: hidden;
-}
-.ar-hero .portrait {
-  border-radius: 6px;
-}
-.arena-panel button[aria-pressed='true'] {
-  border-color: var(--ice);
-  box-shadow: 0 0 10px #53ffe34a;
-  background: #14415b;
-  color: white;
-}
-.arena-panel button:hover:not(:disabled) {
-  filter: brightness(1.24);
-}
-.arena-panel button:disabled {
-  opacity: 0.6;
-}
-.ar-presets > button,
-#ar-copy,
-#ar-leave,
-.ar-nick {
-  color: white;
-  font-weight: 650;
-  border-radius: 9px;
-  border: 1px solid #495b87;
-  background: #182747;
-  padding: 8px 14px;
-}
-.ar-presets > button,
-.ar-nick {
-  flex: 1;
-  min-width: 0;
-}
-.ar-select {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 14px;
-  color: #c6daf8;
-  font-size: 14px;
-}
-.ar-select label {
-  grid-column: span 2;
-  min-width: 0;
-}
-.ar-select label:nth-last-child(-n + 2),
-.ar-select label:first-child:nth-last-child(4),
-.ar-select label:nth-child(2):nth-last-child(3) {
-  grid-column: span 3;
-}
-#panel .ar-select select {
-  margin-top: 4px;
-  font-size: 15px;
-  min-height: 38px;
-  height: 38px;
-  padding: 0 7px;
-}
-#panel .ar-select select:disabled {
-  opacity: 1;
-}
-.ar-checks {
-  margin: 17px 0 10px;
-  flex-wrap: wrap;
-  font-size: 15px;
-}
-.ar-checks label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-#panel .ar-checks input {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--ice);
-}
-#ar-copy {
-  font-size: 13px;
-  color: var(--ice);
-}
-#ar-copy .code {
-  font-size: 18px;
-  margin: 0;
-  letter-spacing: 2px;
-}
-.rules-tip {
-  color: #bfd0eb;
-  font-size: 15px;
-  line-height: 1.55;
-  text-align: left;
-}
-.rules-tip b {
-  color: #ffdf9b;
-}
-.ar-actions {
-  margin-top: 16px;
-}
-#panel .ar-actions .action {
-  margin: 0;
-  width: auto;
-  flex: 1;
-}
-.ar-summary {
-  display: grid;
-  grid-template-columns: 2fr repeat(4, 1fr);
-  gap: 12px 6px;
-  margin-top: 18px;
-  text-align: center;
-  font-size: clamp(12px, 2vw, 18px);
-}
-.ar-summary strong {
-  overflow-wrap: anywhere;
-}
 body.battling #reset {
   display: none;
 }
@@ -220,139 +8,88 @@ body.battling canvas {
 body.battling.aiming canvas {
   cursor: none;
 }
-@media (max-width: 760px) {
-  .ar-grid {
-    grid-template-columns: 1fr;
-  }
-  .ar-actions {
-    flex-wrap: wrap;
-  }
-  #panel .ar-actions .action {
-    font-size: 15px;
-    padding: 0 7px;
-  }
-  .ar-grid > div {
-    padding: 10px;
-  }
-  .ar-top {
-    flex-wrap: wrap;
-  }
-  .ar-summary {
-    padding: 6px;
-  }
-}
-#panel.arena-panel .ar-checks {
-  justify-content: flex-start;
-  gap: 10px 17px;
-}
-#panel.arena-panel .ar-checks label {
-  cursor: pointer;
-}
-#panel.arena-panel .rules-tip {
-  font-size: 14px;
-}
-.ar-summary strong {
-  unicode-bidi: plaintext;
-}
-.ar-guide {
-  font-size: 15px;
-  text-align: left;
-  margin: 12px 0 4px;
-  color: #bdecff;
-}
-.ar-guide summary {
-  cursor: pointer;
-  padding: 4px 0;
-}
-.ar-guide summary:focus-visible {
-  outline: 2px solid #ffda83;
-}
-.ar-power {
-  margin: 8px 0 0;
-  font-size: 14px;
-  color: #cfe0ff;
-}
-.ar-power b {
-  color: #ffdf9b;
-  margin-right: 4px;
-}
-#panel.arena-panel h2:has(+ .ar-podium) {
-  text-align: center;
-}
+/* After the last round. */
 .ar-podium {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 10px;
-  margin: 14px 0 10px;
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  align-items: end;
+  gap: 12px;
+  width: min(820px, 100%);
+  margin: 0 auto;
 }
 .ar-step {
-  width: min(170px, 30%);
+  min-width: 0;
   text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  animation: ar-rise 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  animation: ar-rise 0.5s cubic-bezier(0.2, 1, 0.4, 1) backwards;
 }
-.ar-step .portrait {
-  width: 74px;
-  border: 3px solid var(--marker);
-  border-radius: 14px;
+.ar-step .look {
+  width: 100%;
+  height: min(18dvh, 150px);
+}
+.ar-step.s1 .look {
+  height: min(27dvh, 230px);
 }
 .ar-step strong {
+  display: block;
+  font-size: 20px;
   color: var(--marker);
   overflow-wrap: anywhere;
-  margin: 4px 0;
 }
-.ar-step span {
-  width: 100%;
-  border-radius: 10px 10px 0 0;
-  border-top: 4px solid var(--marker);
-  background: linear-gradient(#263a63, #131f3d);
-  font-weight: 750;
-  font-size: 24px;
-  padding-top: 6px;
+.ar-step > span {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  margin-top: 6px;
+  border: 3px solid #0a0e22;
+  border-radius: 14px 14px 0 0;
+  corner-shape: bevel;
+  background: var(--marker);
+  color: #0a0e22;
+  font: 900 34px/1 Grenze, serif;
+}
+.ar-step.s1 > span {
+  height: 84px;
+  font-size: 54px;
 }
 .ar-step.s1 {
   animation-delay: 0.5s;
 }
-.ar-step.s1 .portrait {
-  width: 98px;
-}
-.ar-step.s1 span {
-  height: 82px;
-  font-size: 34px;
-}
 .ar-step.s2 {
   animation-delay: 0.25s;
 }
-.ar-step.s2 span {
-  height: 58px;
+.ar-step.s3 > span {
+  height: 38px;
 }
-.ar-step.s3 span {
-  height: 42px;
+.ar-podium.crowned .s1 > span {
+  background: #ffc53d;
 }
 .ar-awards {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 14px 34px;
 }
 .ar-awards > div {
-  border: 1px solid var(--marker);
-  border-radius: 11px;
-  background: #0c142dd9;
-  padding: 7px 14px;
-  text-align: center;
-  color: var(--marker);
+  display: grid;
+  grid-template-columns: 52px auto;
+  column-gap: 12px;
+  align-items: center;
 }
-.ar-awards b,
-.ar-awards small {
-  display: block;
+.ar-awards .portrait {
+  grid-area: 1 / 1 / 4 / 2;
+  width: 52px;
+  border: 3px solid var(--marker);
+  border-radius: 10px;
 }
 .ar-awards b {
-  color: #ffdf9b;
+  grid-column: 2;
+  font-size: 17px;
+  color: #ffc53d;
+}
+.ar-awards :is(span, small) {
+  grid-column: 2;
+  color: #e4e9ff;
+  font-size: 15px;
 }
 @keyframes ar-rise {
   from {
@@ -368,253 +105,32 @@ body.still .ar-step {
     animation: none;
   }
 }
-.ar-maps {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 12px;
-}
-#panel .ar-maps button {
-  min-width: 0;
-  padding: 0;
-  line-height: 0;
-  overflow: hidden;
-  border: 2px solid #394b70;
-  border-radius: 7px;
-  background: #0b1024;
-}
-#panel .ar-maps button[aria-pressed='true'] {
-  border-color: #ffdf9b;
-  box-shadow: none;
-}
-#panel .ar-maps button:disabled {
-  opacity: 1;
-}
-.ar-maps canvas {
-  filter: brightness(1.45);
-  width: 100%;
-  aspect-ratio: 16 / 9;
-}
-.ar-about {
-  margin: 7px 0 0;
-  font-size: 14px;
-  min-height: 1.4em;
-  color: #cfe0ff;
-}
-#panel .ar-level {
-  width: auto;
-  max-width: 150px;
-  height: 32px;
-  min-height: 32px;
-  font-size: 14px;
-  padding: 0 6px;
-}
-#panel .ar-drop,
-#panel #ar-bot,
-#panel #ao-reset {
-  color: #dce8ff;
-  border: 1px solid #495b87;
-  background: #182747;
-  border-radius: 8px;
-  padding: 5px 10px;
-}
-#panel #ar-bot {
-  width: 100%;
-  margin: 6px 0 2px;
-  padding: 8px;
-  border-style: dashed;
-}
-#panel.arena-look h3 {
-  margin: 14px 0 6px;
-  font-size: 17px;
-  text-align: start;
-}
-#panel.arena-look {
-  width: min(760px, 96vw);
-  max-width: none;
-}
-#panel.arena-look .slider,
-#panel.arena-look .check {
-  min-height: 40px;
-  margin: 0;
-}
-#ao-try {
-  width: 100%;
-  border-radius: 10px;
-  display: block;
-  margin-top: 8px;
-}
-.ao-looks,
-.ao-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-.ao-looks button {
-  flex: 1;
-  color: #fff;
-  border: 1px solid #495b87;
-  background: #182747;
-  border-radius: 8px;
-  padding: 7px 10px;
-  white-space: nowrap;
-}
-.ao-looks button[aria-pressed='true'] {
-  border-color: #ffdf9b;
-  background: #3a4569;
-}
-.ao-colors {
-  margin: 8px 0;
-}
-.ao-colors button {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 3px solid #0b1024;
-  background: var(--swatch);
-}
-.ao-colors button[aria-pressed='true'] {
-  outline: 3px solid #fff;
-}
-.ao-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 22px;
-}
-@media (max-width: 620px) {
-  .ao-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Arena 4: abilities, the practice range and the table of results. */
-.ar-hero > .ar-kits {
-  display: grid;
-  grid-template-columns: repeat(11, minmax(0, 1fr));
-  gap: 4px;
-}
-#panel .ar-kits button {
-  position: relative;
-  padding: 1px;
-  line-height: 0;
-  border-radius: 8px;
-  background: #101a38;
-}
-#panel .ar-kits button.own:after {
-  content: '';
-  position: absolute;
-  right: 3px;
-  top: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #ffdf9b;
-}
-.ar-kits canvas {
-  width: 100%;
-  max-width: 44px;
-  aspect-ratio: 1;
-}
-.arena-panel h4,
-#panel h4 {
-  color: #ffdf9b;
-  font-size: 17px;
-  margin: 14px 0 6px;
-  text-align: left;
-}
-.ar-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-  gap: 6px 14px;
-  text-align: left;
-}
-.ar-list > div {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.ar-list canvas {
-  width: 34px;
-  height: 34px;
-  flex: none;
-}
-.ar-list i {
-  width: 8px;
-  height: 30px;
-  flex: none;
-  border-radius: 4px;
-  background: var(--marker);
-}
-.ar-list b {
-  display: block;
-  color: #fff;
-  font-size: 14px;
-}
-#panel .ar-list small {
-  display: block;
-  color: #bfd0eb;
-  font-size: 13px;
-  line-height: 1.3;
-  letter-spacing: 0;
-  text-transform: none;
-}
 .ar-table {
   overflow-x: auto;
-  border: 1px solid #394b70;
-  border-radius: 13px;
-  background: #0c142dd9;
-  margin-top: 8px;
 }
 .ar-stats {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 17px;
   text-align: center;
 }
-.ar-stats th,
-.ar-stats td {
-  padding: 7px 8px;
+.ar-stats :is(th, td) {
+  padding: 9px 10px;
 }
 .ar-stats thead th {
-  color: #bccded;
+  color: #b8c4ea;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 15px;
 }
 .ar-stats tbody tr {
-  border-top: 1px solid #263456;
+  border-top: 3px solid #0a0e22;
 }
 .ar-stats tbody th,
 .ar-stats thead th:first-child {
-  text-align: left;
+  text-align: start;
   font-weight: 700;
   white-space: nowrap;
 }
 .ar-stats tr.first {
-  background: #ffcf5a1c;
-}
-.ar-title {
-  text-align: center;
-  color: #ffcf5a;
-  font-weight: 750;
-  font-size: 20px;
-  margin: 4px 0 0;
-}
-#panel.arena-panel h2:has(+ .ar-title) {
-  text-align: center;
-}
-.ar-podium.crowned .s1 .portrait {
-  border-color: #ffcf5a;
-  box-shadow: 0 0 22px #ffcf5a80;
-}
-.pr-send {
-  margin-top: 14px;
-}
-#panel .pr-send > button {
-  flex: 1;
-}
-@media (max-width: 760px) {
-  .ar-hero > .ar-kits {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
+  background: #2c3a75;
 }

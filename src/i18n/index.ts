@@ -54,7 +54,7 @@ export function shortName(s: string, n: number) {
 }
 
 // A name can legitimately be "Gold" or "Fire". Never run player text through the UI catalog.
-const names = ['Cinder', 'Vulcan', 'Sol', 'Ripple', 'Marina', 'Glacier'] as const
+const names = ['Cinder', 'Vulcan', 'Sol', 'Ripple', 'Marina', 'Glacier', 'Pyra', 'Koi'] as const
 export function displayName(s: string) {
   if (!arabic) return s
   if (/^Climber [1-5]$/.test(s)) return translate(s)

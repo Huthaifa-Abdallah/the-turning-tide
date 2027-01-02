@@ -8,13 +8,14 @@ A desktop browser game for two players. Use **Adventure** for cooperative puzzle
 
 ## The couriers and the Chronicle
 
-The valley has six champions, three from the Ember Court and three from the Tide Choir. The main screen lines all six up. Point at one for a line about them, or select one to open their profile card. **Chronicle** on the main screen opens their story as a comic: a prologue about the Long Steam and the pact called the Turning, one chapter and one profile card for each champion, and an epilogue. The six portraits at the bottom right of the menu open a champion's card directly.
+The valley has eight champions, four from the Ember Court and four from the Tide Choir, and each has four outfits. An outfit changes the look only. The main screen lines all eight up. Point at one for a line about them, or select one to open their profile card. **Chronicle** on the main screen opens their story as a comic: a prologue about the Long Steam and the pact called the Turning, one chapter and one profile card for each champion, and an epilogue. The eight portraits at the bottom of the menu open a champion's card directly.
 
 | Fire · Ember Court | Water · Tide Choir |
 |---|---|
 | Cinder, the Ember Fox | Ripple, the Tidal Sprite |
 | Vulcan, the Forge Knight | Marina, the Reef Corsair |
 | Sol, the Sun Mage | Glacier, the Frost Princess |
+| Pyra, the Phoenix Dancer | Koi, the River Angler |
 
 Press Right, Space or click to reveal the next panel, Left to go back and Escape to close. A press while a caption is typing completes it. The book reopens on the page you left, and pages you have read appear at once. **Play as** on a card makes that champion your courier. **Read their story** in the courier picker opens the chosen champion's chapter and returns to the picker.
 
@@ -67,7 +68,7 @@ Choose **Story** on the main screen, then one of the four buttons.
 | Single player | One champion on this device. |
 | Same keyboard | Two champions on one keyboard, or keyboard and controllers. |
 
-Each player picks one of Cinder, Vulcan, Sol, Ripple and Marina. Glacier cannot be picked. Every champion fights up close, and none of them throws anything. They differ in speed, reach and weight, and each has one ability of their own. The ability costs nothing and comes back on a timer, shown as a dial beside the champion's hearts. Its key is Q (J for the second player, RB or LT on a controller).
+Each player picks one of Cinder, Vulcan, Sol, Ripple and Marina. Glacier cannot be picked. Pyra, Koi and the outfits are for the other modes. Every champion fights up close, and none of them throws anything. They differ in speed, reach and weight, and each has one ability of their own. The ability costs nothing and comes back on a timer, shown as a dial beside the champion's hearts. Its key is Q (J for the second player, RB or LT on a controller).
 
 | Champion | Weapon | How it fights | Ability | Ready again after |
 |---|---|---|---|---|
@@ -262,7 +263,9 @@ Stop both foreground processes with Ctrl+C. For longer hosting use one always-on
 - src/audio.ts holds the mix: music cross-fades through Howler, effects are built from code with ZzFX and menu sounds are short clips.
 - src/ui/glyphs.ts holds the key and button drawings, src/ui/touch.ts the on-screen controls and src/ui/motion.ts the menu motion and results confetti.
 - vite.config.ts makes the build installable and able to load offline. tools/ holds the scripts that rebuild the glyphs, menu sounds, portrait frame and app icons from their sources.
-- src/ui/characters.ts handles the courier selection interface. src/lore.ts holds the champions and the Chronicle text, src/heroes.ts draws the six champions and src/comic.ts paints Chronicle panels.
+- src/ui/window.ts builds every window from the same parts: a top bar, tabs, sections, cards, switches and the way on. src/ui/window.css holds their one look and the layouts for a computer, a tablet and a phone. src/ui/looks.ts paints the living pictures on the cards.
+- src/cast.ts lists the champions and outfits and the one number that stands for both on the wire. src/arena/suits.ts holds the colours, src/arena/wear.ts the clothes and src/arena/emblems.ts every drawn emblem.
+- src/ui/characters.ts handles the courier selection interface. src/lore.ts holds the champions and the Chronicle text, src/heroes.ts draws the champions and src/comic.ts paints Chronicle panels.
 - src/maps.ts registers maps in their saved ID order. src/levels/ holds reusable builders, campaign levels, races, expeditions and arenas.
 - src/sim.ts coordinates the shared deterministic simulation. src/simulation/ contains the puzzle circuit and arena rules.
 - src/draw.ts coordinates the Canvas scene. src/rendering/ contains shared drawing primitives, devices and the courier wrapper that places a champion from src/heroes.ts in the scene.
@@ -272,10 +275,11 @@ The order in src/maps.ts is part of the save and multiplayer format. Keep existi
 
 ## Source and verification
 
-- src/lore.ts holds the champions' profiles and every word and panel of the Chronicle. src/heroes.ts draws the six champions. src/comic.ts paints Chronicle panels and profile showcases from those sprites and the level backdrops. Open /tests/sheet.html on the Vite dev server (npx vite) for a check sheet of all six in both elements and every pose.
+- src/lore.ts holds the champions' profiles and every word and panel of the Chronicle. src/heroes.ts draws the champions. src/comic.ts paints Chronicle panels and profile showcases from those sprites and the level backdrops. Open /tests/sheet.html on the Vite dev server (npx vite) for a check sheet of the champions in both elements and every pose.
 - src/maps.ts contains stage geometry, device connections, heroes and time limits. src/sim.ts is shared 60 Hz simulation code. src/wire.ts encodes compact game frames. src/server.ts handles rooms, credentials and 30 Hz authoritative state snapshots. src/main.ts manages controls, saves, sound, prediction, reconciliation and interpolation. src/draw.ts renders with Canvas 2D.
 - npm test searches for movement timings along authored waypoints and replays the winning inputs for all courses. It also covers both race seats, ties, falls, collision, swap consent and gear. Arena tests cover fire, cover, wards, cooldowns, respawns, zone control, pickups and ties. The Archive routes were solved and replayed with four timing seeds (0, 337, 9517 and 65535). Tests check blade warning windows separately. These runs demonstrate solutions for the tested seeds. They cannot detect every possible softlock.
 - Run node --experimental-strip-types tests/online.mjs against the started server. Run node tests/browser.mjs with Chrome installed for the browser flow, which also reads the Chronicle with the keyboard, checks that a held key turns one step, and that the book resumes. Set TEST_URL to another test origin without a trailing slash to exercise another instance. To run the optional local timed race replay, set REPLAYS to an existing writable directory before npm test and keep it set for node --experimental-strip-types tests/online.mjs. This timing-sensitive test is intended for loopback.
+- node tests/windows.mjs opens every window on eight sizes of screen in both languages and checks that nothing is cut or out of reach.
 - This is a playtest. Long-distance latency, non-Chromium browsers and high room counts still need user testing. Browser records are casual saves. No global competitive leaderboard or cloud profiles are included.
 - See ART.md for the generated art prompts, the asset packs and track credits. The bundled font licences, the libraries' licences and the Kenney pack record are in licenses.
 - npm test also covers the controller mapping and stick deadzone. The browser test drives a virtual controller through play and menus and checks the touch controls on a phone-sized screen. tests/phone.mjs plays all modes with several fingers and checks the layout on seven phone and tablet screens in both languages. A new build can show the previous art for one load, because art is stored for offline play; reload once after changing a picture.

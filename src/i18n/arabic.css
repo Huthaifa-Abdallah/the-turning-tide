@@ -21,8 +21,6 @@
  letter-spacing:normal;color:#ffe4a6
 }
 .playing #language,.arabic-title,html[lang=ar] #wordmark>svg{display:none}
-.language-setting{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:4px 0 10px;font-weight:700}
-.language-setting select{width:auto;min-width:45%;margin:0;padding:6px 12px;font-family:'Tide Arabic','Outfit Variable',sans-serif}
 .language-setting option{font-family:inherit}
 html[lang=ar]{
  --arabic:'Tide Arabic','Outfit Variable',sans-serif;
@@ -95,27 +93,15 @@ html[lang=ar] kbd{font-family:'Outfit Variable',sans-serif}
 @media(max-height:560px) and (orientation:landscape){
  html[lang=ar] .arabic-title{font-size:min(9vw,12dvh)}
 }
-/* Keep inventory navigation and selector arrows on the reading edge. */
-html[lang=ar] #panel select:not(#level){
- background-position:left 12px center,left 19px center,center;
- padding-inline:10px 36px;
-}
-html[lang=ar] #panel .map-select select{padding-inline:8px;line-height:1.6}
-html[lang=ar] #panel .ar-select select{font-size:14px}
 html[lang=ar] .ar-grid h3 span,.key-pair{direction:ltr;unicode-bidi:isolate}
 html[lang=ar] :is(.guide,.guide .pads,.qskill,.quip,.rules-tip){text-align:right}
-html[lang=ar] .guide p{line-height:1.95;margin:12px 0;font-size:15px}
-html[lang=ar] #panel:has(.guide){width:min(760px,95vw)}
 html[lang=ar] .guide .pads{line-height:1.8}
 html[lang=ar] :is(.card blockquote,.qskill){
  border-left:0;border-right:3px solid var(--element);
  padding:4px 10px;border-radius:5px 0 0 5px;font-style:normal
 }
 html[lang=ar] #panel .pim p{font-style:normal;line-height:1.55}
-html[lang=ar] #panel .pim p:before{left:auto;right:-6px;rotate:225deg}
 html[lang=ar] #panel .purse em{display:none}
-html[lang=ar] #panel .hero input{inset-inline-start:3px}
-html[lang=ar] #panel .ar-grid h3 span{display:inline-block}
 html[lang=ar] #panel .card h3{line-height:1.27;font-size:clamp(28px,3.5cqw,52px)}
 html[lang=ar] #panel .card h3 em{font-size:.44em}
 html[lang=ar] #panel .card .facts dd{margin-bottom:7px;line-height:1.38;font-size:clamp(16px,1.36cqw,22px)}
@@ -125,42 +111,20 @@ html[lang=ar] #panel .card .action{height:44px}
 html[lang=ar] #panel .rtitle strong{line-height:1.45}
 html[lang=ar] #panel .ar-guide{line-height:1.8}
 html[lang=ar] .ar-sub{line-height:1.6}
-@media(min-width:851px){
- html[lang=ar] #meta{border-left:0;border-right:1px solid #424975;padding-left:0;padding-right:var(--gap)}
-}
-@media(max-height:800px){
- #panel:has(#languageSelect){padding-block:14px}
- #panel:has(#languageSelect) :is(.slider,.check){min-height:34px;height:clamp(34px,5.4dvh,43px);font-size:15px}
- #panel:has(#languageSelect) :is(.action,#languageSelect){min-height:41px;height:41px;margin-top:5px}
- #panel:has(#languageSelect) p{margin:6px 0}
- #panel:has(#languageSelect) h2{margin:4px auto;font-size:27px}
-}
 @media(max-height:560px) and (orientation:landscape){
  html[lang=ar] #wordmark{width:50dvh}
  html[lang=ar] .offline button{font-size:13px}
 }
 html[lang=ar] #panel :is(.qseats li,.ar-seat,.btable th,.bnote,.bsay){text-align:start}
 html[lang=ar] #panel .seat{line-height:1.55}
-html[lang=ar] #panel select#level:not(.map-select select){background-position:left 12px center,left 19px center,center;padding-inline:10px 36px}
-html[lang=ar] #panel:has(.qsum){width:min(820px,96vw)}
 html[lang=ar] #panel .qsum dl{line-height:1.6}
 html[lang=ar] #panel .qsum p{line-height:1.65}
 html[lang=ar] #panel .qsum dd{margin:0;text-align:end}
 html[lang=ar] #panel .qmap text{font-size:15px}
-@media(min-width:800px) and (max-height:830px){
- html[lang=ar] #panel:has(.qsum){padding-block:12px}
- html[lang=ar] #panel:has(.qsum)>h2{margin-block:4px;font-size:26px}
- html[lang=ar] #panel .qmap{max-height:30dvh;margin:4px auto 8px}
- html[lang=ar] #panel .qmap text{font-size:18px}
- html[lang=ar] #panel .qsum dl{line-height:1.4;gap:2px 10px}
- html[lang=ar] #panel .qsum p{font-size:15px;line-height:1.45}
- html[lang=ar] #panel:has(#qnext)>:is(#qnext,#qhome){display:inline-flex;width:46%;margin:8px 1% 0}
-}
 html[lang=ar] #panel .qhero{position:relative}
 html[lang=ar] #panel .niche canvas{max-width:100%;object-fit:contain;object-position:bottom}
 html[lang=ar] #panel .ar-power{line-height:1.7}
 html[lang=ar] #panel .ar-nick,html[lang=ar] #panel .name{padding-inline:8px}
-html[lang=ar] #panel .ar-grid select{min-width:0}
 @media(max-width:480px){
  html[lang=ar] #panel .codename{flex-wrap:wrap;gap:4px}
  html[lang=ar] #panel .codename input{width:100%}

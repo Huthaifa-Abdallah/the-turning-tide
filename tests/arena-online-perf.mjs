@@ -4,6 +4,7 @@
 import { chromium } from 'playwright-core'
 import WebSocket from 'ws'
 import assert from 'node:assert/strict'
+import { choose } from './lobby.mjs'
 const root = process.env.TEST_URL || 'http://127.0.0.1:4173'
 const br = await chromium.launch({
   channel: 'chrome',
@@ -48,9 +49,9 @@ async function run(count, map) {
   )
   try {
     await p.goto(root)
-    for (const b of ['arena', 'host', 'ar-create', 'preset1']) await p.click('#' + b)
-    await p.waitForSelector('#ar-monsters:checked')
-    await p.selectOption('#ar-map', String(map))
+    for (const b of ['arena', 'host', 'ar-create']) await p.click('#' + b)
+    await choose(p, 'preset', 1)
+    await choose(p, 'map', map)
     await p.waitForFunction((n) => window.snap?.rules.map === n, map)
     const id = p.url().split('#arena-')[1]
     for (let i = 1; i < count; i++) {
