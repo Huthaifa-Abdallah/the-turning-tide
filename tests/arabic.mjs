@@ -119,7 +119,7 @@ try {
   await a.locator('#cast button').first().click()
   await check(a, 'card')
   await click('rclose')
-  for (let i = 1; i < 6; i++) {
+  for (let i = 1; i < 8; i++) {
     await a.locator('#cast button').nth(i).click()
     await check(a, 'card-' + i, false)
     await click('tale')
@@ -209,7 +209,11 @@ try {
   await check(a, 'format')
   await click('ar-create')
   await check(a, 'lobby')
-  await a.click('.ar-guide summary')
+  for (const tab of ['ability', 'map', 'rules']) {
+    await click('tab-' + tab)
+    await check(a, 'lobby-' + tab)
+  }
+  await click('tab-guide')
   await check(a, 'rules')
   const guest = await open(a.url())
   await guest.click('#ar-enter')

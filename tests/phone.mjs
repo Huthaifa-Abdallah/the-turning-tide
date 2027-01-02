@@ -3,6 +3,7 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
+import { choose } from './lobby.mjs'
 const root = process.env.TEST_URL || 'http://127.0.0.1:4173',
   out = process.env.SHOTS,
   part = process.env.PART
@@ -84,9 +85,9 @@ async function arena() {
   await p.tap('#host')
   await p.tap('#ar-create')
   await p.waitForSelector('#ar-bot')
-  await p.selectOption('#ar-map', '0')
   await p.tap('#ar-bot')
   await p.selectOption('.ar-level', '5') // The dummy: it stands still, so the aim can be checked.
+  await choose(p, 'map', 0)
   await p.waitForFunction(() => window.frame?.rules.map === 0)
   await p.tap('#ar-ready')
   await p.waitForSelector('#ar-start:enabled')
@@ -176,8 +177,9 @@ async function pull() {
   await p.waitForSelector('#ar-bot')
   await p.tap('#ar-bot')
   await p.selectOption('.ar-level', '5')
-  await p.evaluate(() => document.querySelector(`[data-owner="${window.seat}"][data-kit="3"]`).click())
-  await p.selectOption('#ar-map', '0')
+  await p.tap('#tab-ability')
+  await p.evaluate(() => document.querySelector(`#kit${window.seat}-3`).click())
+  await choose(p, 'map', 0)
   await p.waitForFunction(() => window.frame?.rules.map === 0)
   await p.tap('#ar-ready')
   await p.waitForSelector('#ar-start:enabled')
@@ -281,7 +283,7 @@ async function layout([name, width, height, dpr, lang]) {
     if (mode === 'practice') {
       await p.tap('#menu')
       await p.tap('#tune')
-      await p.waitForSelector('#pr-gun')
+      await p.waitForSelector('#pr-gun button')
       await shot('practice-settings')
       await p.tap('#pr-ok')
     }
@@ -293,7 +295,8 @@ try {
   const jobs = []
   if (part !== 'layout') jobs.push(arena, pull, friends)
   if (part !== 'fingers') jobs.push(...screens.map((s) => () => layout(s)))
-  await Promise.all([0, 1].map(async () => {
+  // WORKERS=1 suits a computer that is short of memory.
+  await Promise.all([0, 1].slice(0, Number(process.env.WORKERS) || 2).map(async () => {
     while (jobs.length) {
       const job = jobs.shift()
       await job().catch((e) => errors.push((job.name || 'layout') + ': ' + e.message.split('\n').slice(0, 4).join(' ')))

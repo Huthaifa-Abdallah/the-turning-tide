@@ -49,7 +49,7 @@ try {
   await a.click('#saveHero')
   await b.goto(root + '/#' + id)
   await b.click('#enter')
-  await b.waitForSelector('.seat:has-text("نُور 7")')
+  await b.waitForSelector('.o-seat:has-text("نُور 7")')
   await a.waitForSelector('#ready:enabled')
   await a.selectOption('#level', '2')
   await b.waitForSelector('text=Borrowed Weather')

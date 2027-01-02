@@ -24,10 +24,10 @@ try {
   await p.setContent('<body style="margin:0"><canvas></canvas></body>')
   await p.addScriptTag({ content: bundle.outputFiles[0].text })
   await p.evaluate(() => {
-    const names = ['Cinder', 'Vulcan', 'Sol', 'Ripple', 'Marina', 'Glacier']
+    const names = ['Cinder', 'Vulcan', 'Sol', 'Ripple', 'Marina', 'Glacier', 'Pyra', 'Koi']
     // Each frame is reached by playing up to it, so blends, springs and cloth are the real ones.
     window.play = (skin, gun, frames, script) => {
-      const f = game.fighter(1, skin, names[skin], skin)
+      const f = game.fighter(1, skin, names[skin % 8], skin)
       f.x = 400
       f.y = 300
       f.ground = 0
@@ -42,6 +42,7 @@ try {
       }
       return [b, f]
     }
+    window.names = names
     window.sheet = (rows, cols, cell, zoom, get, label) => {
       const canvas = document.querySelector('canvas'),
         c = canvas.getContext('2d')
@@ -85,17 +86,20 @@ try {
     ]
   })
   const shot = (name) => p.locator('canvas').screenshot({ path: out + '/' + name + '.png' })
-  await p.evaluate(() => sheet(6, 12, 170, 1.75, (r, k) => play(r, [0, 2, 0, 1, 5, 3][r], poses[k][1], poses[k][2]), (r, k) => poses[k][0]))
+  await p.evaluate(() => sheet(8, 12, 170, 1.75, (r, k) => play(r, [0, 2, 0, 1, 5, 3, 4, 7][r], poses[k][1], poses[k][2]), (r, k) => poses[k][0]))
   await shot('poses')
+  // Every outfit, large enough to judge the faces.
+  await p.evaluate(() => sheet(4, 8, 300, 3.6, (r, k) => play(k + r * 8, [0, 4, 5, 1][r], 40, () => {}), (r, k) => names[k] + ' ' + r))
+  await shot('outfits')
   await p.evaluate(() =>
-    sheet(6, 8, 200, 1.75, (r, k) => play(r, k, 40, (f) => { f.dx = 0 }), (r, k) => game.weapons[k].name),
+    sheet(8, 8, 200, 1.75, (r, k) => play(r, k, 40, (f) => { f.dx = 0 }), (r, k) => game.weapons[k].name),
   )
   await shot('weapons')
   const swing = (gun, name) =>
     p.evaluate((gun) => {
       const w = game.weapons[gun],
         at = [w.wind - 1, w.wind + 1, w.wind + 3, w.wind + 5, w.wind + w.active - 1, w.wind + w.active + 5]
-      sheet(6, 6, 240, 1.5, (r, k) =>
+      sheet(8, 6, 240, 1.5, (r, k) =>
         play(r, gun, 20 + at[k], (f, i) => {
           const u = i - 20
           f.wind = u >= 0 && u < w.wind ? w.wind - u : 0
@@ -107,7 +111,7 @@ try {
   // The feet of a running courier must not slide: print how far a planted foot drifts in the world.
   console.log(
     await p.evaluate(() =>
-      [0, 1, 2, 3, 4, 5].map((skin) => {
+      [0, 1, 2, 3, 4, 5, 6, 7].map((skin) => {
         let worst = 0,
           last = null
         const f = game.fighter(1, 0, '', skin)
@@ -125,7 +129,7 @@ try {
         }
         return names(skin) + ' ' + worst.toFixed(2) + ' px'
         function names(s) {
-          return ['Cinder', 'Vulcan', 'Sol', 'Ripple', 'Marina', 'Glacier'][s]
+          return ['Cinder', 'Vulcan', 'Sol', 'Ripple', 'Marina', 'Glacier', 'Pyra', 'Koi'][s]
         }
       }),
     ),

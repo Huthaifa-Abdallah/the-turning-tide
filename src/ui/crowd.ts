@@ -1,30 +1,34 @@
 // The main screen's picture and the menus' portraits, both made from the champions' own sprites.
-// The picture: the Ember Court's forge on the left, the Tide Choir's flooded temple on the right, and the six champions
-// crowded in front of them, each trio stacked so the ones behind look over the shoulders of the ones in front.
+// The picture: the Ember Court's forge on the left, the Tide Choir's flooded temple on the right, and the champions
+// crowded in front of them, each side stacked so the ones behind look over the shoulders of the ones in front.
 import {hero,type Pose} from '../heroes.ts'
 import {backdrop,loadArt} from '../comic.ts'
+import {CHAMPIONS,LOOKS,OUTFITS,sideOf} from '../cast.ts'
+import {body,stand} from '../arena/rig.ts'
+import {drawStill} from '../arena/figure.ts'
+import {suitOf} from '../arena/suits.ts'
 type Ctx=CanvasRenderingContext2D
 const pi=Math.PI,rnd=(n:number)=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
 const EMBER='#ff7a3c',TIDE='#4fe0f5'
 
 // ---- portraits ----------------------------------------------------------------------------------------------
-// A sheet of six heads and shoulders, fire on the top row and water below, in the order the stylesheet expects.
-// focus is where each champion's face sits above their feet, so tall hats and crowns still fit.
-const focus=[[34,35,40],[35,36,40]]
+// One sheet with every look, champions across and outfits down. The stylesheet shows it through --faces.
 export function paintFaces(){
- const cell=144,s=4,cv=document.createElement('canvas');cv.width=cell*3;cv.height=cell*2
+ const cell=144,s=2.16,cv=document.createElement('canvas');cv.width=cell*CHAMPIONS;cv.height=cell*OUTFITS
  const c=cv.getContext('2d')!
- for(let i=0;i<2;i++)for(let j=0;j<3;j++){
-  const x=j*cell,y=i*cell
+ for(let code=0;code<LOOKS;code++){
+  const x=code%CHAMPIONS*cell,y=Math.floor(code/CHAMPIONS)*cell,suit=suitOf(code),side=sideOf(code)
   c.save();c.beginPath();c.rect(x,y,cell,cell);c.clip()
-  const g=c.createRadialGradient(x+cell/2,y+cell*.62,4,x+cell/2,y+cell*.55,cell*.8)
-  g.addColorStop(0,i?'#1c6f9a':'#a8401c');g.addColorStop(.6,i?'#0b2a4a':'#3d1410');g.addColorStop(1,'#07080f')
-  c.fillStyle=g;c.fillRect(x,y,cell,cell)
-  c.translate(x+cell/2,y+cell/2+focus[i][j]*s);c.scale(i?-s:s,s)
-  hero(c,i,j,i,1.3)
+  // A flat disc behind the head, in the outfit's own dark colour.
+  c.fillStyle=side?'#0e2c4f':'#46161f';c.fillRect(x,y,cell,cell)
+  c.globalAlpha=.9;c.fillStyle=suit.shade;c.beginPath();c.arc(x+cell/2,y+cell*.56,cell*.44,0,2*pi);c.fill()
+  c.globalAlpha=.35;c.fillStyle=suit.light;c.beginPath();c.arc(x+cell/2,y+cell*.56,cell*.36,0,2*pi);c.fill()
+  c.globalAlpha=1
+  c.translate(x+cell/2-4,y+cell/2+43*s);c.scale(s,s)
+  const b=body({id:0,skin:code,x:0,y:0,angle:0});stand(b,{state:'idle',t:1.3});drawStill(c,b)
   c.restore()
  }
- document.getElementById('cast')!.style.setProperty('--faces','url('+cv.toDataURL()+')')
+ document.documentElement.style.setProperty('--faces','url('+cv.toDataURL('image/webp',.92)+')')
 }
 
 // ---- the crowd ----------------------------------------------------------------------------------------------
@@ -35,10 +39,11 @@ let cv:HTMLCanvasElement|null=null,back:HTMLCanvasElement|null=null,bufs:HTMLCan
 function layout(w:number,h:number):{spots:Spot[],ground:number,unit:number}{
  const tall=w/h<1.2
  if(tall){
-  // A phone held upright: the picture is a band under the title, and all six share one pile across it.
+  // A phone held upright: the picture is a band under the title, and everybody shares one pile across it.
   const ground=w*(w<=600?.57:.52),unit=w/118
   const at=(seat:number,skin:number,x:number,y:number,s:number,depth:number,pose:Pose={}):Spot=>({seat,skin,x:w*x,y:ground-w*y,s:unit*s,depth,pose,bob:seat*3+skin})
   return {ground,unit,spots:[
+   at(0,3,.09,.235,.42,2),at(1,3,.91,.235,.42,2),
    at(0,2,.29,.21,.45,2),at(1,2,.71,.21,.45,2),
    at(0,1,.13,.07,.5,1,{lean:-.05}),at(1,1,.87,.07,.5,1,{lean:-.05}),
    at(0,0,.38,0,.58,0,{lean:.07}),at(1,0,.62,0,.58,0,{lean:.07})]}
@@ -47,6 +52,7 @@ function layout(w:number,h:number):{spots:Spot[],ground:number,unit:number}{
  const ground=Math.min(h*.985,h/2+w*.275),unit=Math.min(h/112,w/170)
  const at=(seat:number,skin:number,x:number,y:number,s:number,depth:number,pose:Pose={}):Spot=>({seat,skin,x:seat?w-w*x:w*x,y:ground-unit*y,s:unit*s,depth,pose,bob:seat*3+skin})
  return {ground,unit,spots:[0,1].flatMap(seat=>[
+  at(seat,3,.045,47,.56,2),
   at(seat,2,.245,41,.58,2),
   at(seat,1,.105,21,.68,1,{lean:-.03}),
   at(seat,0,.195,-3,.8,0,{lean:.05})])}
@@ -104,19 +110,19 @@ export function paintCrowd(t:number,moving:boolean){
  // The champions, back row first. Each is drawn on its own sheet so the ones further back can be dimmed whole.
  const order=spots.map((_,k)=>k).sort((a,b)=>spots[b].depth-spots[a].depth)
  for(const k of order){
-  // Keep the sprite sheet small and scale the pixel art on the final blit.
+  // Each champion gets a sheet of their own at a fixed size, scaled when it goes on the picture.
   const p=spots[k],s=3,bw=120*s,bh=126*s
   const o=bufs[k]??=document.createElement('canvas')
   if(o.width!==bw||o.height!==bh){o.width=bw;o.height=bh}
   const oc=o.getContext('2d')!
-  oc.setTransform(1,0,0,1,0,0);oc.clearRect(0,0,bw,bh);oc.imageSmoothingEnabled=false
+  oc.setTransform(1,0,0,1,0,0);oc.clearRect(0,0,bw,bh)
   oc.translate(Math.round(bw/2),bh-Math.round(22*s));oc.scale(p.seat?-s:s,s)
   hero(oc,p.seat,p.skin,p.seat,t+p.bob*1.7,p.pose)
   if(p.depth){oc.setTransform(1,0,0,1,0,0);oc.globalCompositeOperation='source-atop';oc.fillStyle=p.depth>1?'#06070d70':'#06070d3d';oc.fillRect(0,0,bw,bh);oc.globalCompositeOperation='source-over'}
   const lift=moving?Math.sin(t*1.5+p.bob*2.1)*unit*.9:0
   // A soft dark shape behind the body lifts each champion off whoever stands behind.
   glow(c,p.x,p.y-p.s*30+lift,p.s*46,'#06070d8c')
-  c.imageSmoothingEnabled=false
+  c.imageSmoothingEnabled=true
   c.drawImage(o,p.x-60*p.s,p.y+lift-104*p.s,120*p.s,126*p.s)
  }
  // Mist at their feet, so the pile sinks into the dark instead of ending on a line.

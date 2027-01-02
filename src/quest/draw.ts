@@ -2,7 +2,7 @@ import {fill,stroke,measure,banner} from '../i18n/canvas.ts'
 import {arabic,translate,displayName,literal,shortName} from '../i18n/index.ts'
 // Paints a Story stage: backdrop, road, things on it, foes, champions, shots and the heads-up display.
 // Champions use the game's own sprites. Foes, the trader and the props are drawn here in code.
-import {hero} from '../heroes.ts'
+import {hero,staff} from '../heroes.ts'
 import {stages,heroWho,heroTint,heroName,kits,skills,spellName,foeName} from './story.ts'
 import {world,radius,threat,open as isOpen,bladeAt,dropY,CRUMBLE,DOME,HEARTS,STAGES,type S,type Foe,type Shot} from './sim.ts'
 import {TRAITOR,CAPTAIN,KING,BRUTE,HOWL,BEG,GNASH,BLOOM,IMP,WISP,REN,WARDEN,CRATE,JET,build,under,moverX,moverY,targetY,batX} from './world.ts'
@@ -116,7 +116,8 @@ function weapon(c:Ctx,kind:number,a:number,t:number,col:string){
   c.fillStyle=INK;c.fillRect(27,-15,22,30);c.fillStyle='#8a94a8';c.fillRect(29,-13,18,26);c.fillStyle='#dfe6f2';c.fillRect(29,-13,18,5);c.fillStyle=col;c.fillRect(35,-4,6,8)
   c.restore()
  }else if(kind===2){
-  // Sun staff: the champion already carries it. The blow is a flare at its head.
+  // Sun staff: brought down in front of him, with a flare at its head.
+  staff(c,15,-22,a?-.35+Math.min(1,a*1.7)*1.5:.06+Math.sin(t*2)*.03)
   if(a){glow(c,30+hit*26,-40,30+hit*30,'#ffe27acc');c.fillStyle='#fff6c8';c.fillRect(26+hit*26-hit*4,-44-hit*4,8+hit*8,8+hit*8)}
  }else if(kind===3){
   // Tide wand: a flick of the wrist with a drop of water at the tip.
@@ -134,6 +135,11 @@ function weapon(c:Ctx,kind:number,a:number,t:number,col:string){
   c.fillStyle='#dfe9ff';c.beginPath();c.moveTo(12,-2.5);c.quadraticCurveTo(29,-5.5,38,-1);c.quadraticCurveTo(29,3.5,12,2.5);c.fill()
   c.restore()
  }
+}
+// Where the near hand is while a blow goes from 0 to 1. It has to match weapon above.
+function grip(kind:number,a:number):[number,number]{
+ const hit=Math.sin(Math.min(1,a)*pi)
+ return kind===0?[12+hit*14,-24]:kind===1?[8,-33]:kind===2?[15,-22]:kind===3?[13,-26]:[10,-32]
 }
 // Remembered from the last frame for each player, to catch a landing and to space out puffs of dust.
 const wasUp:boolean[]=[],landed:number[]=[],dusted:number[]=[],hearts:number[]=[],struck:number[]=[],fell:number[]=[],weight:number[]=[]
@@ -678,9 +684,10 @@ export function drawQuest(c:Ctx,s:S,v:View,now:number){
   if(flinch>.7)c.filter='brightness(2.4) saturate(.4)'
   hero(c,heroWho[p.h][0],heroWho[p.h][1],heroWho[p.h][0],t+i,{dx:running||dashing?1:0,ground:p.g,v:dashing?0:p.vy,
    lean:(dashing?.5:0)+strike*(heavy?.36:.2)-flinch*.42-bounce*.3,push:strike*(heavy?13:7)-flinch*6-bounce*7,spin:rolling?(1-p.roll/14)*6.283:0,
-   sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.1)})
+   sx:(1+squash*.16)*(rolling?.86:1),sy:(1-squash*.2)*(rolling?.86:1)*(1-flinch*.1),
+   mood:flinch>.2?'hurt':p.sw>0||dashing?'fierce':p.hp<2?'worried':undefined,
+   ...(rolling?{}:{hand:grip(kits[p.h].kind,blow),tool:()=>weapon(c,kits[p.h].kind,blow,t+i,col)})})
   c.filter='none'
-  if(!rolling)weapon(c,kits[p.h].kind,blow,t+i,col)
   c.restore()
   if(p.sw>0){
    const kit=kits[p.h],a=(1-p.sw/10)*2.2-1.1,heavy=kit.kind===1

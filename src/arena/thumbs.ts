@@ -3,7 +3,7 @@ import { putText } from '../i18n/dom.ts'
 import { grip, hideTouch, offer, showTouch, thumb, type Key, type Kit } from '../ui/touch.ts'
 import { aimed, within } from './aim.ts'
 import { spell } from './balance.ts'
-import { sign } from './gear.ts'
+import { powers, stampEmblem } from './emblems.ts'
 import { ABILITY, colors, DASH, DROP, FALLBACK, FIRE, JUMP, RELOAD, TAKE, type Match, type Player } from './model.ts'
 import { abilities } from './power.ts'
 import { RAIL, weapons } from './weapons.ts'
@@ -43,8 +43,8 @@ export function overlay(s: Match, mine: Player[]) {
       const face = document.createElement('canvas'),
         c = face.getContext('2d')!
       face.width = face.height = 72
-      c.setTransform(2, 0, 0, 2, 36, 36)
-      sign(c, p.kit, abilities[p.kit].color)
+      c.setTransform(1, 0, 0, 1, 36, 36)
+      stampEmblem(c, powers[p.kit], 72)
       b.prepend(face)
       b.title = abilities[p.kit].name
       b.style.setProperty('--power', abilities[p.kit].color)

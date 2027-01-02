@@ -6,6 +6,7 @@ import { grips } from './gear.ts'
 import { HOOK, SLAM } from './balance.ts'
 import { charged } from './interact.ts'
 import { MINI } from './weapons.ts'
+import { champOf, OUTFITS } from '../cast.ts'
 
 // The jointed couriers, without any drawing. Everything here is worked out in the browser from the player state that is
 // already on the wire, so nothing in this file can change a match. Coordinates have the feet at 0,0 and face +x.
@@ -37,7 +38,7 @@ const build = (v: Partial<Build>): Build => ({
   float: 0,
   ...v,
 })
-export const builds: Build[] = [
+const everyone: Build[] = [
   // Cinder is quick and springy.
   build({ stride: 68, lift: 10, bounce: 3, lean: 0.26, soft: 1.15 }),
   // Vulcan is heavy. Short steps, little lift, deep landings.
@@ -50,7 +51,13 @@ export const builds: Build[] = [
   build({ leg: 15, stride: 84, lift: 10, bounce: 1.8, lean: 0.17, soft: 0.85, spring: 640 }),
   // Glacier glides.
   build({ leg: 13, stride: 96, lift: 3, bounce: 0.5, lean: 0.1, soft: 0.6, robe: true, float: 1 }),
+  // Pyra leaps from step to step.
+  build({ leg: 15, chest: 12, stride: 82, lift: 12, bounce: 3.2, lean: 0.22, soft: 1.2, spring: 560 }),
+  // Koi never hurries.
+  build({ leg: 13, stride: 70, lift: 7, bounce: 2, lean: 0.1, soft: 1.25, spring: 360 }),
 ]
+// By look, so an outfit never changes how somebody moves.
+export const builds: Build[] = Array.from({ length: everyone.length * OUTFITS }, (_, i) => everyone[champOf(i)])
 export const HX = 0,
   HY = 1,
   LEAN = 2,
@@ -74,6 +81,7 @@ export type State = 'idle' | 'start' | 'run' | 'back' | 'stop' | 'rise' | 'apex'
 export type Body = {
   id: number
   skin: number
+  dye?: number // 1 or 2 while somebody carries the other element: see suitOf.
   x: number
   y: number
   face: number
@@ -137,7 +145,9 @@ const wardrobe = (skin: number): Cloth[] =>
     () => [cloth('head', -1, -13, 5, 4.6, Math.PI * 1.45, -0.42, 190, 40), cloth('neck', -5, 2, 3, 5, Math.PI * 0.66, 0, 50, 280)],
     () => [cloth('hip', -5, -4, 4, 6.4, Math.PI * 0.66, 0, 60, 360), cloth('hip', -1, -3, 4, 5.8, Math.PI * 0.6, 0, 60, 360), cloth('head', -14, -8, 3, 4.4, Math.PI * 0.55, 0, 30, 380)],
     () => [cloth('head', -11, 0, 6, 5.6, Math.PI * 0.6, -0.02, 44, 260), cloth('head', -8, 5, 5, 5.2, Math.PI * 0.56, -0.02, 44, 260), cloth('neck', -4, 2, 5, 6, Math.PI * 0.68, 0, 26, 160)],
-  ][skin]()
+    () => [cloth('hip', -5, -2, 6, 5.4, Math.PI * 0.8, 0.06, 60, 200), cloth('hip', -5, -1, 5, 5.2, Math.PI * 0.68, 0.06, 60, 230), cloth('hip', -4, 0, 5, 4.6, Math.PI * 0.94, 0.04, 60, 170)],
+    () => [cloth('hip', -6, -4, 4, 5.4, Math.PI * 0.76, 0.1, 80, 260)],
+  ][champOf(skin)]()
 const spring = (): Spring => ({ x: 0, v: 0 })
 export function body(p: Pick<Player, 'id' | 'skin' | 'x' | 'y' | 'angle'>): Body {
   const b: Body = {
@@ -535,6 +545,41 @@ function settle(b: Body) {
         const a = s.dir + s.curl * i
         px += Math.cos(a) * s.seg * b.face
         py += Math.sin(a) * s.seg
+      }
+      Object.assign(q, { x: px, y: py, vx: 0, vy: 0 })
+    })
+  }
+}
+// A figure without a history, for pictures and for the modes that only know where somebody stands. Everything follows from
+// the time and the motion, so the same call always gives the same figure.
+export type Stance = { state: State; t: number; flow?: number; lift?: number; hand?: [number, number]; mood?: Mood; lean?: number }
+export function stand(b: Body, v: Stance) {
+  const { t, flow = 0, lift = 0 } = v
+  b.t = t
+  b.state = v.state
+  b.phase = t * 3.3
+  b.mood = v.mood ?? 'open'
+  b.blink = (t + b.id * 0.7) % 3.3 > 3.18 ? -0.05 : 1
+  b.tilt.x = v.lean ?? 0
+  target(b, v.state, b.pose, { v: 0, back: false, up: 1 })
+  const swing = v.state === 'run' ? Math.sin(b.phase * Math.PI * 2) : 0
+  const hang = place(b, 'neck', -4.5, 3.2)
+  b.gun.x = v.hand ? v.hand[0] : hang[0] - 2 + swing * 9
+  b.gun.y = v.hand ? v.hand[1] : hang[1] + (v.state === 'rise' || v.state === 'fall' ? 3 : 11) - Math.abs(swing) * 3
+  b.gun.a = 0
+  for (const s of b.cloth) {
+    const [x, y] = place(b, s.at, s.x, s.y)
+    let px = b.x + x * b.face,
+      py = b.y + y
+    s.pts.forEach((q, i) => {
+      if (i) {
+        // Running air pushes the cloth back, falling air pushes it up.
+        const a = s.dir + s.curl * i + Math.sin(t * (flow ? 11 : 2.6) - i * 0.9 + s.x) * (0.1 + flow * 0.12),
+          ax = Math.cos(a) - flow * 1.5,
+          ay = Math.sin(a) - lift * 1.6,
+          d = Math.hypot(ax, ay) || 1
+        px += (ax / d) * s.seg * b.face
+        py += (ay / d) * s.seg
       }
       Object.assign(q, { x: px, y: py, vx: 0, vy: 0 })
     })

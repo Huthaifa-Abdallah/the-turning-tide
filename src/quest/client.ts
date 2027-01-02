@@ -6,7 +6,11 @@ import {drawQuest,loadQuestArt,heightOf,type View} from './draw.ts'
 import {add,spray,step,weather,room as space} from './fx.ts'
 import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,skills,spellName,speaker,lastWords,farewell,bellLines,pimHello,foeTips,causes,type Line} from './story.ts'
 import {sfx,song,type Sfx} from '../audio.ts'
-import {portrait,stagePortrait} from '../ui/characters.ts'
+import {portrait} from '../ui/characters.ts'
+import {greet,look} from '../ui/looks.ts'
+import {back,frame as layout,joining,notice,section} from '../ui/window.ts'
+import {emblem,type Emblem} from '../arena/emblems.ts'
+import {codeOf} from '../cast.ts'
 import {openStall} from './shop.ts'
 import {peek} from '../ui/touch.ts'
 export type Shell={
@@ -34,12 +38,14 @@ export const active=()=>!!run||!!socket
 const cue=(name:string)=>sfx(name as Sfx)
 
 // ---- choosing champions -------------------------------------------------------------------------------------
+const figures=heroWho.map(([side,skin])=>codeOf(side,skin)),gifts:Emblem[]=['ember','slam','shield','frost','hook']
 const faces=(row:number,chosen:number,taken:number[])=>'<div class="qpick">'+heroName.map((name,h)=>
- '<button class="qhero" data-row="'+row+'" data-h="'+h+'" aria-pressed="'+(chosen===h)+'" '+(taken.includes(h)&&chosen!==h?'disabled':'')+' title="'+skills[h].name+': '+skills[h].text+'" style="--element:'+heroTint[h]+'">'+stagePortrait(...heroWho[h])+'<b>'+name+'</b><i>'+kits[h].weapon+'</i><i class="qsk">'+skills[h].name+'</i></button>').join('')+
- '<button class="qhero lost" disabled style="--element:#9fb4cc">'+portrait(1,2)+'<b>Glacier</b><i>Taken by the Rens</i></button></div>'
-const pitch='<p class="qlead">The Rens have taken Princess Glacier up Mount Hollowhorn. Climb eight stages, each with its own trial, and bring her home.</p>'
-// What a chosen champion brings besides the weapon: the ability that is theirs alone.
-const gift=(h:number)=>'<p class="qskill" style="--element:'+skills[h].col+'"><b>'+skills[h].name+'</b> '+skills[h].text+' Ready again after '+Math.round(skills[h].cd/60)+' seconds.</p>'
+ '<button class="qhero c-card" data-side="'+heroWho[h][0]+'" data-row="'+row+'" data-h="'+h+'" aria-pressed="'+(chosen===h)+'" '+(taken.includes(h)&&chosen!==h?'disabled':'')+'>'+look(figures[h])+'<span>'+name+'</span><i>'+kits[h].weapon+'</i></button>').join('')+
+ '<button class="qhero c-card lost" disabled>'+look(codeOf(1,2))+'<span>Glacier</span><i>Taken by the Rens</i></button></div>'
+// The chosen champion on a stage, with the weapon and the ability that are theirs alone.
+const sheet=(h:number,who='')=>'<div class="q-sheet" data-side="'+heroWho[h][0]+'"><div class="c-stage">'+(who?'<p class="q-seat">'+who+'</p>':'')+look(figures[h],'full')+'<div class="c-who"><b>'+heroName[h]+'</b></div></div>'+
+ '<ul class="q-gear"><li>'+emblem('weapons')+'<span><b>'+kits[h].weapon+'</b><small>'+kits[h].hint+'</small></span></li><li>'+emblem(gifts[h])+'<span><b>'+skills[h].name+'</b><small>'+skills[h].text+' Ready again after '+Math.round(skills[h].cd/60)+' seconds.</small></span></li></ul></div>'
+const pitch='The Rens have taken Princess Glacier up Mount Hollowhorn. Climb eight stages, each with its own trial, and bring her home.'
 export function openLocal(players:number){
  const picks=[Number(shell.read('qpick0')??0)%5,Number(shell.read('qpick1')??3)%5].slice(0,players)
  if(players>1&&picks[0]===picks[1])picks[1]=(picks[0]+1)%5
@@ -47,11 +53,11 @@ export function openLocal(players:number){
  // For testing a stage on its own: add ?stage=7 to the address to start a new climb there.
  const asked=Number(new URLSearchParams(location.search).get('stage')),first=asked>=1&&asked<=STAGES?asked-1:0
  const paint=()=>{
-  shell.modal('qlocal','<small>Story mode · '+(players>1?'Same keyboard':'Single player')+'</small><h2>The Road to Hollowhorn</h2>'+pitch+
-   picks.map((h,i)=>'<h3 class="qwho" style="color:'+heroTint[h]+'">'+(players>1?'Player '+(i+1)+' · ':'')+heroName[h]+' <em>'+kits[h].hint+'</em></h3>'+gift(h)+faces(i,h,picks)).join('')+
-   '<p class="qnote">Five hearts each. Coins are shared. Everyone can jump a second time in the air. '+(players<5?'One champion you leave behind will cross your path.':'')+'</p>'+
-   shell.btn('qgo','Begin the climb')+(saved&&saved.lv>0?shell.btn('qresume','Continue from stage '+(saved.lv+1)+' · '+stages[saved.lv].name,'action'):'')+shell.btn('qcancel','Cancel','local'),'wide')
-  document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>{picks[Number(b.dataset.row)]=Number(b.dataset.h);paint()})
+  shell.modal('qlocal',layout({title:'The Road to Hollowhorn',art:'story',sub:'Story mode · '+(players>1?'Same keyboard':'Single player'),back:back('qcancel'),
+   body:'<div class="q-page"><p class="qlead">'+pitch+'</p><div class="q-sides'+(players>1?' two':'')+'">'+picks.map((h,i)=>'<div class="q-side">'+sheet(h,players>1?'Player '+(i+1):'')+section('Champion',faces(i,h,picks))+'</div>').join('')+'</div>'+
+    '<p class="qnote">Five hearts each. Coins are shared. Everyone can jump a second time in the air. One champion you leave behind will cross your path.</p></div>',
+   foot:(saved&&saved.lv>0?shell.btn('qresume','Continue from stage '+(saved.lv+1)+' · '+stages[saved.lv].name,'action'):'')+shell.btn('qgo','Begin the climb')}),'win')
+  document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>{const h=Number(b.dataset.h);picks[Number(b.dataset.row)]=h;greet(figures[h]);paint()})
   $('qcancel').onclick=()=>shell.home()
   $('qgo').onclick=()=>{picks.forEach((h,i)=>shell.save('qpick'+i,String(h)));begin(create(picks,crypto.getRandomValues(new Uint32Array(1))[0],first),false,picks.map((_,i)=>i),[])}
   if(saved&&saved.lv>0)$('qresume').onclick=()=>begin(saved,false,saved.p.map((_,i)=>i),[])
@@ -62,12 +68,13 @@ export function openLocal(players:number){
 function send(data:object){if(socket?.readyState===1)socket.send(JSON.stringify(data))}
 export function openOnline(kind:'create'|'join'|'resume',code=''){
  if(kind==='join'&&!code){
-  shell.modal('qjoin','<small>Story mode</small><h2>Join a party</h2><p>Enter the code from your host.</p><form id="qform"><input class="field" id="qcode" aria-label="Party code" required autocomplete="off" placeholder="Party code" maxlength="8">'+shell.btn('qenter','Join party')+'</form>'+shell.btn('qcancel','Cancel','local'))
+  shell.modal('qjoin',joining({title:'Join a party',art:'story',back:'qcancel',form:'qform',who:[1,4],note:'Enter the code from your host.',go:shell.btn('qenter','Join party'),
+   field:'<input class="field" id="qcode" aria-label="Party code" required autocomplete="off" placeholder="Party code" maxlength="8">'}),'win')
   $('qcancel').onclick=()=>shell.home();($('qcode') as HTMLInputElement).focus()
   $('qform').onsubmit=e=>{e.preventDefault();openOnline('join',($('qcode') as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9]/g,''))}
   return
  }
- shell.modal('qwait','<small>Story mode</small><h2>'+(kind==='resume'?'Finding your party…':'Opening the road…')+'</h2>'+shell.btn('qcancel','Cancel','local'))
+ shell.modal('qwait',notice('story',kind==='resume'?'Finding your party…':'Opening the road…','',shell.btn('qcancel','Cancel','action')))
  $('qcancel').onclick=()=>leave()
  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/quest')
  socket=ws
@@ -98,12 +105,12 @@ function lobby(){
  const me=room.seats[room.you],host=room.you===0,taken=room.seats.map(q=>q.pick)
  const link=location.origin+location.pathname+'#story-'+room.id
  const ready=room.seats.every(q=>q.ready&&q.pick>=0)
- shell.modal('qlobby','<small>Story mode · party of '+room.seats.length+'</small><h2>Gather your party</h2><p>Up to five can climb. Share this code: <b class="code">'+room.id+'</b></p>'+
-  '<button class="edit" id="qlink">Copy invite link</button>'+
-  '<ul class="qseats">'+room.seats.map((q,i)=>'<li style="--element:'+(q.pick>=0?heroTint[q.pick]:'#8fa6c2')+'">'+(q.pick>=0?portrait(...heroWho[q.pick]):'<i class="portrait empty"></i>')+'<b>'+nameTag(q.name)+(i===room.you?' (you)':'')+'</b><span>'+(q.pick>=0?heroName[q.pick]+' · '+kits[q.pick].weapon:'Choosing…')+'</span><em>'+(!q.on?'Away':q.ready?'Ready':'Not ready')+'</em></li>').join('')+'</ul>'+
-  (me.pick>=0?gift(me.pick):'')+faces(0,me.pick,taken)+
-  '<p class="qnote">More climbers bring more Rens. Coins are shared, so nobody is left poor.'+(room.seats.length<5?' One champion nobody chooses will cross your path.':'')+'</p>'+
-  shell.btn('qready',me.ready?'Not ready':'Ready','action'+(me.ready?'':' gold'))+(host?shell.btn('qgo','Begin the climb','action'+(ready?' gold':'')):'<p class="qnote">The host begins the climb when everyone is ready.</p>')+shell.btn('qcancel','Leave party','local'),'wide')
+ shell.modal('qlobby',layout({title:'Gather your party',art:'party',sub:'Story mode · party of '+room.seats.length,back:back('qcancel','Leave party'),
+  side:'<span class="code">'+room.id+'</span><button class="action" id="qlink">Copy invite link</button>',
+  body:'<div class="q-page"><div class="q-sides party"><aside class="ar-line"><h3>Climbers <span>'+room.seats.length+' / 5</span></h3><ul class="qseats">'+room.seats.map((q,i)=>'<li style="--element:'+(q.pick>=0?heroTint[q.pick]:'#8fa6c2')+'">'+(q.pick>=0?portrait(...heroWho[q.pick]):'<i class="portrait empty"></i>')+'<b>'+nameTag(q.name)+(i===room.you?' (you)':'')+'</b><span>'+(q.pick>=0?heroName[q.pick]+' · '+kits[q.pick].weapon:'Choosing…')+'</span><em class="'+(q.on&&q.ready?'ready':'')+'">'+(!q.on?'Away':q.ready?'Ready':'Not ready')+'</em></li>').join('')+'</ul>'+
+   '<p class="qnote">More climbers bring more Rens. Coins are shared, so nobody is left poor.'+(room.seats.length<5?' One champion nobody chooses will cross your path.':'')+'</p></aside>'+
+   '<div class="q-side">'+(me.pick>=0?sheet(me.pick):'<p class="qlead">Up to five can climb. Choose your champion.</p>')+section('Champion',faces(0,me.pick,taken))+'</div></div></div>',
+  foot:(host?'':'<p class="qnote">The host begins the climb when everyone is ready.</p>')+shell.btn('qready',me.ready?'Not ready':'Ready','action'+(me.ready?'':' gold'))+(host?shell.btn('qgo','Begin the climb','action'+(ready?' gold':'')):'')}),'win')
  document.querySelectorAll<HTMLButtonElement>('.qhero[data-h]').forEach(b=>b.onclick=()=>send({type:'pick',h:Number(b.dataset.h)}))
  $('qlink').onclick=async()=>{try{await navigator.clipboard.writeText(link);shell.toast('Invite link copied.')}catch{shell.toast(link)}}
  $('qready').onclick=()=>{if(me.pick<0)shell.toast('Choose a champion first.');else send({type:'ready'})}
@@ -126,7 +133,7 @@ export function leave(message=''){
  shell.home(message)
 }
 export function askLeave(){
- shell.modal('qquit','<small>Story mode</small><h2>Leave the climb?</h2><p>'+(run?.net?'Your party goes on without you. You can come back with the same link while they play.':'Your progress is kept at the last camp.')+'</p>'+shell.btn('qleave','Leave')+shell.btn('qstay','Keep climbing','action'))
+ shell.modal('qquit',notice('leave','Leave the climb?','<p>'+(run?.net?'Your party goes on without you. You can come back with the same link while they play.':'Your progress is kept at the last camp.')+'</p>',shell.btn('qleave','Leave','action')+shell.btn('qstay','Keep climbing')))
  $('qleave').onclick=()=>leave();$('qstay').onclick=()=>shell.close()
 }
 // Who speaks a line: a and b are the first two champions still standing, guide is the one who was left behind.
@@ -406,20 +413,20 @@ function camp(s:S){
  const r=run!,next=s.lv+1,host=!r.net||room.you===0,st=stages[s.lv],to=stages[next]
  const fallen=s.p.filter(p=>p.dead).map(p=>heroName[p.h])
  if(!r.net){const copy=structuredClone(s);advance(copy);shell.save('quest'+r.me.length,pack(copy))}
- shell.modal('qmap','<small>Camp · stage '+(s.lv+1)+' cleared</small><h2>The Road to Hollowhorn</h2>'+road(next,next,s.p.map(p=>heroTint[p.h]))+
+ shell.modal('qmap',layout({title:'The Road to Hollowhorn',art:'map',sub:'Camp · stage '+(s.lv+1)+' cleared',back:back('qhome',r.net?'Leave party':'Save and leave'),body:'<div class="q-page">'+road(next,next,s.p.map(p=>heroTint[p.h]))+
   '<div class="qsum"><div><small style="color:'+st.rock[1]+'">'+stations[s.lv][0]+' · cleared</small><h3>'+st.name+'</h3><dl><dt>Time</dt><dd>'+Math.floor(s.t/3600)+' min '+Math.floor(s.t/60)%60+' s</dd><dt>Foes beaten</dt><dd>'+s.slain+'</dd><dt>Coins found</dt><dd>'+s.got+'</dd><dt>Height</dt><dd>'+heightOf(s.lv,world(s).exitY).toLocaleString('en')+' m up</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed':s.lv<2?'Not met yet':'Still caged')+'</dd></dl>'+
   '<p>'+(fallen.length?fallen.join(' and ')+' fell here. At camp '+(fallen.length>1?'they stand':'they stand')+' again with three hearts.':'Nobody fell. Everyone rests and gains a heart.')+'</p></div>'+
-  '<div><small style="color:'+to.rock[1]+'">Next · '+stations[next][0]+' · '+to.trial+'</small><h3>'+to.name+'</h3><p>'+to.about+'</p><p class="qnote">This camp is your checkpoint.</p></div></div>'+
-  (host?shell.btn('qnext','Climb on'):'<p class="qnote">Waiting for the host to climb on.</p>')+shell.btn('qhome',r.net?'Leave party':'Save and leave','local'),'wide')
+  '<div><small style="color:'+to.rock[1]+'">Next · '+stations[next][0]+' · '+to.trial+'</small><h3>'+to.name+'</h3><p>'+to.about+'</p><p class="qnote">This camp is your checkpoint.</p></div></div></div>',
+  foot:host?shell.btn('qnext','Climb on'):'<p class="qnote">Waiting for the host to climb on.</p>'}),'win')
  if(host)$('qnext').onclick=()=>{if(r.net)send({type:'next'});else{advance(r.s);shell.close()}}
  $('qhome').onclick=()=>leave()
 }
 function ending(s:S){
  const r=run!
  if(!r.net)shell.save('quest'+r.me.length,'')
- shell.modal('qend','<small>The Crown of Hollowhorn</small><h2>The princess is free</h2>'+road(STAGES,STAGES-1,s.p.map(p=>heroTint[p.h]))+
+ shell.modal('qend',layout({title:'The princess is free',art:'rounds',sub:'The Crown of Hollowhorn',body:'<div class="q-page"><div class="q-cast">'+[...s.p.map(p=>figures[p.h]),5].map(c=>look(c,'full')).join('')+'</div>'+road(STAGES,STAGES-1,s.p.map(p=>heroTint[p.h]))+
   '<p>Morrath is gone and the mountain is quiet. Glacier walks home with the ones who came for her.</p>'+
   '<div class="qsum"><div><dl><dt>Time on the road</dt><dd>'+Math.floor(s.total/3600)+' min</dd><dt>Old Tobin</dt><dd>'+(s.saved?'Freed, and he rang the bell':'')+'</dd><dt>Times a champion fell</dt><dd>'+s.falls+'</dd></dl></div>'+
-  '<div><dl>'+s.p.map((p,i)=>'<dt style="color:'+heroTint[p.h]+'">'+nameTag(r.names[i]||heroName[p.h])+'</dt><dd>'+p.kills+' foes</dd>').join('')+'</dl></div></div>'+shell.btn('qhome','Back to the valley'),'wide')
+  '<div><dl>'+s.p.map((p,i)=>'<dt style="color:'+heroTint[p.h]+'">'+nameTag(r.names[i]||heroName[p.h])+'</dt><dd>'+p.kills+' foes</dd>').join('')+'</dl></div></div></div>',foot:shell.btn('qhome','Back to the valley')}),'win')
  $('qhome').onclick=()=>leave()
 }

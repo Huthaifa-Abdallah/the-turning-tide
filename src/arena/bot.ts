@@ -2,6 +2,7 @@ import { cast, clamp, holds, rise } from './shape.ts'
 import { move } from './move.ts'
 import { solid, stages, stops, type Block } from './maps.ts'
 import { contact, ray } from './strike.ts'
+import { champOf, CHAMPIONS, OUTFITS } from '../cast.ts'
 import { BOX, FROST, HOLE, ORB, OVER, PHANTOM, PRISM, SHIELD, spell, TONIC } from './balance.ts'
 import { trapBeat } from './encounters.ts'
 import { beam, LASER, shotOf } from './laser.ts'
@@ -583,8 +584,9 @@ const names = ['Flint', 'Wren', 'Moss', 'Echo', 'Sable']
 export function recruit(s: Match, id: number, level = 2) {
   const slot = [0, 1, 2, 3, 4].find((i) => !s.players.some((p) => p.slot === i))
   if (slot === undefined) return
-  const used = s.players.map((p) => p.skin),
-    skin = [2, 4, 1, 5, 3, 0].find((i) => !used.includes(i)) ?? slot
+  // Somebody nobody plays yet, in a different outfit each time.
+  const used = s.players.map((p) => champOf(p.skin)),
+    skin = ([2, 4, 6, 7, 1, 5, 3, 0].find((i) => !used.includes(i)) ?? slot) + CHAMPIONS * (id % OUTFITS)
   const p = fighter(id, slot, names.find((n) => !s.players.some((a) => a.name === n)) ?? 'Flint', skin)
   p.bot = clamp(Math.round(level) || 2, 1, DUMMY)
   p.ready = true

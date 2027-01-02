@@ -1,4 +1,63 @@
 export const chronicle = {
+  Pyra: 'عنقاء',
+  'the Phoenix Dancer': 'راقصة النار',
+  'Lighter of the festival fires': 'مُشعلة نيران المهرجان',
+  'Brass Foundry · the rooftop stage': 'مسبك النحاس · مسرح السطح',
+  'If you fall, fall beautifully. Then get up.': 'إن سقطت فاسقط بأناقة، ثم انهض.',
+  'She lost the same duel nine times and danced back up every time. The tenth one she won.':
+    'خسرت النزال نفسه تسع مرات، وكانت تنهض راقصة في كل مرة. وفي العاشرة فازت.',
+  'She came to the valley after the war, when people first wanted festivals again. She practises until the lamps go out, then lights them and goes on.':
+    'جاءت إلى الوادي بعد الحرب، حين اشتاق الناس إلى المهرجانات. تتدرّب حتى تنطفئ المصابيح، ثم تشعلها من جديد وتكمل.',
+  Graceful: 'رشيقة',
+  Stubborn: 'عنيدة',
+  'Loud laugh': 'ضحكتها عالية',
+  'A crest of five tall feathers and a gold mask shaped like a beak. Her skirt is a row of feathers. Three long plumes trail behind her and never touch the ground when she spins.':
+    'تاج من خمس ريشات طويلة وقناع ذهبي على هيئة منقار. تنورتها صفّ من الريش، وخلفها ثلاث ريشات طويلة لا تلمس الأرض حين تدور.',
+  'Small feathers fall around her and burn out before they land.': 'يتساقط حولها ريش صغير ويحترق قبل أن يبلغ الأرض.',
+  'Nine broken feathers, one for each duel she lost.': 'تسع ريشات مكسورة، واحدة عن كل نزال خسرته.',
+  'Her loudest fan. She claps in the wrong places.': 'أعلى مشجّعاتها صوتًا، وإن كانت تصفّق في اللحظة الخطأ.',
+  'He beat her nine times. Then he taught her why.': 'هزمها تسع مرات، ثم علّمها السبب.',
+  Koi: 'شبّوط',
+  'the River Angler': 'صيّاد النهر',
+  'Keeper of the quiet pool': 'حارس البركة الهادئة',
+  'Sunken Gardens · the last bridge': 'الحدائق الغارقة · الجسر الأخير',
+  'The river is not slow. You are early.': 'النهر ليس بطيئًا. أنت من جاء مبكرًا.',
+  'He has sat by the same pool for forty years. Nothing has ever moved him from it against his will.':
+    'يجلس عند البركة نفسها منذ أربعين عامًا، ولم يزحزحه عنها شيء رغمًا عنه.',
+  'He was fishing when the war started and fishing when it ended. Both armies walked around him. He came to the Turning because someone finally asked him politely.':
+    'كان يصطاد حين بدأت الحرب، وكان يصطاد حين انتهت، والتفّ الجيشان كلاهما من حوله. انضمّ إلى المسيرة لأن أحدهم طلب منه بأدب أخيرًا.',
+  Patient: 'صبور',
+  'Dry humour': 'ساخر بهدوء',
+  'Hard to move': 'لا يتزحزح',
+  'A wide straw hat with one patch and a float on its edge. A coat with the spots of a river carp, cut like a tail at the back. A rope belt and an old gourd.':
+    'قبعة قشّ واسعة برقعة واحدة وعوّامة صيد على طرفها. معطف ببقع سمك الشبّوط، خلفه مقصوص كذيل سمكة. حزام من حبل وقرعة ماء قديمة.',
+  'Two fish made of water swim around him. He says they are on holiday.': 'تسبح حوله سمكتان من ماء. يقول إنهما في إجازة.',
+  'The hook he has never used. He only likes sitting there.': 'الصنّارة التي لم يستعملها قط. هو يحب الجلوس هناك فحسب.',
+  'A student who would not stay down. He likes that.': 'تلميذة ترفض البقاء على الأرض، وهذا يعجبه.',
+  'The only one who can sit still beside him.': 'الوحيد الذي يستطيع الجلوس بجانبه دون حراك.',
+  'And now we bow!': 'والآن ننحني للجمهور!',
+  'Once more, with more fire!': 'مرة أخرى، وبنار أكثر!',
+  'Hm. Good water today.': 'همم. الماء طيّب اليوم.',
+  'No hurry. We were always going to arrive.': 'لا داعي للعجلة. كنا سنصل على كل حال.',
+  'Nine Falls': 'تسع سقطات',
+  'Chapter VII': 'الفصل السابع',
+  'After the war the forges were quiet at night. Pyra climbed on a roof and danced until someone lit a lamp. Soon the whole street was lit.':
+    'بعد الحرب صمتت المسابك ليلًا. صعدت عنقاء إلى سطح ورقصت حتى أشعل أحدهم مصباحًا، وما لبث الشارع كله أن أضاء.',
+  'Again?': 'مرة أخرى؟',
+  'She asked an old man by a pool to move, so she could practise there. He said no. They fought for the spot. She lost nine times.':
+    'طلبت من عجوز عند بركة أن يبتعد لتتدرّب مكانه، فرفض. تنازلا على المكان، وخسرت تسع مرات.',
+  'Ten!': 'العاشرة!',
+  'The tenth time she stopped pushing and moved with him, like water. He laughed and gave her half the bridge.':
+    'في العاشرة كفّت عن الاندفاع وتحرّكت معه بانسياب الماء. ضحك، وأعطاها نصف الجسر.',
+  'The Man Who Did Not Move': 'الرجل الذي لم يتحرّك',
+  'Chapter VIII': 'الفصل الثامن',
+  'Koi sat down by the last bridge with a rod and no hook on the line. He liked the quiet. That was forty years ago.':
+    'جلس شبّوط عند الجسر الأخير بقصبة صيد بلا صنّارة. أحبّ الهدوء. كان ذلك قبل أربعين عامًا.',
+  'The war came past him twice. Both armies shouted at him to move. In the end both of them walked around.':
+    'مرّت به الحرب مرتين. صرخ فيه الجيشان كي يبتعد، وفي النهاية التفّ كلاهما من حوله.',
+  'P-please come with us?': 'مـ.. من فضلك، تأتي معنا؟',
+  'Then a small sprite asked him, very quietly, to carry the spring. No one had ever said please before. He put the rod away and stood up.':
+    'ثم طلب منه روح صغير بصوت خافت أن يحمل النبع. لم يقل له أحد «من فضلك» من قبل. وضع القصبة جانبًا ووقف.',
   'Ember Court': 'بلاط الجمر',
   'Tide Choir': 'جوقة المدّ',
   Cinder: 'جذوة',

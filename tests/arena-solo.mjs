@@ -3,6 +3,7 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
+import { choose } from './lobby.mjs'
 const root = process.env.TEST_URL || 'http://127.0.0.1:4173'
 const br = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] })
 const errors = []
@@ -57,13 +58,15 @@ async function run(lang) {
   await shot(p, lang + '-choose')
   if (lang === 'ar') assert.deepEqual(await latin(), [])
   await p.click('#ar-solo')
-  await p.waitForSelector('.ar-maps')
+  await p.waitForSelector('.c-cards')
   while (await p.locator('#ar-bot').count()) await p.click('#ar-bot')
   assert.equal(await p.locator('.ar-level').count(), 4)
   await p.locator('.ar-drop').last().click()
   await p.locator('.ar-level').first().selectOption('5')
-  await p.click('.ar-maps button[data-map="6"]')
-  assert.equal(await p.locator('#ar-map').inputValue(), '6')
+  await p.click('#skin1-7')
+  await p.click('#wear1-2')
+  assert.equal(await p.locator('#wear1-2').getAttribute('aria-pressed'), 'true')
+  await choose(p, 'map', 6)
   // Every tile gets its picture, one per frame.
   await p.waitForFunction(() => [...document.querySelectorAll('.ar-maps canvas')].every((c) => c.getContext('2d').getImageData(80, 45, 1, 1).data[3]))
   await shot(p, lang + '-lobby')

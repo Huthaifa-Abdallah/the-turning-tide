@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { choose } from './lobby.mjs'
 const baseline = process.argv.includes('before'),
   out = process.env.SHOTS || '../../arena-review/' + (baseline ? 'before' : 'after')
 mkdirSync(out, { recursive: true })
@@ -38,8 +39,7 @@ try {
   await a.click('#arena')
   await a.click('#host')
   await a.click('#ar-create')
-  await a.selectOption('#ar-limit', '2')
-  await a.waitForSelector('#ar-limit option[value="2"][selected]', { state: 'attached' })
+  await choose(a, 'limit', 2)
   const url = a.url(),
     id = url.split('-').at(-1)
   const join = async (page) => {
@@ -79,10 +79,8 @@ try {
   await p.click('#host')
   await p.click('#ar-create')
   await p.waitForSelector('#ar-copy')
-  await p.click('#preset1')
-  await p.waitForSelector('#ar-monsters:checked')
-  await p.selectOption('#ar-map', '1')
-  await p.waitForSelector('#ar-map option[value="1"][selected]', { state: 'attached' })
+  await choose(p, 'preset', 1)
+  await choose(p, 'map', 1)
   const peers = []
   for (let j = 0; j < 4; j++) {
     const ws = new WebSocket(root.replace('http', 'ws') + '/arena', { origin: root })

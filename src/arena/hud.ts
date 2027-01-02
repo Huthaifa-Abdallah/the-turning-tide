@@ -4,9 +4,9 @@ import { balance, gift } from './balance.ts'
 import { colors, type Player, type Match } from './model.ts'
 import { weapons } from './weapons.ts'
 import { clamp } from './move.ts'
+import { powers, stampEmblem } from './emblems.ts'
 import { abilities } from './power.ts'
 import { spell } from './balance.ts'
-import { sign } from './gear.ts'
 import { marks, tone } from './bars.ts'
 import { MINI, RAIL } from './weapons.ts'
 import type { Show } from './show.ts'
@@ -74,8 +74,7 @@ function power(c: C, h: Show | undefined, p: Player, s: Match, x: number, label:
   c.save()
   c.translate(x, y)
   c.globalAlpha *= ready || lasting ? 1 : 0.38
-  c.scale(1.18, 1.18)
-  sign(c, p.kit, ready || lasting ? a.color : '#b3c4df')
+  stampEmblem(c, powers[p.kit], 50)
   c.restore()
   c.beginPath()
   c.arc(x, y, DIAL, 0, 7)

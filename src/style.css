@@ -114,7 +114,7 @@ fieldset{padding:10px 14px 14px;background:#091426}
 .hero:hover span{background:#263b53;color:#fff;border-color:var(--element)}
 .hero input:checked+span{box-shadow:0 0 0 1px var(--element),0 0 14px color-mix(in srgb,var(--element) 16%,transparent)}
 .hero input:checked+span:after{content:'✓';position:absolute;right:4px;top:4px;background:var(--element);border-radius:50%;width:19px;color:#091124}
-.portrait{display:block;aspect-ratio:1;width:100%;background-image:url(/couriers.png);background-size:300% 200%}
+.portrait{display:block;aspect-ratio:1;width:100%;background-image:var(--faces);background-size:800% 400%}
 .seat .portrait{width:48px;margin:auto auto 4px;border-radius:50%;border:1px solid currentColor}
 .chosen{display:block;color:var(--element);font-size:15px;padding:11px 0}
 .codename{font-weight:600;display:flex;align-items:center;gap:10px;color:#d6e5f8;font-size:14px}
@@ -413,8 +413,6 @@ output{color:var(--tide);font-variant-numeric:tabular-nums}
 @media(max-width:570px){dialog:not(.book)>small:first-child::before,dialog:not(.book)>small:first-child::after{display:none}}
 
 /* ---- Pim's stall: an inventory. The champion and what they carry on the left, Pim's wares as cells on the right. */
-dialog.shop{width:min(948px,96vw);padding:16px 22px 18px;text-align:left}
-.stall{display:grid;grid-template-columns:268px minmax(0,1fr);grid-template-areas:"pim pim" "kit wares" "kit back";grid-template-rows:auto 1fr auto;gap:12px 16px}
 .stall ul{list-style:none;margin:0;padding:0}
 .pim{grid-area:pim;display:flex;align-items:center;gap:14px;min-width:0}
 .pimpic{flex:none;height:60px;width:auto;image-rendering:pixelated;filter:drop-shadow(0 3px 0 #05080f) drop-shadow(0 0 12px #ffb34759)}
@@ -496,7 +494,6 @@ dialog #qnote.stop{color:#ffab9c}dialog #qnote.have{color:var(--tide)}
 .cost.short{color:#ffab9c}
 dialog .deal .action{margin:0;height:50px;font-size:19px;padding:0 20px}
 dialog .deal .action:disabled{font:700 14.5px 'Outfit Variable',sans-serif;letter-spacing:.02em;opacity:1;color:#c3cfe6;text-shadow:none;background:linear-gradient(#1b2640,#141d33);border-color:var(--night);box-shadow:inset 0 0 0 1px #3a4868}
-dialog.shop #qback{grid-area:back;justify-self:end;align-self:end;width:auto;margin:0;height:44px;padding:0 34px;font-size:15.5px}
 /* What a purchase changed gives a small pop */
 @keyframes qpop{35%{transform:scale(var(--pop,1.35));filter:brightness(1.7)}}
 @keyframes qlit{30%{box-shadow:inset 0 0 26px #000a,inset 0 0 0 3px var(--rim2),0 0 30px var(--lamp)}}
@@ -511,11 +508,8 @@ dialog.shop #qback{grid-area:back;justify-self:end;align-self:end;width:auto;mar
 @media(max-width:900px){.goods{grid-template-columns:repeat(4,minmax(0,1fr))}.goods .blank:nth-last-child(-n+2){display:none}.deal{width:150px}}
 /* A phone on its side: Pim shrinks to a strip, the wares sit in one row */
 @media(max-height:560px){
-dialog.shop{padding:9px 14px 10px}
-.stall{grid-template-columns:232px minmax(0,1fr) auto;grid-template-areas:"pim pim back" "kit wares wares";grid-template-rows:auto 1fr;gap:7px 12px}
 .pimpic{height:36px}.pim{gap:10px}.pim small{display:none}.pim h2{font-size:20px;margin:0}
 dialog .pim p{padding:4px 10px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-dialog.shop #qback{height:36px;padding:0 22px;font-size:14px;align-self:center}
 .kit{grid-template-columns:84px minmax(0,1fr);gap:6px 10px;padding:8px}
 .niche{height:92px;border-radius:42px 42px 4px 4px}
 .me{grid-template-columns:1fr;align-content:center;justify-items:start;gap:5px}
@@ -537,8 +531,6 @@ dialog.shop #qback{height:36px;padding:0 22px;font-size:14px;align-self:center}
 }
 /* A phone held upright: one column */
 @media(max-width:700px){
-dialog.shop{padding:12px 12px 14px}
-.stall{grid-template-columns:minmax(0,1fr);grid-template-areas:"pim" "kit" "wares" "back";grid-template-rows:none;gap:9px}
 .pimpic{height:48px}.pim h2{font-size:22px}.pim small{display:none}
 dialog .pim p{font-size:14px;padding:5px 9px;white-space:normal;margin-left:4px}
 .kit{grid-template-columns:104px minmax(0,1fr);gap:6px 10px;padding:8px}
@@ -552,7 +544,6 @@ dialog .pim p{font-size:14px;padding:5px 9px;white-space:normal;margin-left:4px}
 .stall .detail .cell{width:60px;height:60px}
 .deal{grid-column:1/-1;width:auto;grid-template-columns:auto 1fr;gap:12px}
 dialog .deal .action{height:44px}
-dialog.shop #qback{justify-self:stretch;height:42px}
 }
 
 /* The road map: station names and how cleared, current and waiting stations look */

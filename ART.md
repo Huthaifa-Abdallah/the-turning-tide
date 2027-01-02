@@ -14,7 +14,7 @@ Use case: stylized-concept. For an original indie fantasy pixel-art platformer, 
 
 The three original instrumental tracks in public were made with Sound. Lantern Waltz is cistern.mp3, The Brass Engine is forge.mp3 and Rooftop Rally is race.mp3. Starting Line (sprint.wav), the Race tab loop on the home screen, is built from code by tools/race-menu-music.mjs.
 
-public/couriers.png was created with the built-in image generator.
+public/couriers.png was created (the menus no longer show it, they draw the champions in code) with the built-in image generator.
 
 Use case: stylized concept, game UI asset atlas. A polished 3 columns by 2 rows contact sheet filling a landscape 3:2 image. Exactly six equally sized SQUARE portraits in a perfect grid. Each head centered in its own cell and fully visible. Cells touch edge to edge with no gaps, no border at all. NO TEXT NO LETTERS NO UI. Gorgeous hand-crafted detailed pixel art expressive chibi fantasy temple spirit courier portraits for a high-end indie pixel platformer RPG. Bold chunky dark pixel outline, luminous creamy ceramic masks with big animated eyes, little cloaks and dramatically different personalities and expressions, colored rim light. Head and shoulders close-ups only, dark navy magical environments with scattered bright particles behind them, consistent coherent art direction. Top row three different FIRE CHARACTERS: top left playful winking orange fox-eared hood with a red scarf and a huge happy grin, top center fierce dark crimson armored knight, pale angry mask with little gold horns, bright gold eyes and furrowed eyebrows, top right smug sunny yellow and orange small wizard with huge purple brim hat, one big gold star and curved smiling eyes. Bottom row three different WATER CHARACTERS: bottom left cute teal rounded droplet hoodie with surprised shy round eyes and tiny 'o' mouth, bottom center mischievous dark cobalt nautical explorer with fins and one round golden monocle and a crooked grin, bottom right serene young frosty mint ice oracle wearing a spiky ice crystal crown, crescent eyes, two little dark blue markings on cheeks. These are original nonhuman ceramic little spirits. Warm and cool color schemes. Faces read clearly at thumbnail size. Keep each portrait central in its exact square.
 
@@ -24,7 +24,7 @@ Use case: stylized concept. A beautiful original 16:9 pixel art retro game arena
 
 # Champions and Chronicle panels
 
-The six in-game champions, the main screen line-up, the Chronicle panels and the profile showcases are drawn in code. No image was generated for them. The main screen stands the six on public/temple.png. src/heroes.ts draws the sprites, src/comic.ts composes panels from those sprites, the backdrops above and small props drawn in the same file. public/couriers.png is still used for the round portraits.
+The eight in-game champions, their 32 outfits, the emblems of the modes and abilities, the main screen line-up, the Chronicle panels and the profile showcases are drawn in code. No image was generated for them. The main screen stands them on public/temple.png. src/heroes.ts draws the sprites, src/comic.ts composes panels from those sprites, the backdrops above and small props drawn in the same file.
 
 Rules the sprites follow, so new art can match them.
 
@@ -33,13 +33,9 @@ Rules the sprites follow, so new art can match them.
 - One dark outline (#0a0f24, 2 pixels) around the whole figure and none inside it. Cream ceramic face, chunky flat clusters, three tones for each cloth.
 - Every champion has one aura that reads at game size: sparks, cinders, orbiting suns, bubbles, a tide ribbon, falling snow.
 
-# Painted champion art
+# Painted champion art (not in use)
 
-The main screen line-up, the profile cards and the courier picker can show a painted picture of each champion in place of the sprite drawn in code. No painted champion exists yet, so all three show the sprites.
-
-One file per champion serves all three places: a full-body cut-out with a transparent background, saved as public/art/<id>.png and listed in `painted` in src/lore.ts, for example `cinder:'/art/cinder.png'`. The game stands the cut-out on the champion's pedestal and adds the glow, the backdrop and the motion itself, so none of those belong in the picture.
-
-The target look is the valley painting on public/moon.png and its two couriers. Give that file to the image tool as the style reference for every picture. Generate Cinder and Ripple first, because they are the two couriers in that painting. Judge them in the line-up at game size, then pass both approved pictures as references for the other four so the set does not drift. Record each finished file here with its tool, model and prompt.
+The champions are drawn in code, in the same style as the emblems, so that every outfit, pose and element works for each of them. The game does not load painted cut-outs any more. The notes below describe how such pictures were to be made and are kept as reference for the characters.
 
 Shared blocks for every prompt.
 
@@ -60,7 +56,7 @@ SUBJECT for each champion.
 - Marina, the Reef Corsair: confident and rakish. A storm-blue captain's coat with gold buttons and split swallow tails, a navy tricorn with gold trim pinned with a small ship's wheel and a shell charm, pale blue reef fins at the sides of the head, a gold monocle on a chain over one eye, the other eye narrowed in a grin, a leather cross-belt with an anchor buckle. One hand on the hip. A ribbon of living water coils around the boots.
 - Glacier, the Frost Princess: tall and calm. A crown of clear ice spires with a blue gem at the brow, a long veil of pale mint hair, a white gown with a mint frost hem cut in crystal points, a snowflake brooch, eyes closed into two serene curved lines. Hands folded. Slow snow drifts upward around her.
 
-The round portraits in public/couriers.png still come from the earlier set. Once the six cut-outs are approved, crop each head into the same three by two sheet so the portraits match.
+The small portraits are drawn in code from the same figures.
 
 # Story mode creatures and props
 

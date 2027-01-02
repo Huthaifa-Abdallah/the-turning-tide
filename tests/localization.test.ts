@@ -25,6 +25,7 @@ import { levels } from '../src/arena/bot.ts'
 import { looks } from '../src/arena/palette.ts'
 import { readFileSync } from 'node:fs'
 import { stages } from '../src/arena/maps.ts'
+import { people, wardrobes } from '../src/cast.ts'
 
 const check = (strings: string[]) => {
   setLanguage('ar')
@@ -64,6 +65,7 @@ test('every story conversation, stage, item, hint and enemy has a complete Arabi
     ...story.spellName,
   ])
 })
+test('every champion and outfit has an Arabic name', () => check([...people, ...wardrobes.flat()]))
 test('every Chronicle panel, biography, bond and victory line is covered', () => {
   check([
     ...courts,

@@ -6,6 +6,7 @@ import {hero} from '../heroes.ts'
 import {goods,heroName,heroTint,heroWho,kits,spellName,pimHello,type Good} from './story.ts'
 import {blocked,price,HEARTS,type S,type P} from './sim.ts'
 import type {Shell} from './client.ts'
+import {back,frame as layout} from '../ui/window.ts'
 
 // state() is asked again on every repaint: an online game swaps its state for a fresh copy many times a second.
 export type Stall={shell:Shell,i:number,name:string,net:boolean,state:()=>S|null|undefined,buy:(k:number)=>void}
@@ -34,8 +35,8 @@ export function openStall(o:Stall){
  const first=o.state(),p0=first?.p[i]
  if(!first||!p0)return
  const [seat,skin]=heroWho[p0.h]
- shell.modal('qshop','<div class="stall" style="--element:'+heroTint[p0.h]+'">'+
-  '<div class="pim"><img class="pimpic" src="/quest/pim.png" alt="" draggable="false"><div><small>Pim the Peddler</small><h2>Pim’s stall</h2></div><p>“'+pimHello[first.lv%pimHello.length]+'”</p></div>'+
+ shell.modal('qshop',layout({title:'Pim’s stall',art:'shop',sub:'Pim the Peddler',back:back('qback','Back to the road'),body:'<div class="st-page" style="--element:'+heroTint[p0.h]+'">'+
+  '<div class="pim"><img class="pimpic" src="/quest/pim.png" alt="" draggable="false"><p>“'+pimHello[first.lv%pimHello.length]+'”</p></div>'+
   '<section class="kit" aria-label="Your champion">'+
    '<div class="niche"><canvas id="qchamp" width="264" height="246" aria-hidden="true"></canvas></div>'+
    '<div class="me"><b class="who" id="qwho" translate="no" dir="auto"></b><span class="hearts" id="qhearts" role="img">'+heart.repeat(HEARTS)+'</span><span class="purse" id="qpurse">'+coin+'<b></b><em> coins</em></span></div>'+
@@ -50,7 +51,7 @@ export function openStall(o:Stall){
     '<li class="blank" aria-hidden="true"></li>'.repeat((5-goods.length%5)%5)+'</ul>'+
    '<div class="detail"><span class="cell" id="qpic"></span><div class="about"><b id="qname"></b><p id="qtext"></p><p id="qnote"></p></div>'+
    '<div class="deal"><span class="cost" id="qcost"></span>'+shell.btn('qbuy','Buy')+'</div></div>'+
-  '</section>'+shell.btn('qback','Back to the road','action')+'</div>','wide shop')
+  '</section></div>'}),'win stall')
 
  const $=<T extends HTMLElement=HTMLElement>(q:string)=>document.querySelector<T>('.stall '+q)!
  const cells=[...document.querySelectorAll<HTMLButtonElement>('.stall .ware')],buyBtn=$<HTMLButtonElement>('#qbuy'),cv=$<HTMLCanvasElement>('#qchamp'),c=cv.getContext('2d')!

@@ -131,12 +131,4 @@ body.handheld.playing .fps{bottom:4px;left:50%;translate:-50% 0}
 
 /* Menus on a small screen: the way forward never lies below the fold, and no field makes an iPhone zoom in. */
 body.handheld :is(input:not([type=checkbox],[type=radio],[type=range]),select){font-size:16px!important}
-body.handheld #panel :is(.ar-actions,.setup-bottom){position:sticky;bottom:0;z-index:3;background:linear-gradient(#0000,#0c142d 22%)}
-body.handheld #panel.arena-panel{padding-bottom:0}
-body.handheld #panel.arena-panel .ar-actions{padding:14px 0 max(12px,env(safe-area-inset-bottom))}
-body.handheld #panel .setup-bottom{padding-block:10px max(10px,env(safe-area-inset-bottom))}
-body.handheld #panel .setup-bottom>span{display:none}
-body.handheld #panel .setup-bottom #go{width:100%}
-body.handheld #panel :is(.ar-checks label,.ar-presets button,.ar-drop,#ar-bot,#ar-leave){min-height:44px}
-body.handheld #panel .ar-drop{min-width:44px}
 body.handheld.full-off #screen,body.handheld.full-off #screenOption{display:none}

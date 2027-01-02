@@ -4,6 +4,7 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
+import { choose } from './lobby.mjs'
 const root = process.env.TEST_URL || 'http://127.0.0.1:4173',
   out = process.env.SHOTS
 if (out) mkdirSync(out, { recursive: true })
@@ -28,6 +29,7 @@ async function visit([name, width, height, scale, phone], lang, map) {
       if (!d) return ['no dialog']
       const list = d.scrollWidth > d.clientWidth + 1 ? ['the dialog scrolls sideways'] : []
       for (const el of d.querySelectorAll('button,select,input,h2,canvas')) {
+        if (el.closest('.ar-line ol,.c-stage')) continue // The fighters are swiped on a small screen, and a stage cuts its own picture.
         const r = el.getBoundingClientRect()
         if (r.width && (r.left < -1 || r.right > innerWidth + 1)) list.push((el.id || el.textContent || el.tagName).trim().slice(0, 30))
       }
@@ -39,8 +41,9 @@ async function visit([name, width, height, scale, phone], lang, map) {
   await p.click('#arena')
   await p.click('#local')
   await p.click('#ar-solo')
-  await p.waitForSelector('.ar-maps')
-  await p.click(`.ar-maps button[data-map="${map}"]`)
+  await p.waitForSelector('.c-cards')
+  await fits('champions')
+  await choose(p, 'map', map)
   await fits('lobby')
   await shot('lobby')
   await p.click('#ar-start')
@@ -64,7 +67,8 @@ async function visit([name, width, height, scale, phone], lang, map) {
 try {
   const [part, of] = (process.env.PART || '1/1').split('/').map(Number),
     jobs = screens.flatMap((s, i) => [[s, 'en', 10 + (i % 5)], [s, 'ar', 10 + ((i + 2) % 5)]]).filter((_, i) => i % of === part - 1)
-  await Promise.all([0, 1].map(async () => {
+  // WORKERS=1 suits a computer that is short of memory.
+  await Promise.all([0, 1].slice(0, Number(process.env.WORKERS) || 2).map(async () => {
     while (jobs.length) {
       const job = jobs.shift(),
         from = Date.now()

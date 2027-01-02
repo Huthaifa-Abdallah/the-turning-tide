@@ -22,7 +22,7 @@ try {
     }
   })
   await p.goto(process.env.TEST_URL || 'http://127.0.0.1:4173')
-  for (const selector of ['#arena', '#local', '#ar-solo', '.ar-maps button[data-map="6"]', '#ar-start'])
+  for (const selector of ['#arena', '#local', '#ar-solo', '#tab-map', '.ar-maps button[data-map="6"]', '#ar-start'])
     await p.click(selector)
   await p.waitForFunction(() => window.scoreProbe?.ctx.state === 'running')
   await p.waitForTimeout(4200)
