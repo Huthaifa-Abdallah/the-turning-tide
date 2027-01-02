@@ -12,6 +12,7 @@
     "@fontsource-variable/alexandria": "^6.0.2",
     "@fontsource-variable/noto-naskh-arabic": "^6.0.1",
     "@fontsource/aref-ruqaa": "^6.0.0",
+    "@fontsource/grenze": "^6.0.2",
     "canvas-confetti": "^1.9.4",
     "howler": "2.2.4",
     "motion": "15.0.3",

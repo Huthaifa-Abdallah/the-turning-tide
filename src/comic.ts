@@ -17,7 +17,7 @@ const regions:Record<string,[string,number,number,number,number]>={
 }
 const pi=Math.PI,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 const rnd=(n:number)=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
-function backdrop(c:Ctx,key:string,x:number,y:number,w:number,h:number,at:[number,number,number]=[.5,.5,1]){
+export function backdrop(c:Ctx,key:string,x:number,y:number,w:number,h:number,at:[number,number,number]=[.5,.5,1]){
  const [name,rx,ry,rw,rh]=regions[key],im=art[name]
  if(!im?.naturalWidth){c.fillStyle='#0a1430';c.fillRect(x,y,w,h);return}
  const sw=rw*im.naturalWidth,sh=rh*im.naturalHeight,scale=Math.max(w/sw,h/sh)*at[2],vw=w/scale,vh=h/scale

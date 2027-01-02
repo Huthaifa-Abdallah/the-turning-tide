@@ -1,0 +1,76 @@
+@import '@fontsource/grenze/latin-700.css';
+@import '@fontsource/grenze/latin-800.css';
+@import '@fontsource/grenze/latin-900.css';
+/* Ember and Tide, limited to the landing screen. */
+#home,body:not(.playing) header{
+ --ember:#ff7a3c;--ember-hi:#ffc46b;--ember-lo:#b3260f;
+ --tide:#4fe0f5;--tide-hi:#c9fbff;--tide-lo:#1668d8;
+ --bone:#f4f0e8;--ash:#aeb6c8;--void:#06070d;--ink:#0d0f1a;--seam:#343b52;
+ --display:Grenze,Georgia,serif;
+ --split:linear-gradient(115deg,var(--ember),#5a2a2c 24%,var(--seam) 42%,var(--seam) 58%,#1f4a66 76%,var(--tide));
+}
+#home{--mode:#5fe6f5}
+body[data-mode=race] #home{--mode:#ff9150}
+body[data-mode=story] #home{--mode:#8fb8ff}
+body[data-mode=arena] #home{--mode:#ff6f6f}
+.network button,.offline button{
+ --cut:11px;--plate-rim:linear-gradient(135deg,var(--tide-hi),#2a7fd6 42%,#123a66);--plate-glow:#4fe0f5;
+ --plate-fill:radial-gradient(120% 90% at 50% 135%,#4fe0f547,#0000 62%),linear-gradient(#11263c,#0a1525 55%,#0c1c33);
+ position:relative;isolation:isolate;border:0;border-radius:0;background:none;box-shadow:none;
+ font-family:var(--display);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#e3fcff;text-shadow:0 1px 0 #000;
+ transition:transform .12s,filter .17s,color .17s}
+:is(.network button,.offline button)::before,:is(.network button,.offline button)::after{
+ content:'';position:absolute;z-index:-1;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+:is(.network button,.offline button)::before{inset:0;background:var(--plate-rim)}
+:is(.network button,.offline button)::after{inset:1.5px;background:var(--plate-fill)}
+:is(.network button,.offline button):enabled:is(:hover,:focus-visible){color:#fff;border:0;background:none;box-shadow:none;filter:brightness(1.2) drop-shadow(0 0 12px var(--plate-glow))}
+:is(.network button,.offline button):enabled:active{transform:translateY(2px);filter:brightness(.9);box-shadow:none}
+:is(.network button,.offline button):disabled{filter:saturate(.35) brightness(.8);box-shadow:none}
+/* Molten: the one that goes forward. */
+#host{
+ --plate-rim:linear-gradient(135deg,#fff3cf,#ff9a48 40%,#7d1408);--plate-glow:#ff7a3c;
+ --plate-fill:radial-gradient(120% 100% at 50% 128%,#ffd98a,#0000 60%),linear-gradient(#ff9648,#ee4f1e 56%,#b3260f);
+ color:#1b0703;text-shadow:0 1px 0 #ffcf9a8c;border:0;background:none;box-shadow:none}
+#host:enabled:is(:hover,:focus-visible){color:#120401;filter:brightness(1.1) drop-shadow(0 0 14px var(--plate-glow))}
+.offline button{
+ --plate-rim:var(--split);--plate-fill:linear-gradient(#141826,#0a0c15);--plate-glow:#aeb6c8;color:var(--bone)}
+#chronicle,body:not(.playing) header .tool{border:1px solid #3d4560;border-radius:2px;color:var(--bone);background:linear-gradient(#161a29,#090b13);box-shadow:inset 0 0 0 1px #000,0 2px 0 #000}
+body:not(.playing) header .tool:hover{color:var(--tide-hi);border-color:var(--tide);background:linear-gradient(#12283c,#0a1322);box-shadow:inset 0 0 0 1px #000,0 2px 0 #000,0 0 18px #4fe0f566}
+body:not(.playing) header .tool:enabled:active,#chronicle:active{transform:translateY(2px);box-shadow:inset 0 2px 6px #000}
+/* Fire leads out and back: leaving a game, and the book of the past. */
+#chronicle:hover,#chronicle:focus-visible{color:var(--ember-hi);border-color:var(--ember);background:linear-gradient(#3a1810,#150a0a);box-shadow:inset 0 0 0 1px #000,0 2px 0 #000,0 0 18px #ff7a3c73}
+#chronicle{font-family:var(--display);font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:clamp(15px,1.15vw,21px);border-color:#5a3326}
+#chronicle svg{color:var(--ember)}
+/* ---- The first screen --------------------------------------------------------------------------------------- */
+#crowd{position:absolute;inset:0;width:100%;height:100%;cursor:default}
+/* The couriers under the menu: heads and shoulders in cut frames, fire to the left and water to the right. */
+#cast .face{padding:0;border:0;border-radius:0;box-shadow:none;overflow:visible;clip-path:polygon(18% 0,100% 0,100% 82%,82% 100%,0 100%,0 18%);background:var(--ember);transition:transform .16s,filter .16s}
+#cast .face:nth-child(n+4){background:var(--tide)}
+#cast .face .portrait{clip-path:polygon(18% 0,100% 0,100% 82%,82% 100%,0 100%,0 18%);scale:.93}
+#cast .face:hover,#cast .face:focus-visible{transform:translateY(-5px) scale(1.08);filter:brightness(1.15) drop-shadow(0 0 10px #ffffff66)}
+#home{background:linear-gradient(#0000 68%,#05060dd9)}
+#wordmark{filter:drop-shadow(0 5px 0 #05060d) drop-shadow(0 8px 26px #05060dcc)}
+.play-options{text-shadow:0 1px 3px #000}
+.modes{gap:clamp(3px,.36vw,7px);margin:0 0 -1px}
+.modes button{--tile:var(--tide);font-family:var(--display);font-weight:700;font-size:1em;letter-spacing:.09em;text-transform:uppercase;color:var(--ash);border:1px solid #2f3650;border-bottom-color:#0000;border-radius:0;background:linear-gradient(#10121ce6,#090a12f2)}
+.modes #race{--tile:var(--ember)}
+.modes #story{--tile:#7fb0ff}
+.modes #arena{--tile:#ff5d4d}
+.modes button:hover{color:var(--bone)}
+.modes [aria-pressed=true]{color:var(--bone);font-weight:800;border-color:var(--tile);border-bottom-color:#0000;text-shadow:0 0 16px var(--tile),0 1px 0 #000;
+ background:linear-gradient(color-mix(in srgb,var(--tile) 46%,#0b0d16),#0b0d16 92%);box-shadow:inset 0 3px 0 var(--tile),0 -8px 26px -6px color-mix(in srgb,var(--tile) 55%,#0000)}
+.modes [aria-pressed=true] svg{color:var(--tile);filter:drop-shadow(0 0 6px var(--tile))}
+.modes [aria-pressed=true]:after{content:none}
+.play-dock{border:1px solid #0000;border-radius:0;background:radial-gradient(70% 90% at 0 100%,#ff7a3c24,#0000 70%) padding-box,radial-gradient(70% 90% at 100% 100%,#4fe0f524,#0000 70%) padding-box,linear-gradient(#0b0d16f2,#07080ef7) padding-box,var(--split) border-box;box-shadow:0 18px 44px #000b}
+#modeInfo{color:#dfe4ee}
+.network button,.offline button{font-size:1.02em;border:0;border-radius:0;background:none;box-shadow:none}
+.offline button{font-size:.9em;font-weight:700}
+.offline svg{color:var(--mode)}
+#host{color:#1b0703}
+#cast small{color:var(--bone);font-family:var(--display);font-weight:700;font-size:clamp(13px,.95vw,18px);letter-spacing:.24em}
+#cast small:before{background:linear-gradient(90deg,#0000,var(--ember))}
+#cast small:after{background:linear-gradient(90deg,#0000,var(--tide))}
+#cast .portrait{background-image:var(--faces)}
+@media(max-aspect-ratio:4/5),(max-height:550px){.network button,.offline button{--cut:7px;letter-spacing:.02em}.modes button{font-size:.9em;letter-spacing:.03em}}
+@media(prefers-reduced-motion:reduce){#home button{transition:none}}
+body.still #home button{transition:none}

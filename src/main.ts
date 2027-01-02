@@ -1,6 +1,8 @@
 import {portrait,chips,selected,picked,editor} from './ui/characters.ts'
 import './style.css'
 import './menu.css'
+import './home.css'
+import {paintFaces,paintCrowd} from './ui/crowd.ts'
 import './i18n/arabic.css'
 import {arabic,translate,canonicalName,displayName,graphemes,nameTag} from './i18n/index.ts'
 import {initLanguage,languageSetting,wireLanguage,putText} from './i18n/dom.ts'
@@ -37,6 +39,7 @@ function paintLineup(now:number){
  }
 }
 $('wordmark').innerHTML=wordmark
+paintFaces()
 initLanguage()
 const icons:Record<string,string>={
  compass:'M12 1v3m0 16v3M1 12h3m16 0h3M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 8l-2.5 5.5L8 16l2.5-5.5Z',
@@ -890,12 +893,17 @@ function steer(now:number){
   ui('move')
  }
 }
+let lastCrowd=-Infinity
 let lastTime=performance.now(),acc=0,frameStart=0,frames=0,fps=0
 function animate(now:number){
  const delta=Math.max(0,now-lastTime)
  acc=Math.min(100,acc+delta);lastTime=now
  if(live&&panel.open)live(prefs.motion?now/1000:1.3,delta)
  paintLineup(now)
+ if(!$('home').hidden && now-lastCrowd>=33){
+  paintCrowd(now/1000,prefs.motion&&!panel.open)
+  lastCrowd=now
+ }
  steer(now)
  if(prefs.stats){
   frames++
