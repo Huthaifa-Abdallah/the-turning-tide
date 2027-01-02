@@ -4,8 +4,17 @@ import {LEFT,RIGHT,JUMP,USE,DASH,WARD,DROP} from './sim.ts'
 // SKILL is each champion's own ability. Only Story mode reads it: classic play strips the bit.
 export const SKILL=128
 export const held=new Set<string>(),taps=new Set<string>()
-export const touch={mask:0}
-export function release(){held.clear();taps.clear();touch.mask=0}
+// What the thumbs hold on the screen, for the first and the second player. tap keeps a press that was let go again before
+// the game read it. aim is the second stick of the arena. drag is where an ability button is being pulled to, and cast
+// where it was let go: [0,0] leaves the aiming to the game.
+export type Hand={mask:number,tap:number}
+export const touch:Hand={mask:0,tap:0},other:Hand={mask:0,tap:0}
+type Pull=[number,number]|null
+export const aim={on:false,x:0,y:0,drag:null as Pull,cast:null as Pull}
+export const fingers=(i=0)=>{const h=i?other:touch;return h.mask|h.tap}
+// After a step has read the controls: a short press counts once.
+export function spent(){taps.clear();touch.tap=other.tap=0;aim.cast=null}
+export function release(){held.clear();spent();touch.mask=other.mask=0;aim.on=false;aim.drag=null}
 
 // Bindings are data: for each player and each action, one or two codes. A code is a physical key (KeyboardEvent.code,
 // so other layouts keep the same positions) or a mouse button, Mouse0 to Mouse4. Action n sets bit 1<<n.

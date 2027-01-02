@@ -818,21 +818,24 @@ function hud(c:Ctx,s:S,v:View,now:number){
   c.globalAlpha=1
  }
  // Leave room for the floating controls in screen pixels on short displays.
- const dialogueBottom=720-Math.min(135,Math.max(54,Math.ceil(720*60/window.innerHeight)))
+ // With thumbs on the screen the tools are elsewhere, and the buttons on the right need the width instead.
+ const thumbs=document.body.classList.contains('thumbs'),slim=thumbs&&window.innerWidth>window.innerHeight&&!document.body.classList.contains('two')
+ const dialogueBottom=720-(thumbs?24:Math.min(135,Math.max(54,Math.ceil(720*60/window.innerHeight))))
+ const wide=slim?730:880,middle=slim?600:640
  if(v.line){
   c.font='600 23px "Outfit Variable",sans-serif'
-  const lines=wrap(c,v.line.text,820),h=58+lines.length*30,y=dialogueBottom-h
-  c.fillStyle='#040a1cee';c.beginPath();c.roundRect(200,y,880,h,12);c.fill();c.strokeStyle=v.line.col;c.lineWidth=2;c.stroke()
-  c.textAlign=arabic?'right':'left';c.fillStyle=v.line.col;c.font='800 15px "Space Grotesk Variable",sans-serif';fill(c,v.line.name.toUpperCase(),arabic?1054:226,y+28)
+  const lines=wrap(c,v.line.text,wide-60),h=58+lines.length*30,y=dialogueBottom-h
+  c.fillStyle='#040a1cee';c.beginPath();c.roundRect(200,y,wide,h,12);c.fill();c.strokeStyle=v.line.col;c.lineWidth=2;c.stroke()
+  c.textAlign=arabic?'right':'left';c.fillStyle=v.line.col;c.font='800 15px "Space Grotesk Variable",sans-serif';fill(c,v.line.name.toUpperCase(),arabic?174+wide:226,y+28)
   c.fillStyle='#fff6e0';c.font='600 23px "Outfit Variable",sans-serif'
-  lines.forEach((l,k)=>fill(c,l,arabic?1054:226,y+58+k*30,828))
+  lines.forEach((l,k)=>fill(c,l,arabic?174+wide:226,y+58+k*30,wide-52))
  }else if(v.hint){
   c.font='700 18px "Outfit Variable",sans-serif';c.textAlign='center'
-  const lines=wrap(c,v.hint,1000)
+  const lines=wrap(c,v.hint,slim?660:1000)
   const width=Math.min(1036,Math.max(...lines.map(line=>measure(c,line).width))+36)
   const height=18+lines.length*24,y=dialogueBottom-height
-  c.fillStyle='#040a1cd9';c.beginPath();c.roundRect(640-width/2,y,width,height,12);c.fill()
-  c.fillStyle='#ffe9b8';lines.forEach((line,index)=>fill(c,line,640,y+26+index*24))
+  c.fillStyle='#040a1cd9';c.beginPath();c.roundRect(middle-width/2,y,width,height,12);c.fill()
+  c.fillStyle='#ffe9b8';lines.forEach((line,index)=>fill(c,line,middle,y+26+index*24))
  }
  if(s.stage===2){
   c.fillStyle='#040718'+(Math.min(200,s.st*2)).toString(16).padStart(2,'0');c.fillRect(0,0,1280,720)

@@ -25,7 +25,20 @@ Competitive has abilities, weapon drops, tonics and mystery boxes. Party adds tr
 
 **Practice range.** On the same screen. Any weapon, ability, map and number of targets, with endless ammunition, short cooldowns, damage numbers per second and the real hit areas if you want to see them. Press P to change it. It is local only and no online room can use it.
 
-Same-screen play assigns the first controller to P2. Last Player Standing needs a keyboard and mouse or a standard gamepad. Phones can open the lobby and watch, but there are no touch controls for it.
+Same-screen play assigns the first controller to P2.
+
+### Phones and tablets
+
+| Action | Touch |
+|---|---|
+| Move, jump, drop through | Left thumb anywhere on the left side: slide, push up, pull down |
+| Aim and fire | Right stick: slide it. A short tap fires at the nearest opponent in sight |
+| Jump, Dash, Ability, Reload, Throw | Buttons around the right stick |
+| Abilities with a direction | Pull the button and let go. A tap picks a direction |
+| Weapons and healing | Empty hands collect by themselves. Collect swaps a weapon or opens a Mystery Box |
+| Spectate next survivor | Tap the picture |
+
+A shot that misses an opponent by less than 9 degrees is turned towards them. Opponents who are hidden by an ability are never pointed at. All of this happens in `aim.ts` before the command is sent, so the server and the protocol treat a phone like any other player. Two people can share one tablet: each one has the arrows and buttons of one side, and the aim is automatic.
 
 ## Match
 
@@ -205,13 +218,14 @@ Simulation files must not use `Math.random`, the wall clock or the screen. The s
 | `bot.ts`, `practice.ts` | Computer fighters, the practice range |
 | `show.ts`, `impact.ts`, `light.ts`, `calls.ts`, `quality.ts` | Everything that exists only on screen |
 | `draw.ts`, `hud.ts`, `bars.ts`, `magic.ts`, `perils.ts`, `props.ts`, `scenery.ts`, `backdrops.ts`, `vistas.ts`, `figure.ts`, `gear.ts`, `rig.ts` | Drawing |
+| `aim.ts`, `thumbs.ts` | Touch: what a thumb aims at and collects, and the buttons |
 | `lobby.ts`, `options.ts`, `crosshair.ts`, `palette.ts` | Lobby, guide, results, settings, colours |
 
 A tick runs in this order: moving geometry and hazards, timers and throws, movement and abilities, pickups, attacks and projectiles, zones and traps, monsters, damage, end of round. The last attacker keeps credit for four seconds.
 
 ## Checks
 
-`npm test` runs 248 tests in about a minute. Then `npm run build`, `npm start` and, in a second terminal:
+`npm test` runs 256 tests in about a minute. Then `npm run build`, `npm start` and, in a second terminal:
 
 ~~~sh
 node --experimental-strip-types tests/arena-validate.ts        # Is every stage safe and reachable
@@ -236,6 +250,7 @@ node tests/arena-replay.mjs
 node --experimental-strip-types tests/online.mjs
 node tests/browser.mjs
 node tests/story.mjs
+node tests/phone.mjs                                           # All modes by touch on seven screens: PART=fingers or layout
 ~~~
 
 TEST_URL is the server, by default port 4173. SHOTS is a folder for pictures. The lifecycle and bot tests start their own server.

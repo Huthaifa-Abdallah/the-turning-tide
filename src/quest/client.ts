@@ -8,11 +8,12 @@ import {stages,stations,talk,goods,heroName,heroTint,heroWho,kits,skills,spellNa
 import {sfx,song,type Sfx} from '../audio.ts'
 import {portrait,stagePortrait} from '../ui/characters.ts'
 import {openStall} from './shop.ts'
+import {peek} from '../ui/touch.ts'
 export type Shell={
  modal:(type:string,html:string,cls?:string)=>void,close:()=>void,open:()=>boolean,dialog:()=>string,toast:(text:string)=>void,
  btn:(id:string,label:string,cls?:string)=>string,read:(k:string)=>string|null,save:(k:string,v:string)=>void,
  masks:()=>number[],show:(chapter:string,title:string,players:number)=>void,stat:(text:string)=>void,home:(message?:string)=>void,
- actKey:(i:number)=>string,skillKey:(i:number)=>string,motion:()=>boolean,canvas:HTMLCanvasElement
+ actKey:(i:number)=>string,offer:(i:number,act:boolean,spell:boolean)=>void,skillKey:(i:number)=>string,motion:()=>boolean,canvas:HTMLCanvasElement
 }
 let shell:Shell
 export function setup(v:Shell){shell=v}
@@ -328,16 +329,20 @@ export function frame(now:number,dt:number){
   const key=shell.actKey(r.net?0:r.me.length>1?k:0)
   // Things on another shelf of the mountain are not near, however close they are from side to side.
   const by=(x:number,y:number,rx:number,ry=260)=>Math.abs(p.x-x)<rx&&Math.abs(p.y-y)<ry
-  if(w.shop!==-1&&by(w.shop,w.shopY,230,220)&&!s.act){
-   view.hint=key?'Press '+key+' to trade with Pim':'Tap Drop to trade with Pim'
+  const trade=w.shop!==-1&&by(w.shop,w.shopY,230,220)&&!s.act,
+   lever=w.levers.some(([lx,ly],j)=>!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70),
+   rope=w.ropes.some(([rx,ry],j)=>!s.ropes[j]&&Math.abs(p.x-rx)<70&&Math.abs(p.y-ry)<70)
+  shell.offer(k,trade||lever||rope,!!p.sp)
+  if(trade){
+   view.hint=key?'Press '+key+' to trade with Pim':'Tap Use to trade with Pim'
    if(edge&ACT&&!shell.open())stall(i)
-  }else if(w.levers.some(([lx,ly],j)=>!s.levers[j]&&Math.abs(p.x-lx)<60&&Math.abs(p.y-ly)<70))view.hint=key?'Press '+key+' to pull the lever':'Tap Drop to pull the lever'
+  }else if(lever)view.hint=key?'Press '+key+' to pull the lever':'Tap Use to pull the lever'
   else if(w.runes.some((g,j)=>s.runes[j].some(v=>v===0)&&by(g.stones[0][0],g.stones[0][1],420,320)&&s.runes[j][0]>=0))view.hint='Hit every stone before its light fades'
   else if(w.cages.some((cg,j)=>s.cages[j]>0&&by(cg.x,cg.y,320)))view.hint='Break the cage to free him'
   else if(w.keys.some(([kx,ky],j)=>!s.keys[j]&&by(kx,ky+320,420,420)))view.hint='The key is at the top. Climb for it'
   else if(w.plates.length&&w.gates.some((g,j)=>g.need===4&&!s.gates[j]&&Math.abs(p.x-g.x)<280+w.plates.length*320&&p.y>g.y0&&p.y<g.y1+40))view.hint=w.plates.length>1?'Stand on every plate at the same time':'Stand on the plate to open the door'
   else if(w.targets.some((tg,j)=>!s.targets[j]&&by(tg[0],tg[1],420,340)))view.hint='Strike every dart board'
-  else if(w.ropes.some(([rx,ry],j)=>!s.ropes[j]&&Math.abs(p.x-rx)<70&&Math.abs(p.y-ry)<70))view.hint=key?'Press '+key+' to throw the rope across':'Tap Drop to throw the rope across'
+  else if(rope)view.hint=key?'Press '+key+' to throw the rope across':'Tap Use to throw the rope across'
   else if(w.ropes.some(([rx,ry],j)=>!s.ropes[j]&&by(rx,ry+150,130,60)))view.hint='Too wide to jump. Climb to the post'
   else if(w.chase&&s.tide<w.tideEnd)view.hint='Run. The Tide is behind you'
   else if(w.crates.some(([cx,cy],j)=>s.crates[j]>0&&Math.abs(p.x-cx)<200&&Math.abs(p.y-cy)<90))view.hint='Break the barricade'
@@ -356,6 +361,7 @@ export function frame(now:number,dt:number){
  }
  const c=shell.canvas.getContext('2d')!
  drawQuest(c,s,view,now)
+ peek(shell.canvas,[...r.me.map(i=>s.p[i]),...s.foes.filter(f=>f.hp>0)].map(v=>[v.x-s.cam,v.y-view.cy-24]))
  const sec2=Math.floor(s.total/60)
  shell.stat(String(Math.floor(sec2/60)).padStart(2,'0')+':'+String(sec2%60).padStart(2,'0')+'  ·  Foes '+s.p.reduce((a,p)=>a+p.kills,0)+'  ·  Coins '+(s.p[r.me[0]]?.coins??0))
 }

@@ -265,15 +265,6 @@ body.playing .stat:empty{display:none}
 .guide .pads{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px;text-align:left;margin:6px 0 0}
 body.pad :is(button,select,input):focus{outline:3px solid #7cf8ff;outline-offset:4px}
 body.pad .hero input:focus+span{outline:2px solid white}
-#touch{position:fixed;inset:0;z-index:4;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#stick{position:absolute;left:0;bottom:0;width:46%;height:64%;pointer-events:auto;touch-action:none}
-#thumbs{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(52px,calc(env(safe-area-inset-bottom) + 52px));width:150px;display:flex;flex-flow:row-reverse wrap-reverse;gap:10px;align-items:center;justify-content:flex-start;pointer-events:none}
-.thumb{pointer-events:auto;touch-action:none;width:64px;height:64px;border-radius:50%;border:2px solid color-mix(in srgb,var(--element) 70%,white);background:#081226b8;color:#fff6d9;font:800 12px 'Outfit Variable',sans-serif;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 12px #0008;padding:0}
-.thumb.jump{width:74px;height:74px;font-size:13px;background:color-mix(in srgb,var(--element) 30%,#081226d9)}
-.thumb.swap{height:44px;border-radius:22px;font-size:11px}
-.thumb.down{background:color-mix(in srgb,var(--element) 62%,#081226);transform:scale(.94)}
-body.playing:has(#touch:not([hidden])) .foot{visibility:hidden}
-@media(orientation:portrait){#thumbs{width:232px;bottom:max(15%,90px)}#stick{height:46%}}
 .confetti{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2}
 /* Portrait frame from Kenney's Fantasy UI Borders (CC0), tinted gold and drawn as a nine-slice over the art */
 .cardart::after{content:'';position:absolute;inset:5px;z-index:2;pointer-events:none;border:24px solid transparent;border-image:url(/ui/frame.png) 16 / 24px stretch;image-rendering:pixelated;opacity:.92}

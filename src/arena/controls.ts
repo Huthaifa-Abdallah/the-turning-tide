@@ -1,6 +1,7 @@
-import { held, taps, mask, owner, pads, padMask, release, stick } from '../input.ts'
+import { held, taps, mask, owner, pads, padMask, release, spent, stick, used, using } from '../input.ts'
 import { ABILITY, DASH, FIRE, TAKE, RELOAD, DROP, FALLBACK, L, R, type Match, type Player } from './model.ts'
 import { el } from './lobby.ts'
+import { read as thumbs, type Spot } from './aim.ts'
 
 export function controls(
   canvas: HTMLCanvasElement,
@@ -14,7 +15,8 @@ export function controls(
     cancel = false,
     padCycle = false,
     usingPad = false,
-    blocked = true
+    blocked = true,
+    spot: Spot = null // Where the thumbs point, for the reticle.
   // The right mouse button is the courier ability unless the player bound it to something else.
   let power = false
   canvas.addEventListener('contextmenu', (e) => {
@@ -33,7 +35,9 @@ export function controls(
     release()
   }
   const pointer = (e: PointerEvent) => {
-    if (!open()) return
+    // A finger on the picture is not a mouse. Its controls lie above the picture.
+    if (!open() || e.pointerType === 'touch') return
+    used(0, 'keys')
     const b = canvas.getBoundingClientRect(),
       x = (e.clientX - b.left) * 1280 / b.width,
       y = (e.clientY - b.top) * 720 / b.height
@@ -49,6 +53,7 @@ export function controls(
   canvas.addEventListener('pointermove', pointer)
   canvas.addEventListener('pointerdown', (e) => {
     if (!open()) return
+    if (e.pointerType === 'touch') return cycle()
     pointer(e)
     if (!cursor) return
     if (e.button === 0) {
@@ -69,8 +74,8 @@ export function controls(
     if (e.button === 0) shoot = false
   })
   for (const event of ['pointercancel', 'pointerleave'])
-    canvas.addEventListener(event, () => {
-      if (active()) unpoint()
+    canvas.addEventListener(event, (e) => {
+      if (active() && (e as PointerEvent).pointerType !== 'touch') unpoint()
     })
   canvas.addEventListener('lostpointercapture', () => {
     shoot = false
@@ -91,6 +96,7 @@ export function controls(
     usingPad = false
     if (!owner(e.code) && !['KeyR', 'ShiftLeft', 'KeyU', 'KeyC', 'KeyI'].includes(e.code)) return
     e.preventDefault()
+    used(0, 'keys')
     if (!e.repeat) {
       held.add(e.code)
       taps.add(e.code)
@@ -143,6 +149,18 @@ export function controls(
         }
       }
     }
+    if (using[0] === 'touch' && !(second && pad)) {
+      const b = canvas.getBoundingClientRect(),
+        t = thumbs(s, p, second ? 1 : 0, (b.width / 1280) * (720 / (b.height || 720)))
+      bits |= t.bits
+      angle = t.angle
+      far = t.far
+      if (!second) {
+        spot = t.spot
+        cursor = null
+      }
+      manual = true
+    } else if (!second) spot = null
     if (!second && cursor) {
       const [x, y] = world(cursor)
       angle = Math.atan2(y - p.y + 22, x - p.x)
@@ -167,10 +185,11 @@ export function controls(
     read,
     clear,
     cursor: () => cursor,
+    spot: () => spot,
     controllerActive: () => usingPad && !!pads()[0],
     consume: () => {
       cancel = power = false
-      taps.clear()
+      spent()
       tap = false
       const pressed = !!pads()[0]?.buttons[5]?.pressed
       if (!padCycle && pressed) cycle()

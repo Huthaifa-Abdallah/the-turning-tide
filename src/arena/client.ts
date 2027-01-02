@@ -20,6 +20,10 @@ import { control, recruit } from './bot.ts'
 import type { Body } from './rigid.ts'
 import { scores } from '../tracks.ts'
 import { lobby, results, guide, range, signs, el, key, type UI } from './lobby.ts'
+import { overlay, undress } from './thumbs.ts'
+import { toScreen } from './show.ts'
+import { using } from '../input.ts'
+import { peek } from '../ui/touch.ts'
 
 type Command = Intent & { n: number }
 const playing = (s: Match) => s.phase !== 'lobby' && s.phase !== 'final'
@@ -136,7 +140,8 @@ export function setupArena(ui: UI) {
     // The other modes share this canvas at its original size.
     ui.canvas.width = 1280
     ui.canvas.height = 720
-    document.body.classList.remove('battling')
+    document.body.classList.remove('battling', 'ranging')
+    undress()
     ui.home(reason)
   }
   const exit = () => leave()
@@ -201,6 +206,8 @@ export function setupArena(ui: UI) {
       if (!onStage) {
         ui.close()
         ui.show()
+        undress()
+        document.body.classList.toggle('ranging', training)
         onStage = true
       }
       el('title').textContent = stages[s.map].name
@@ -541,7 +548,7 @@ export function setupArena(ui: UI) {
     }
     ui.modal(
       'arena-choose',
-      `<small>ARENA &nbsp; / &nbsp; ${kind === 'local' ? 'SAME SCREEN' : 'ONLINE'}</small><h2>Choose a format</h2><button class="action gold" id="ar-create">Last player standing</button><p>${kind === 'local' ? 'Two players · One mouse plus a keyboard or pad' : '2–5 players · Private room'}<br>Twelve weapons, fifteen maps, eleven abilities and bots.</p>${kind === 'local' ? '<button class="action gold" id="ar-solo">Play alone with bots</button><p>One to four computer fighters · Four skill levels and a training dummy</p><button class="action" id="ar-range">Practice range</button><p>Any weapon, any ability, any map · No rounds and no cooldowns</p>' : ''}<button class="action" id="ar-classic">Classic arena · 2 players</button><p>Laser Duel · Crown Control · Shard Rush</p><button id="ar-cancel">Back</button>`,
+      `<small>ARENA &nbsp; / &nbsp; ${kind === 'local' ? 'SAME SCREEN' : 'ONLINE'}</small><h2>Choose a format</h2><button class="action gold" id="ar-create">Last player standing</button><p>${kind === 'local' ? (using[0] === 'touch' ? 'Two players · Each one has a side of the screen' : 'Two players · One mouse plus a keyboard or pad') : '2–5 players · Private room'}<br>Twelve weapons, fifteen maps, eleven abilities and bots.</p>${kind === 'local' ? '<button class="action gold" id="ar-solo">Play alone with bots</button><p>One to four computer fighters · Four skill levels and a training dummy</p><button class="action" id="ar-range">Practice range</button><p>Any weapon, any ability, any map · No rounds and no cooldowns</p>' : ''}<button class="action" id="ar-classic">Classic arena · 2 players</button><p>Laser Duel · Crown Control · Shard Rush</p><button id="ar-cancel">Back</button>`,
     )
     el('ar-create').onclick = () => start(kind)
     if (kind === 'local') {
@@ -567,7 +574,8 @@ export function setupArena(ui: UI) {
       'help',
       '<small>ARENA</small><h2>Controls</h2>' +
         guide(local && !solo) +
-        '<p>Tab, click or RB to follow a survivor. Online matches continue during menus.</p><button id="ok" class="action gold">Got it</button>',
+        (using[0] === 'touch' ? '<p>Tap the picture to follow another survivor.' : '<p>Tab, click or RB to follow a survivor.') +
+        ' Online matches continue during menus.</p><button id="ok" class="action gold">Got it</button>',
     )
     signs(el('panel'))
     el('ok').onclick = ui.close
@@ -773,8 +781,12 @@ export function setupArena(ui: UI) {
     if (!get(s, view)?.hp) view = s.players.find(live)?.id || me
     const shared = local && !solo,
       watching = !get(s, me)?.hp && !shared
+    const touching = using[0] === 'touch'
+    overlay(s, watching || s.phase === 'result' ? [] : shared ? s.players.filter((p) => !p.bot) : self ? [self] : [])
     const next = watching
-      ? 'Watching P' + ((get(s, view)?.slot ?? 0) + 1) + '  ·  Tab to switch'
+      ? 'Watching P' + ((get(s, view)?.slot ?? 0) + 1) + (touching ? '  ·  Tap to switch' : '  ·  Tab to switch')
+      : touching
+        ? ''
       : shared
         ? 'P1 Mouse + keys · Right click ability   /   P2 Arrows + ↓ · I ability, or controller'
         : 'Mouse   Aim & fire    ·    ' +
@@ -788,7 +800,7 @@ export function setupArena(ui: UI) {
           '   Collect    ·    R   Reload'
     const padMode = input.controllerActive()
     const away = s.players.find((p) => !p.online)
-    const message = training
+    const message = training && !touching
       ? 'P  Practice settings    ·    ' + next
       : away
       ? 'P' + (away.slot + 1) + ' reconnecting · ' + away.away + 's left'
@@ -798,7 +810,7 @@ export function setupArena(ui: UI) {
           ? 'Right stick  Aim   ·   RT  Fire   ·   X  Collect   ·   Y  Reload   ·   RB  Ability   ·   LT  Throw'
           : next
     const hints = el('keys')
-    hints.classList.toggle('arena-notice', !!away || !!watching || training)
+    hints.classList.toggle('arena-notice', !!message && (!!away || !!watching || training))
     putText(hints, message)
     const left = Math.ceil(Math.abs(limit(s) - s.t / 60))
     const label = training
@@ -832,23 +844,28 @@ export function setupArena(ui: UI) {
         sfx('beat')
       }
     }
+    // A thumb hides what it points at, so the reticle sits on the opponent the aim has chosen, or some way along the pull.
+    const spot = touching && !shared && s.phase === 'live' ? input.spot() : null,
+      held = spot && shown.players.find((p) => p.id === spot.id),
+      reticle = !spot ? null : toScreen(ui.canvas, !held ? [spot.x, spot.y] : held.id === me ? [held.x + spot.x, held.y + spot.y] : [held.x, held.y - 22])
     paint(
       ui.canvas,
       shown,
       now,
       view,
-      watching ? null : input.cursor(),
+      watching ? null : (input.cursor() ?? reticle),
       fx,
       ui.prefs.motion,
       ui.prefs.contrast,
       ui.prefs.labels,
-      !shared && padMode ? 'X' : key(0, 'attack'),
-      shared ? (padMode ? 'X' : key(1, 'act')) : '',
+      touching ? 'Collect' : !shared && padMode ? 'X' : key(0, 'attack'),
+      shared ? (touching ? 'Collect' : padMode ? 'X' : key(1, 'act')) : '',
       ui.prefs.shake,
       ui.prefs.reduced,
-      shared ? [padMode ? 'C' : 'RMB', padMode ? 'RB' : 'I'] : [padMode ? 'RB' : 'RMB'],
+      touching ? ['', ''] : shared ? [padMode ? 'C' : 'RMB', padMode ? 'RB' : 'I'] : [padMode ? 'RB' : 'RMB'],
       training && bank.shapes,
     )
+    if (touching) peek(ui.canvas, shown.players.filter((p) => p.hp && !p.veil).map((p) => toScreen(ui.canvas, [p.x, p.y - 24])))
     measure(delta, performance.now() - began)
   }
   // The lobby keeps the common track. The piece of a stage takes over when its round is announced, and stays from round
@@ -859,5 +876,5 @@ export function setupArena(ui: UI) {
     e.preventDefault()
     setup()
   })
-  return { tune, open, frame, resume, quit, help, exit, active: () => active, clear: input.clear }
+  return { tune, open, frame, resume, quit, help, exit, setup, active: () => active, clear: input.clear }
 }
