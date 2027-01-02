@@ -4,12 +4,13 @@ import './menu.css'
 import './home.css'
 import {paintFaces,paintCrowd} from './ui/crowd.ts'
 import './i18n/arabic.css'
+import './ui/touch.css'
 import {arabic,translate,canonicalName,displayName,graphemes,nameTag} from './i18n/index.ts'
 import {initLanguage,languageSetting,wireLanguage,putText} from './i18n/dom.ts'
 import {wordmark} from './ui/wordmark.ts'
 import {decode,predictCopy} from './wire.ts'
 import {scene,groups,modeOf,type Mode,maps,nextMap,tier,tools,zones,profile,heroNames,clock} from './maps.ts'
-import {USE,DROP,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
+import {JUMP,USE,DASH,WARD,DROP,device,colors,seals,names,tick,create,restart,type State} from './sim.ts'
 import {draw,type Ping} from './draw.ts'
 import {champions,champion,chapters,pages,courts,cheers,type Panel,type Say,type Who} from './lore.ts'
 import {loadArt,stage,showcase,type Stage} from './comic.ts'
@@ -20,7 +21,7 @@ import {arenaOptions} from './arena/options.ts'
 import {load as loadArenaView} from './arena/palette.ts'
 import {setMix,song,songNames,playing,sfx,ui,type Sfx} from './audio.ts'
 import {glyph,drawn,type Glyph} from './ui/glyphs.ts'
-import {type Kit} from './ui/touch.ts'
+import {showTouch,hideTouch,offer,peek,type Key,type Kit} from './ui/touch.ts'
 import {enter,turnIn,pop,burst} from './ui/motion.ts'
 const $=(id:string)=>document.getElementById(id)!
 const panel=$('panel') as HTMLDialogElement
@@ -59,6 +60,7 @@ const icons:Record<string,string>={
  back:'M20 12H4M11 5l-7 7 7 7',
  bulb:'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
  restart:'M3 10a9 9 0 1 1 2 8M3 4v6h6',
+ menu:'M4 6h16M4 12h16M4 18h16',
  copy:'M9 9h12v12H9zM5 15H3V3h12v2'
 }
 const icon=(name:string)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[name]+'"/></svg>'
@@ -106,7 +108,7 @@ function toast(str:string,ms=2600){
 }
 let solo=false,online=false,seat=0,state=create(0),ping:Ping|null=null,phase='home',socket:WebSocket|null=null
 let id='',token='',rtt=0,hasCP=false,dialogType='',lastEpoch=0,retries=0
-import {held,taps,release,mask,touch,padBits,presses,using,families,used,watch,share,SKILL,actions,actionNames,bindings,defaults,rebind,resetBindings,restore,stored,owner,bindable,label,keyFor,setLayout,type Action,type Device,type Family,type Press} from './input.ts'
+import {held,taps,release,spent,fingers,mask,padBits,presses,using,families,used,watch,share,SKILL,actions,actionNames,bindings,defaults,rebind,resetBindings,restore,stored,owner,bindable,label,keyFor,setLayout,type Action,type Device,type Family,type Press} from './input.ts'
 // The player's own keys and mouse buttons, kept on this device.
 restore(read('binds'))
 const pad=(n:number)=>String(n).padStart(2,'0')
@@ -134,7 +136,7 @@ function home(message=''){
  solo=false;online=false;phase='home';token=id='';seat=0;remember('')
  socket?.close();socket=null;ping=null;authoritative=null;retries=0
  history.replaceState(null,'',location.pathname)
- document.body.classList.remove('playing');$('home').hidden=false;$('game').hidden=true
+ document.body.classList.remove('playing','dock');$('home').hidden=false;$('game').hidden=true
  close();music();hideTouch();share(true)
  if(message){toast(message,4700);ui('error')}
 }
@@ -522,8 +524,9 @@ document.querySelectorAll<HTMLButtonElement>('#cast .face').forEach((button,i)=>
 if(prefs.motion)enter([...document.querySelectorAll('#chronicle,.modes,.network>*')],.05)
 function help(){
  if(phase==='battle')return arena.help()
- modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold '+kbd(0,'attack')+' to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p>'+[0,1].map(i=>'<b>'+(i?'Local Water':'Online or Fire')+'</b> &nbsp; '+kbd(i,'left')+' '+kbd(i,'right')+' move · '+kbd(i,'jump')+' jump · '+kbd(i,'attack')+' use').join('<br>')+'<br>Alone or online both sets are yours. Change any key or mouse button in Settings, under Controls.</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · '+both('roll')+' to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · '+both('spell')+' to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with '+both('act',' or ')+'.</p><p>'+(owner('Mouse0')?'':'Click to ping · ')+'<kbd>R</kbd> restart · <kbd>Esc</kbd> leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier, or the ability in Story mode'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. '+both('attack')+' attacks, '+both('roll')+' rolls through danger, '+both('spell')+' casts the spell you bought, and '+both('act')+' (LB on a controller) trades with Pim and pulls levers. Every champion has an ability of their own that takes time to come back: '+both('ability')+', or RB. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('binds','Change controls…','action')+btn('ok','Got it'))
- $('binds').onclick=()=>rebinds(help)
+ if(using[0]==='touch')modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Move</b> · Put your left thumb anywhere on the left side and slide. <b>Jump</b> · Hold it for height.</p><p><b>Adventure</b> · Use pulls levers and turns shrines. Alone, Switch changes courier: park one, then move the other. Hold Use at both shrines to swap powers.</p><p><b>Same screen</b> · Each player has the arrows and buttons of one side.</p><p><b>Story</b> · Attack, Roll through danger, and press Ability when it is full. Use and Spell appear when you need them.</p><p><b>Arena</b> · Slide the right thumb to aim and fire, or tap to fire at the nearest opponent.</p><p>The button in the corner opens the menu. Turn the phone sideways for the largest picture.</p></div>'+btn('ok','Got it')),$('ok').onclick=close
+ else modal('help','<small>Field guide</small><h2>Controls</h2><div class="guide"><p><b>Single player</b> · Tab switches couriers. Park one at a shrine or drum, move the other into position and hold '+kbd(0,'attack')+' to activate both.</p><p>Use the arch matching your current power. In a race, reach your own finish first. Purple spikes hurt everyone.</p><p>'+[0,1].map(i=>'<b>'+(i?'Local Water':'Online or Fire')+'</b> &nbsp; '+kbd(i,'left')+' '+kbd(i,'right')+' move · '+kbd(i,'jump')+' jump · '+kbd(i,'attack')+' use').join('<br>')+'<br>Alone or online both sets are yours. Change any key or mouse button in Settings, under Controls.</p><p>Hold jump for height. Hold use at both shrines to swap powers. Push carts by walking into them. Stand still on a powered lift.</p><p>Light every crystal on the shared panel. The inlaid diamonds on each mirror show which lights it flips.</p><p><b>Gale sash</b> · '+both('roll')+' to dash<br><b>Sky greaves</b> · Jump again in midair<br><b>Prism ward</b> · '+both('spell')+' to repel red hazards</p><p><b>Archives</b> · Tap Use to cycle a dial. Stand at both dials to charge them. Mix additive light. Hold Use together at drums. Flashing floor slots signal a blade.</p><p><b>Arena</b> · Face your rival and hold Use to shoot. Purple barriers stop lasers. Shooting cancels your ward. Drop through a ledge with '+both('act',' or ')+'.</p><p>'+(owner('Mouse0')?'':'Click to ping · ')+'<kbd>R</kbd> restart · <kbd>Esc</kbd> leave<br>Online matches continue during menus.</p><p><b>Controller</b> · On one keyboard the first controller is Fire and the second is Water. Alone or online, any controller is yours.</p><div class="pads">'+[['move','Move'],['a','Jump'],['x','Use or shoot'],['b','Dash'],['y','Ward'],['lb','Drop through a ledge, or d-pad down'],['rb','Switch courier, or the ability in Story mode'],['back','Restart'],['start','Leave or resume']].map(([k,v])=>'<span>'+glyph((families[0]+'_'+k) as Glyph,spoken((families[0]+'_'+k) as Glyph))+' '+v+'</span>').join('')+'</div><p>In menus the stick or d-pad moves, '+glyph(`${families[0]}_a`,spoken(`${families[0]}_a`))+' confirms and '+glyph(`${families[0]}_b`,spoken(`${families[0]}_b`))+' goes back.</p><p><b>Touch</b> · On a phone or tablet, drag anywhere on the left half to move and use the buttons on the right.</p><p><b>Story mode</b> · Climb Mount Hollowhorn through eight stages to free Princess Glacier, alone or with up to five players online. Each stage has its own trial: a key to climb for, plates to stand on together, dart boards, ropes to throw, a cave, a chase. '+both('attack')+' attacks, '+both('roll')+' rolls through danger, '+both('spell')+' casts the spell you bought, and '+both('act')+' (LB on a controller) trades with Pim and pulls levers. Every champion has an ability of their own that takes time to come back: '+both('ability')+', or RB. Five hearts each. Coins are shared. Each camp is a checkpoint.</p><p><b>Chronicle</b> · Read how the Turning began and how the Rens came, from the main screen. Select a courier there to open their card and back story.</p></div>'+btn('binds','Change controls…','action')+btn('ok','Got it'))
+ if($('binds'))$('binds').onclick=()=>rebinds(help)
  $('ok').onclick=close
 }
 $('help').onclick=help
@@ -535,7 +538,7 @@ function localSetup(single:boolean,level=-1){
  const start=modeName==='arena'?'Start match':modeName==='race'?'Start race':'Start chamber'
  modal('local',`<div class="setup-shell">
    <div class="setup-top"><button id="cancel">${icon('back')}Back</button>
-    <h2>Choose your couriers</h2><span>${icon(single?'person':'pad')}${single?'Single player':'Same keyboard'}</span></div>
+    <h2>Choose your couriers</h2><span>${icon(single?'person':'pad')}${single?'Single player':using[0]==='touch'?'Same screen':'Same keyboard'}</span></div>
    <div class="map-strip">
     <div class="map-select"><button id="prevMap" aria-label="Previous map">${icon('back')}</button>
      <label><small>${modeTitles[modeName]}</small>${choose(n)}</label>
@@ -568,6 +571,7 @@ function begin(){
  $('title').textContent=m.name
  share(solo||online)
  if(!solo&&!online&&using[1]==='touch')using[1]='keys'
+ immerse()
  const instructions=(i:number)=>{
   const who=solo||online?0:i,device=using[who],f=families[who]
   if(device==='touch')return ''
@@ -578,7 +582,14 @@ function begin(){
   const device=using[0],f=families[0]
   const extra=device==='touch'?'':'<span>'+(device==='pad'?glyph(`${f}_rb`,spoken(`${f}_rb`)):glyph('tab','Tab'))+' Switch · Hold '+(device==='pad'?glyph(`${f}_x`,spoken(`${f}_x`)):cap(bindings[0].attack[0]))+' for both shrines or drums</span>'
   $('keys').innerHTML=solo?instructions(seat)+extra:instructions(0)+(online?'':instructions(1))
-  if(device==='touch'&&phase==='play')showTouch({use:m.arena?'Fire':'Use',dash:m.gear>0,ward:m.gear>=3,drop:!!m.arena,swap:solo,color:colors[online||solo?seat:0]},()=>switchCourier())
+  if(device==='touch'&&phase==='play'){
+   const keys:Key[]=[{bit:JUMP,label:'Jump',icon:'jump'},m.arena?{bit:USE,label:'Fire',icon:'fire'}:{bit:USE,label:'Use',icon:'use'}]
+   if(m.gear)keys.push({bit:DASH,label:'Dash',icon:'dash'})
+   if(m.gear>=3)keys.push({bit:WARD,label:'Ward',icon:'ward'})
+   if(m.arena)keys.push({bit:DROP,label:'Drop',icon:'drop'})
+   const kit=(i:number):Kit=>({color:colors[i],keys})
+   showTouch(solo?[{...kit(seat),swap:()=>switchCourier()}]:online?[kit(seat)]:using[1]==='pad'?[kit(0)]:[kit(0),kit(1)])
+  }
   else hideTouch()
  }
  controls()
@@ -755,13 +766,31 @@ const canvas=document.querySelector<HTMLCanvasElement>('#game canvas')!
 // A click on the game points, unless the left button is bound to an action.
 canvas.onclick=e=>{if(phase==='battle'||owner('Mouse0'))return;const b=canvas.getBoundingClientRect();point((e.clientX-b.left)*1280/b.width,(e.clientY-b.top)*720/b.height)}
 let switchCourier=()=>{},controls=()=>{}
-// The touch overlay and its joystick library load the first time a touch screen is used in play.
-let touchUI:typeof import('./ui/touch.ts')|null=null
-function hideTouch(){touchUI?.hideTouch()}
-function showTouch(kit:Kit,swap:()=>void){
- if(touchUI)touchUI.showTouch(kit,swap)
- else void import('./ui/touch.ts').then(m=>{touchUI=m;if(phase==='play'&&using[0]==='touch')controls()})
+// Phones and tablets. The layout goes back to the desktop one when a touch-screen laptop is played with keys again.
+const coarse=matchMedia('(pointer:coarse)').matches
+function handheld(){
+ const on=coarse||using[0]==='touch'
+ if(on===document.body.classList.contains('handheld'))return
+ document.body.classList.toggle('handheld',on);dock(false)
+ document.body.classList.toggle('full-off',!document.fullscreenEnabled)
+ $('local').innerHTML=icon('pad')+(on?'Same screen':'Same keyboard')
 }
+function dock(open:boolean){
+ document.body.classList.toggle('dock',open);$('menu').ariaExpanded=String(open)
+}
+$('menu').onclick=()=>dock(!document.body.classList.contains('dock'))
+document.addEventListener('pointerdown',e=>{if(!(e.target as Element).closest?.('#menu,.tool'))dock(false)},true)
+$('tune').onclick=()=>arena.setup()
+// The bars of a phone's browser take a quarter of a picture that is small already. Play asks for the whole screen and
+// for the long side. Browsers that cannot do it refuse, and so does this page once a player has left fullscreen.
+let windowed=false,immersed=false
+function immerse(){
+ if(!coarse||windowed||document.fullscreenElement||Math.min(screen.width,screen.height)>600)return
+ const turn=()=>(screen.orientation as ScreenOrientation&{lock?:(o:string)=>Promise<void>})?.lock?.('landscape').catch(()=>{})
+ void document.documentElement.requestFullscreen?.({navigationUI:'hide'}).then(()=>{immersed=true;void turn()}).catch(()=>{})
+}
+document.addEventListener('fullscreenchange',()=>{if(immersed&&!document.fullscreenElement){immersed=false;windowed=true}})
+document.addEventListener('gesturestart',e=>{if(document.body.classList.contains('playing'))e.preventDefault()})
 // Names read out for a glyph: keys by their letter, controller buttons by their printed label.
 const spoken=(g:Glyph)=>({left:'Left arrow',right:'Right arrow',up:'Up arrow',down:'Down arrow',shift:'Right Shift',tab:'Tab',space:'Space',esc:'Escape',x_move:'Left stick',p_move:'Left stick',x_a:'A',x_b:'B',x_x:'X',x_y:'Y',x_lb:'LB',x_rb:'RB',x_start:'Menu',x_back:'View',p_a:'Cross',p_b:'Circle',p_x:'Square',p_y:'Triangle',p_lb:'L1',p_rb:'R1',p_start:'Options',p_back:'Create'} as Record<string,string>)[g]||g.toUpperCase()
 // A key or mouse button as a prompt: Kenney's drawing when the pack has one, a mouse with the button lit,
@@ -788,14 +817,14 @@ void (navigator as Navigator&{keyboard?:{getLayoutMap?:()=>Promise<Iterable<[str
  if(phase==='play'||phase==='quest')controls()
 }).catch(()=>{})
 watch(()=>{
- document.body.classList.toggle('pad',using.includes('pad'))
- if(phase==='play')controls()
+ document.body.classList.toggle('pad',using.includes('pad'));handheld()
+ if(phase==='play'||phase==='quest')controls()
 })
-if(matchMedia('(pointer:coarse)').matches)used(0,'touch')
+if(coarse)used(0,'touch')
 window.addEventListener('touchstart',()=>used(0,'touch'),{passive:true})
 // One player holding every device: single player and online. The ability bit (128) is Story mode's alone:
 // classic play masks it off before a step or a message to the server.
-const mine=()=>mask(0)|mask(1)|padBits(0)|touch.mask
+const mine=()=>mask(0)|mask(1)|padBits(0)|fingers()
 const inPlay=()=>(phase==='play'||phase==='quest')&&!panel.open
 // Exactly the bound codes are play keys. The device goes to the player whose binding it is.
 // Shortcuts of the browser (Ctrl or the system key held) are left to the browser.
@@ -913,7 +942,7 @@ function animate(now:number){
  }
  if(phase==='quest'||phase==='battle'){
   if(phase==='battle')arena.frame(now,delta)
-  else{quest.frame(now,delta);taps.clear()}
+  else{quest.frame(now,delta);spent()}
   $('fps').hidden=!prefs.stats
   if(prefs.stats)putText($('fps'),fps?fps+' FPS':'Measuring FPS')
  }else if(phase==='play'){
@@ -932,11 +961,11 @@ function animate(now:number){
      const other=device(state,1-seat)
      const assist=other?.k==='swap'||(other?.k==='dial'&&scene(state).puzzle==='sync')?input&USE:0
      tick(state,seat?[assist,input]:[input,assist])
-    }else tick(state,[(mask(0)|padBits(0)|touch.mask)&127,(mask(1)|padBits(1))&127])
+    }else tick(state,[(mask(0)|padBits(0)|fingers())&127,(mask(1)|padBits(1)|fingers(1))&127])
     if(prev)effects(prev,state)
     if(state.finish===30){won();break}
    }
-   taps.clear()
+   spent()
   }
   let visible=state
   if(online&&authoritative){
@@ -959,6 +988,7 @@ function animate(now:number){
    }
   }
   draw(visible,seat,online,ping,now,heroes,prefs,solo)
+  peek(canvas,visible.p.map(p=>[p.x,p.y-24]))
   const m=scene(visible),legs=maps[visible.level].legs,f=visible.flags
   if(legs){
    const title=m.name+'  ·  Room '+(visible.part+1)+' / '+legs.length
@@ -983,28 +1013,34 @@ const questKeys=(players:number)=>{
   return '<span>'+['Move','Jump','Attack','Roll','Spell','Trade','Ability'].map((label,n)=>' &nbsp; '+keys[n]+' '+label).join('')+'</span>'
  }
  $('keys').innerHTML=row(0)+(players>1?row(1):'')
- if(using[0]==='touch'&&players<2)showTouch({use:'Attack',dash:true,ward:true,drop:true,swap:false,skill:'Ability',color:'#ffd98a'},()=>{})
- else hideTouch()
+ if(using[0]==='touch'){
+  const keys:Key[]=[{bit:JUMP,label:'Jump',icon:'jump'},{bit:USE,label:'Attack',icon:'attack'},{bit:DASH,label:'Roll',icon:'dash'},
+   {bit:SKILL,label:'Ability',icon:'star'},{bit:WARD,label:'Spell',icon:'ward'},{bit:DROP,label:'Use',icon:'use'}]
+  const kit={color:'#ffd98a',keys}
+  showTouch(players>1&&using[1]!=='pad'?[kit,{...kit,color:'#8cf3ea'}]:[kit])
+ }else hideTouch()
 }
 let questPlayers=1
+const thumbed=(i:number)=>using[0]==='touch'&&using[i]!=='pad'
 quest.setup({modal,close,open:()=>panel.open,dialog:()=>dialogType,toast,btn,read,save,canvas:document.querySelector<HTMLCanvasElement>('#game canvas')!,motion:()=>prefs.motion,
- masks:()=>[mask(0)|padBits(0)|touch.mask,mask(1)|padBits(1),mine()],
+ masks:()=>[mask(0)|padBits(0)|fingers(),mask(1)|padBits(1)|fingers(1),mine()],
+ offer:(i,act,spell)=>{offer(DROP,act,'',i);offer(WARD,spell,'',i)},
  show:(chapter,title,players)=>{
   phase='quest';questPlayers=players;lastTime=performance.now()
   document.body.classList.add('playing','questing');$('home').hidden=true;$('game').hidden=false
   $('chapter').textContent=chapter;$('title').textContent=title
   share(players<2);if(players>1&&using[1]==='touch')using[1]='keys'
-  controls=()=>questKeys(questPlayers);controls()
+  controls=()=>questKeys(questPlayers);controls();immerse()
  },
  stat:text=>{putText($('stat'),text)},
  home:message=>{document.body.classList.remove('questing');home(message)},
- actKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_lb`):keyFor(i,DROP),
- skillKey:i=>using[i]==='touch'?'':using[i]==='pad'?spoken(`${families[i]}_rb`):keyFor(i,SKILL)})
+ actKey:i=>thumbed(i)?'':using[i]==='pad'?spoken(`${families[i]}_lb`):keyFor(i,DROP),
+ skillKey:i=>thumbed(i)?'':using[i]==='pad'?spoken(`${families[i]}_rb`):keyFor(i,SKILL)})
 arena=setupArena({modal,close,home,toast,canvas,prefs,music,
  show:()=>{
   phase='battle';lastTime=performance.now()
   document.body.classList.add('playing','battling');$('home').hidden=true;$('game').hidden=false
-  hideTouch();music()
+  hideTouch();music();immerse()
  },
  classic:kind=>{if(kind==='local')localSetup(false);else if(kind==='create')connect('create');else join(kind)}
 })

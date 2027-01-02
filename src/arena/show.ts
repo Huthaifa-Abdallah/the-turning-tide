@@ -547,6 +547,10 @@ function frame(h: Show, s: Match, dt: number, calm: boolean) {
   cam.x = clamp(cam.x, w, 1280 - w)
   cam.y = clamp(cam.y, v, 720 - v)
 }
+export function toScreen(canvas: object, at: number[]) {
+  const h = shows.get(canvas)
+  return h ? [640 + (at[0] - h.cam.x) * h.cam.z, 360 + (at[1] - h.cam.y) * h.cam.z] : at
+}
 // From a point on the 1280 by 720 screen to the place in the arena under it.
 export function toWorld(canvas: object, at: number[]) {
   const h = shows.get(canvas)

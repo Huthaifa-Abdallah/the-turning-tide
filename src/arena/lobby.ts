@@ -9,7 +9,7 @@ import { sign } from './gear.ts'
 import { supplyNow, MYSTERY, type Bench } from './practice.ts'
 import { stages } from './maps.ts'
 import { abilities } from './power.ts'
-import { bindings, label } from '../input.ts'
+import { bindings, label, using } from '../input.ts'
 import { levels, recruit } from './bot.ts'
 import { preview } from './draw.ts'
 
@@ -29,14 +29,19 @@ export const el = (id: string) => document.getElementById(id)!
 export const key = (i: number, k: keyof (typeof bindings)[number]) => label(bindings[i][k][0])
 const heroes = heroNames.flat()
 const face = (i: number) => portrait(+(i >= 3), i % 3)
+const thumbGuide = (local: boolean) =>
+  (local
+    ? '<b>Arrows</b> move · <b>Jump</b> twice · <b>Fire</b> aims at the nearest opponent by itself.<br>'
+    : '<b>Left thumb</b> · Slide to move, push up to jump, pull down to drop through a ledge.<br> <b>Right thumb</b> · Slide to aim and fire. Tap to fire at the nearest opponent.<br>') +
+  ' Empty hands pick up what you walk over. Press Collect to swap weapons or to open a Mystery Box.<br>'
 export function guide(local: boolean) {
   return `<div class="rules-tip"><b>Last player standing</b> · One life. Win the most rounds. Stay inside the ring in overtime. A tie for first place is settled by one more round.<br>
- <b>${key(0, 'left')} / ${key(0, 'right')}</b> move · <b>${key(0, 'jump')}</b> jump twice · <b>${key(0, 'roll')}</b> dash · <b>Mouse</b> aim &amp; fire · <b>${key(0, 'attack')}</b> pick up · <b>${key(0, 'act')}</b> drop through · <b>${key(0, 'spell')} / R</b> reload<br>
+ ${using[0] === 'touch' ? thumbGuide(local) : `<b>${key(0, 'left')} / ${key(0, 'right')}</b> move · <b>${key(0, 'jump')}</b> jump twice · <b>${key(0, 'roll')}</b> dash · <b>Mouse</b> aim &amp; fire · <b>${key(0, 'attack')}</b> pick up · <b>${key(0, 'act')}</b> drop through · <b>${key(0, 'spell')} / R</b> reload<br>
  ${local ? 'P2 uses the first controller, or ' + key(1, 'left') + ' / ' + key(1, 'right') + ' to move, ' + key(1, 'jump') + ' to jump, ' + key(1, 'roll') + ' to dash, ' + key(1, 'attack') + ' to fire with facing assist, ' + key(1, 'act') + ' to collect, ' + key(1, 'spell') + ' to reload and ' + key(1, 'ability') + ' to drop.<br>' : ''}
  <b>Controller</b> · Right stick aims · RT fires · A jumps · B dashes · X collects · Y reloads · LB drops<br>
- Throw your weapon with ${key(0, 'ability')}${local ? ' (P2 uses U)' : ''} or LT. It hurts, staggers, and leaves you the pistol.<br>
+ Throw your weapon with ${key(0, 'ability')}${local ? ' (P2 uses U)' : ''} or LT. It hurts, staggers, and leaves you the pistol.<br>`}
  Swing an axe, pickaxe or spear just before a shot lands to send it back.</div>
- <h4>Abilities</h4><p class="rules-tip"><b>Right click</b>, C or RB${local ? ' (P2 uses I)' : ''}. Every ability returns after ${spell.cool / 60} seconds.</p>
+ <h4>Abilities</h4><p class="rules-tip">${using[0] === 'touch' ? 'Press its button, or pull it to aim.' : `<b>Right click</b>, C or RB${local ? ' (P2 uses I)' : ''}.`} Every ability returns after ${spell.cool / 60} seconds.</p>
  <div class="ar-list">${abilities.map((a, i) => `<div><canvas data-sign="${i}" width="56" height="56"></canvas><span><b>${a.name}</b><small>${a.tip}</small></span></div>`).join('')}</div>
  <h4>Weapons</h4><div class="ar-list">${weaponTips.map(([i, tip]) => `<div><i style="--marker:${weapons[i].color}"></i><span><b>${weapons[i].name}</b><small>${tip}</small></span></div>`).join('')}</div>
  <h4>Supplies</h4><div class="rules-tip">The first weapon falls after ${supply.first / 60} seconds, then another every ${supply.gap[0] / 60} to ${supply.gap[1] / 60} seconds. Catch it in the air or pick it up from the ground.<br>
@@ -108,7 +113,7 @@ export function lobby(ui: UI, s: Match, me: number, code: string, send: Send, le
      (
        p,
      ) => `<div class="ar-seat" style="--marker:${colors[p.slot]}">${face(p.skin)}<strong>P${p.slot + 1} &nbsp; ${nameTag(p.name)} ${!local && p.id === me ? '· You' : ''}</strong>
- ${p.bot ? `<select class="ar-level" id="level${p.id}" aria-label="Bot skill" ${host ? '' : 'disabled'}>${levels.map((v, i) => `<option value="${i + 1}" ${p.bot === i + 1 ? 'selected' : ''}>${v}</option>`).join('')}</select>${host ? `<button class="ar-drop" id="drop${p.id}" aria-label="Remove bot">✕</button>` : ''}</div>` : `<span>${local ? (p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · ' + p.away + 's' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`}`,
+ ${p.bot ? `<select class="ar-level" id="level${p.id}" aria-label="Bot skill" ${host ? '' : 'disabled'}>${levels.map((v, i) => `<option value="${i + 1}" ${p.bot === i + 1 ? 'selected' : ''}>${v}</option>`).join('')}</select>${host ? `<button class="ar-drop" id="drop${p.id}" aria-label="Remove bot">✕</button>` : ''}</div>` : `<span>${local ? (using[0] === 'touch' ? 'Touch' : p.id === 1 ? 'Mouse' : 'Keys / pad') : !p.online ? 'Away · ' + p.away + 's' : p.ready ? '✓ Ready' : p.id === s.host ? 'Host' : 'Choosing'}</span></div>`}`,
    )
    .join('')}
  ${host && s.players.length < most ? '<button id="ar-bot">+ Add a bot</button>' : ''}

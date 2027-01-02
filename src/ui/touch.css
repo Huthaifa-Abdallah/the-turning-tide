@@ -1,0 +1,142 @@
+/* Phones and tablets. Everything here hangs on two classes of the body: handheld (the screen is the main control) and
+   thumbs (the buttons are up). A desktop never gets either, so nothing of this reaches it. */
+body.handheld{
+ --in-l:env(safe-area-inset-left,0px);--in-r:env(safe-area-inset-right,0px);--in-t:env(safe-area-inset-top,0px);--in-b:env(safe-area-inset-bottom,0px);
+ -webkit-tap-highlight-color:transparent;overscroll-behavior:none;
+}
+/* The picture stays clear of the notch and never stretches by more than about a fifth in either direction. */
+body.handheld.playing #game{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:radial-gradient(ellipse at top,#10203f,#050914 75%)}
+body.handheld.playing .stage{
+ --w:calc(100vw - var(--in-l) - var(--in-r));--h:100dvh;
+ inset:auto;width:min(var(--w),calc(var(--h)*2.17));height:min(var(--h),calc(var(--w)/1.457));
+ left:calc(var(--in-l) + (var(--w) - min(var(--w),calc(var(--h)*2.17)))/2);
+ top:calc((var(--h) - min(var(--h),calc(var(--w)/1.457)))/2);
+}
+/* Two players have a row of buttons each at the bottom, so the picture ends above it. */
+@media(orientation:landscape){
+ body.handheld.playing.two .stage{
+  --tall:min(calc(100dvh - clamp(40px,11vmin,76px)),calc(var(--w)/1.6));
+  top:0;height:var(--tall);width:min(var(--w),calc(var(--tall)*2.3));left:calc(var(--in-l) + (var(--w) - min(var(--w),calc(var(--tall)*2.3)))/2);
+ }
+}
+@media(orientation:portrait){
+ body.handheld.playing{--top:max(calc(var(--in-t) + 56px),7dvh)}
+ body.handheld.playing .stage{top:var(--top);height:calc(var(--w)/1.6);border-block:1px solid #ffffff1f}
+}
+
+/* One button opens the rest: leave, help, restart, settings, sound and fullscreen. */
+#menu{display:none}
+body.handheld.playing #menu{
+ display:grid;position:fixed;z-index:7;top:calc(var(--in-t) + 6px);left:calc(var(--in-l) + 6px);width:44px;height:44px;opacity:.82;pointer-events:auto
+}
+/* Story mode keeps its hearts in that corner and its height gauge in the other one. */
+body.handheld.questing #menu{left:auto;right:calc(var(--in-r) + 5vw);top:calc(var(--in-t) + 8.5dvh)}
+body.handheld.playing :is(header,.bar){bottom:auto;top:calc(var(--in-t) + 6px);z-index:7;gap:6px}
+body.handheld.playing .bar{left:calc(50% - 153px)}
+body.handheld.playing header{left:50%;right:auto}
+body.handheld.playing :is(header,.bar) .tool{display:none;width:44px;height:44px;font-size:18px}
+body.handheld.playing.dock :is(header,.bar) .tool:not(#help,#language){display:grid;place-items:center}
+body.handheld.dock:is(.questing,.battling) #reset,body.handheld.dock:not(.ranging) #tune{display:none!important}
+body.handheld.playing .heading{display:none}
+#tune{display:none}
+body.ranging #tune{display:grid;place-items:center}
+body.handheld.playing .stat{
+ position:fixed;top:calc(var(--in-t) + 6px);left:50%;right:auto;transform:translateX(-50%);max-width:44vw;padding:3px 10px;font-size:12px;white-space:nowrap;
+}
+body.handheld.battling .stat{left:auto;right:calc(var(--in-r) + 6px);transform:none;max-width:none}
+body.handheld.playing.dock .stat{visibility:hidden}
+body.handheld.playing .foot{visibility:hidden}
+body.handheld.battling .foot.arena-notice{visibility:visible;top:17%;max-width:70vw;font-size:13px}
+body.handheld.playing .fps{bottom:4px;left:50%;translate:-50% 0}
+@media(orientation:portrait){
+ body.handheld.questing #menu{top:calc(var(--in-t) + 6px);right:calc(var(--in-r) + 6px)}
+ body.handheld.battling .foot.arena-notice{top:calc(var(--top) + 100vw/1.6 + 8px)}
+}
+/* Turning the phone gives a picture three times as large. Said once, in the empty space, without blocking play. */
+#turn{display:none}
+@media(orientation:portrait) and (max-width:600px){
+ body.handheld.playing #turn{display:block;position:absolute;top:calc(var(--top) + 100vw/1.6 + 12px);left:0;right:0;text-align:center;font-size:13px;color:#b9c8e6;pointer-events:none}
+ body.handheld.battling:has(.arena-notice) #turn{display:none}
+}
+
+/* The controls. --u is one button. Places are counted in buttons from the corner under the thumb. */
+#touch{
+ position:fixed;inset:0;z-index:4;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+ --u:clamp(44px,15vmin,84px);--edge-l:max(12px,env(safe-area-inset-left));--edge-r:max(12px,env(safe-area-inset-right));--low:max(12px,calc(env(safe-area-inset-bottom) + 4px));
+}
+#touch.shared{--u:clamp(40px,min(15vmin,11.3vw),80px)}
+#touch .zone{position:absolute;bottom:0;pointer-events:auto;touch-action:none}
+#touch #stick{left:0;width:46%;height:66%}
+#touch #aim{right:0;width:52%;height:84%}
+@media(orientation:portrait){#touch #stick{height:48%}#touch #aim{height:52%}}
+#touch .ring{position:absolute;display:grid;place-items:center;border-radius:50%;width:calc(var(--u)*2.1);aspect-ratio:1;bottom:calc(var(--low) + var(--u)*.2);border:2px solid #ffffff3d;background:#08122652;pointer-events:none}
+#touch #stick .ring{left:calc(var(--edge-l) + var(--u)*.2)}
+#touch #aim .ring{right:calc(var(--edge-r) + var(--u)*.1);width:calc(var(--u)*2);border-color:color-mix(in srgb,var(--first) 65%,#0000)}
+#touch .knob{width:42%;aspect-ratio:1;border-radius:50%;background:#ffffff59;box-shadow:0 2px 10px #0007}
+#touch #aim .knob{background:radial-gradient(circle,#0000 0 30%,#fff 34% 42%,#0000 46%),color-mix(in srgb,var(--first) 75%,#081226)}
+#touch .zone.live .ring{border-color:#ffffffa6;background:#0812267a}
+#touch .zone.live .knob{background-color:color-mix(in srgb,var(--first) 80%,white)}
+#touch .side{--tint:var(--first)}
+#touch .side.s1{--tint:var(--second)}
+#touch .thumb{
+ position:absolute;right:calc(var(--edge-r) + var(--x)*var(--u));bottom:calc(var(--low) + var(--y)*var(--u));width:calc(var(--s)*var(--u));height:calc(var(--s)*var(--u));
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;border-radius:50%;pointer-events:auto;touch-action:none;
+ border:2px solid color-mix(in srgb,var(--tint) 70%,white);background:#081226a8;color:#fff6d9;box-shadow:0 2px 10px #0007;
+ --x:0;--y:0;--s:1;
+}
+#touch .s0 .thumb{right:auto;left:calc(var(--edge-l) + var(--x)*var(--u))}
+#touch .thumb svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#touch .thumb b{font:700 clamp(9px,calc(var(--u)*.17),14px)/1.1 'Outfit Variable','Tide Arabic',sans-serif;pointer-events:none;white-space:nowrap}
+#touch .thumb canvas{width:58%;height:58%;pointer-events:none}
+#touch .k0{background:color-mix(in srgb,var(--tint) 32%,#081226c9)}
+#touch .thumb.down{background:color-mix(in srgb,var(--tint) 62%,#081226);scale:.94}
+#touch .thumb.off{display:none}
+/* A wider target than the eye sees: a thumb covers what it presses. */
+#touch .thumb::after{content:'';position:absolute;inset:-5px;border-radius:50%}
+/* One player: jump in the corner, the main action beside it, the rest on an arc around both. */
+#touch .k0{--x:.05;--y:.05;--s:1.32}
+#touch .k1{--x:1.55;--y:0;--s:1.08}
+#touch .k2{--x:1.38;--y:1.24;--s:.95}
+#touch .k3{--x:.15;--y:1.58;--s:.98}
+#touch .k4{--x:2.72;--y:.25;--s:.86}
+#touch .k5{--x:2.45;--y:1.3;--s:.86}
+#touch .swap{--x:.2;--y:2.75;--s:.86}
+/* The arena: the aiming stick has the corner. Jump, dash, collect, reload, throw and the ability lie around it. */
+#touch.aimed .k0{--x:2.3;--y:0;--s:1.22}
+#touch.aimed .k1{--x:2.28;--y:1.34;--s:.98}
+#touch.aimed .k2{--x:3.55;--y:.95;--s:.98;border-color:#ffd98a;color:#ffe9b8}
+#touch.aimed .k3{--x:.05;--y:2.5;--s:.78}
+#touch.aimed .k4{--x:.05;--y:3.42;--s:.78}
+#touch.aimed .k5{--x:1.12;--y:2.38;--s:1.12}
+@media(orientation:portrait){#touch.aimed .k2{--x:2.4;--y:2.46}}
+/* Two players: arrows outside, where a thumb can slide from one to the other, and the actions towards the middle. */
+#touch.shared .a0{--x:0;--s:1.18}
+#touch.shared .a1{--x:1.3;--s:1.18}
+#touch.shared :is(.a0,.a1) b{display:none}
+#touch.shared .k0{--x:2.85;--y:0;--s:1.2}
+#touch.shared .k1{--x:2.6;--y:1.3;--s:1.05}
+#touch.shared .k2{--x:1.4;--y:1.34;--s:.98}
+#touch.shared .k3{--x:.2;--y:1.34;--s:.98}
+#touch.shared .k4{--x:1;--y:2.44;--s:.98}
+#touch.shared .k5{--x:2.15;--y:2.44;--s:.9}
+/* Somebody stands behind the buttons: let them be seen. */
+#touch :is(.side,.ring){transition:opacity .15s}
+#touch.see-r :is(.side:not(.s0),#aim .ring),#touch.see-l :is(.s0,#stick .ring){opacity:.4}
+/* The ability fills up again like a dial while it comes back. */
+#touch [style*="--power"]{border-color:var(--power);background:conic-gradient(color-mix(in srgb,var(--power) 42%,#081226b0) calc(var(--full,1)*360deg),#081226b0 0)}
+#touch .wait{border-color:#52658c;color:#c9d8f2}
+#touch .wait canvas{opacity:.45}
+#touch .lit{box-shadow:0 0 0 3px #fff,0 0 18px var(--power)}
+#touch .aiming{scale:1.1;border-style:dashed}
+
+/* Menus on a small screen: the way forward never lies below the fold, and no field makes an iPhone zoom in. */
+body.handheld :is(input:not([type=checkbox],[type=radio],[type=range]),select){font-size:16px!important}
+body.handheld #panel :is(.ar-actions,.setup-bottom){position:sticky;bottom:0;z-index:3;background:linear-gradient(#0000,#0c142d 22%)}
+body.handheld #panel.arena-panel{padding-bottom:0}
+body.handheld #panel.arena-panel .ar-actions{padding:14px 0 max(12px,env(safe-area-inset-bottom))}
+body.handheld #panel .setup-bottom{padding-block:10px max(10px,env(safe-area-inset-bottom))}
+body.handheld #panel .setup-bottom>span{display:none}
+body.handheld #panel .setup-bottom #go{width:100%}
+body.handheld #panel :is(.ar-checks label,.ar-presets button,.ar-drop,#ar-bot,#ar-leave){min-height:44px}
+body.handheld #panel .ar-drop{min-width:44px}
+body.handheld.full-off #screen,body.handheld.full-off #screenOption{display:none}

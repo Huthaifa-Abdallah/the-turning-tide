@@ -154,7 +154,9 @@ In menus and the Chronicle the stick or d-pad moves between controls, the bottom
 
 ### Phones and tablets
 
-On a touch screen the game shows its own controls during play: drag anywhere on the left half of the screen to move, and use the buttons on the right to jump, use, dash, ward, drop and switch courier. Only the buttons the current map needs are shown. Touch controls drive one courier, so use Single player or an online room on a phone. Hold the phone sideways for the largest view.
+Every mode can be played by touch. Put the left thumb anywhere on the left side and slide to move. The buttons on the right jump, use, attack, roll, dash and switch courier, and only the ones the current map needs are shown. In the Arena the right thumb aims and fires; [ARENA.md](ARENA.md) has the details. Same screen gives two people half of the screen each, with their own arrows and buttons, which is best on a tablet.
+
+The button in the corner opens the menu with leave, help, restart, settings, sound and fullscreen. A phone goes to fullscreen and landscape by itself where the browser allows it. Held upright, the game shows the picture on top and the controls below it. Safari on an iPhone has no fullscreen for pages: add the game to the Home Screen to play without the browser bars.
 
 ### Install and play offline
 
@@ -276,5 +278,5 @@ The order in src/maps.ts is part of the save and multiplayer format. Keep existi
 - Run node --experimental-strip-types tests/online.mjs against the started server. Run node tests/browser.mjs with Chrome installed for the browser flow, which also reads the Chronicle with the keyboard, checks that a held key turns one step, and that the book resumes. Set TEST_URL to another test origin without a trailing slash to exercise another instance. To run the optional local timed race replay, set REPLAYS to an existing writable directory before npm test and keep it set for node --experimental-strip-types tests/online.mjs. This timing-sensitive test is intended for loopback.
 - This is a playtest. Long-distance latency, non-Chromium browsers and high room counts still need user testing. Browser records are casual saves. No global competitive leaderboard or cloud profiles are included.
 - See ART.md for the generated art prompts, the asset packs and track credits. The bundled font licences, the libraries' licences and the Kenney pack record are in licenses.
-- npm test also covers the controller mapping and stick deadzone. The browser test drives a virtual controller through play and menus and checks the touch controls on a phone-sized screen. A new build can show the previous art for one load, because art is stored for offline play; reload once after changing a picture.
+- npm test also covers the controller mapping and stick deadzone. The browser test drives a virtual controller through play and menus and checks the touch controls on a phone-sized screen. tests/phone.mjs plays all modes with several fingers and checks the layout on seven phone and tablet screens in both languages. A new build can show the previous art for one load, because art is stored for offline play; reload once after changing a picture.
 - Run node tests/perf.mjs for a 32-sample WebSocket echo and packet benchmark plus five seconds of Chrome frame callbacks. Set NET_ONLY=1 to skip Chrome. Set GUEST_URL to a temporary public origin when running tests/browser.mjs to test a local-to-public laser match. The clipboard is stubbed for this test.

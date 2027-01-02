@@ -146,7 +146,8 @@ export function crown(c: C, x: number, y: number, k: number) {
   c.restore()
 }
 function meter(c: C, h: Show | undefined, p: Player, s: Match, x: number, label: string) {
-  power(c, h, p, s, x - 44, label)
+  // On a touch screen the button itself shows the ability and its cooldown.
+  if (label) power(c, h, p, s, x - 44, label)
   const w = weapons[p.gun],
     col = colors[p.slot],
     time = Math.max(0, (p.until - s.t) / 60)
